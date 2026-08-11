@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
+import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
-import { useJob, useRetryJob } from '~/client/hooks/useJob'
+import { useJob, useRetryJob, useSaveTranscript } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
@@ -19,32 +20,70 @@ function WorkspacePage() {
   const { jobId } = Route.useParams()
   const jobQuery = useJob(jobId)
   const retry = useRetryJob(jobId)
+  const save = useSaveTranscript(jobId)
+  const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [minutesPhase, setMinutesPhase] = useState<'idle' | 'working' | 'done'>('idle')
   const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
 
   const job = jobQuery.data ?? null
 
   useEffect(() => {
-    if (job?.status === 'completed' && job.transcript && minutesPhase === 'idle') {
+    if (job?.status === 'completed' && job.transcript && transcript === null) {
+      setTranscript(job.transcript)
       setMinutesPhase('working')
     }
-  }, [job, minutesPhase])
+  }, [job, transcript])
 
   useEffect(() => {
-    if (job?.status !== 'completed' || !job.transcript || minutesPhase !== 'working') return
+    if (!transcript || minutesPhase !== 'working') return
+    const title = titleFromFilename(job?.audio.filename ?? '')
     const timer = setTimeout(() => {
       try {
-        setMinutes(
-          buildMinutes(job.transcript!, titleFromFilename(job.audio.filename)),
-        )
+        setMinutes(buildMinutes(transcript, title))
       } catch (err: unknown) {
         console.error('Minutes generation failed', err)
-        setMinutes(fallbackMinutes(job.audio.filename))
+        setMinutes(fallbackMinutes(title))
       }
       setMinutesPhase('done')
     }, 350)
     return () => clearTimeout(timer)
-  }, [job, minutesPhase])
+  }, [transcript, minutesPhase, job])
+
+  const correctWords = useCallback(
+    (covered: { segment: number; word: number }[], text: string) => {
+      if (!transcript || covered.length === 0) return
+      const first = covered[0]
+      if (!transcript.segments[first.segment]) return
+
+      const newWords = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((t) => ({ text: t, confidence: 1, corrected: true }))
+      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`))
+      const affected = new Set(covered.map((c) => c.segment))
+
+      const segments = transcript.segments.map((s, si) => {
+        if (!affected.has(si)) return s
+        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`))
+        return { ...s, words, text: words.map((w) => w.text).join(' ') }
+      })
+      const target = segments[first.segment]
+      target.words.splice(first.word, 0, ...newWords)
+      target.text = target.words.map((w) => w.text).join(' ')
+
+      const updated: Transcript = { ...transcript, segments }
+      setTranscript(updated)
+      try {
+        setMinutes(
+          buildMinutes(updated, titleFromFilename(job?.audio.filename ?? '')),
+        )
+      } catch {
+        // keep the previous minutes if regeneration fails
+      }
+      save.mutate(updated)
+    },
+    [transcript, job, save],
+  )
 
   if (jobQuery.isPending) {
     return <FullScreenSkeleton />
@@ -77,8 +116,15 @@ function WorkspacePage() {
     )
   }
 
-  if (job.status === 'completed' && minutes && minutesPhase === 'done') {
-    return <WorkspaceView job={job} minutes={minutes} />
+  if (job.status === 'completed' && transcript && minutes && minutesPhase === 'done') {
+    return (
+      <WorkspaceView
+        job={job}
+        minutes={minutes}
+        transcript={transcript}
+        onCorrectWords={correctWords}
+      />
+    )
   }
 
   return <JobProgress job={job} minutesPhase={minutesPhase} />
@@ -95,9 +141,9 @@ function FullScreenSkeleton() {
   )
 }
 
-function fallbackMinutes(filename: string): MeetingMinutes {
+function fallbackMinutes(title: string): MeetingMinutes {
   return {
-    title: titleFromFilename(filename),
+    title,
     date: null,
     durationMs: null,
     language: null,

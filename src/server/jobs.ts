@@ -42,6 +42,18 @@ export function getJob(id: string): StoredJob | null {
   return jobs.get(id) ?? null
 }
 
+/** Replaces the transcript of a completed job (used for user corrections). */
+export function updateJobTranscript(
+  id: string,
+  transcript: Job['transcript'],
+): boolean {
+  const job = jobs.get(id)
+  if (!job || job.status !== 'completed' || !transcript) return false
+  job.transcript = transcript
+  job.updatedAt = new Date().toISOString()
+  return true
+}
+
 function patch(id: string, update: Partial<StoredJob>) {
   const job = jobs.get(id)
   if (!job) return

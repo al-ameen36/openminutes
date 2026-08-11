@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Download, Search, X } from 'lucide-react'
 
-import type { Transcript, TranscriptWord } from '~/shared/types'
-import { toParagraphs } from '~/client/lib/transcriptModel'
+import type { Transcript } from '~/shared/types'
+import { toParagraphs, type ParagraphWord } from '~/client/lib/transcriptModel'
 import { cn, formatMs, speakerLabel } from '~/client/lib/format'
 import { Badge } from '~/client/components/ui/Badge'
 
@@ -11,12 +11,25 @@ type Match = { paraId: number; start: number; end: number }
 /** Words scored below this (0..1) are shown as uncertain. */
 const LOW_CONFIDENCE = 0.8
 
+type CoveredWord = { segment: number; word: number }
+
+type Menu = {
+  x: number
+  y: number
+  paraId: number
+  covered: ParagraphWord[]
+}
+
+type Editor = Menu & { text: string }
+
 export function TranscriptView({
   transcript,
   focusRefId,
+  onCorrectWords,
 }: {
   transcript: Transcript
   focusRefId: number | null
+  onCorrectWords: (covered: CoveredWord[], text: string) => void
 }) {
   const paragraphs = useMemo(
     () => toParagraphs(transcript.segments),
@@ -24,6 +37,8 @@ export function TranscriptView({
   )
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [editor, setEditor] = useState<Editor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
   const matches = useMemo<Match[]>(() => {
@@ -68,15 +83,78 @@ export function TranscriptView({
     para?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [current, matches])
 
+  useEffect(() => {
+    const dismiss = () => {
+      setMenu(null)
+      setEditor(null)
+    }
+    window.addEventListener('scroll', dismiss, true)
+    return () => window.removeEventListener('scroll', dismiss, true)
+  }, [])
+
   const goNext = () => setCurrent((c) => (c + 1) % Math.max(1, matches.length))
   const goPrev = () =>
     setCurrent((c) => (c - 1 + matches.length) % Math.max(1, matches.length))
+
+  const syncMenu = () => {
+    if (editor) return
+    const paraEl = paragraphElFromSelection()
+    if (!paraEl) {
+      setMenu(null)
+      return
+    }
+    const offsets = selectionOffsets(paraEl)
+    const paraId = Number(paraEl.dataset.para)
+    const paragraph = paragraphs[paraId]
+    if (!offsets || !paragraph) {
+      setMenu(null)
+      return
+    }
+    const indices = wordsInRange(paragraph.words, offsets.start, offsets.end)
+    if (indices.length === 0) {
+      setMenu(null)
+      return
+    }
+    const covered = indices.map((i) => paragraph.words[i])
+    const rect = window.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) {
+      setMenu(null)
+      return
+    }
+    setMenu({
+      x: rect.left + rect.width / 2,
+      y: rect.top,
+      paraId,
+      covered,
+    })
+  }
+
+  const openEditor = () => {
+    if (!menu) return
+    setEditor({
+      ...menu,
+      text: menu.covered.map((w) => w.text).join(' '),
+    })
+    setMenu(null)
+  }
+
+  const saveEdit = (text: string) => {
+    if (!editor) return
+    const value = text.trim()
+    if (value && value !== editor.text) {
+      onCorrectWords(
+        editor.covered.map((w) => ({ segment: w.segmentIndex, word: w.wordIndex })),
+        value,
+      )
+    }
+    setEditor(null)
+  }
 
   const downloadTxt = () => {
     const text = paragraphs
       .map((p) => {
         const stamp = formatMs(p.startMs)
-        const label = p.speaker ? `${speakerLabel(p.speaker)} ` : ''
+        const label = `${p.speaker ? speakerLabel(p.speaker) : 'Speaker 1'} `
         return `${stamp}  ${label}${p.text}`
       })
       .join('\n\n')
@@ -99,7 +177,12 @@ export function TranscriptView({
   }
 
   return (
-    <div ref={containerRef} className="mx-auto max-w-3xl">
+    <div
+      ref={containerRef}
+      className="mx-auto max-w-3xl"
+      onMouseUp={syncMenu}
+      onKeyUp={syncMenu}
+    >
       <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-paper-200 bg-paper-50/90 p-3 shadow-paper backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -150,6 +233,10 @@ export function TranscriptView({
             <Download className="size-4" aria-hidden />
           </button>
         </div>
+        <p className="mt-2 pl-2 text-xs text-ink-400">
+          Select any text to correct it — corrections appear in{' '}
+          <span className="font-medium text-leaf-600">green</span>.
+        </p>
       </div>
 
       {transcript.segments.length === 0 && (
@@ -180,23 +267,114 @@ export function TranscriptView({
                 <time className="text-xs tabular-nums text-ink-400">
                   {formatMs(p.startMs)}
                 </time>
-                {p.speaker && (
-                  <Badge>{speakerLabel(p.speaker)}</Badge>
-                )}
+                <Badge>{p.speaker ? speakerLabel(p.speaker) : 'Speaker 1'}</Badge>
               </div>
-              <p className="font-display text-[17px] leading-relaxed text-ink-950">
+              <p
+                data-para={p.id}
+                className="font-display text-[17px] leading-relaxed text-ink-950"
+              >
                 {renderWords(p.words, p.text, query, p.id)}
               </p>
             </article>
           )
         })}
       </div>
+
+      {menu && (
+        <div
+          role="menu"
+          className="fixed z-50 -translate-x-1/2 rounded-xl border border-paper-300 bg-white p-1 shadow-raise"
+          style={{ left: clampX(menu.x), top: menu.y - 10 }}
+          onMouseDown={(e) => e.preventDefault()}
+          onMouseUp={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={openEditor}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-800 transition-colors hover:bg-paper-100"
+          >
+            Edit
+          </button>
+        </div>
+      )}
+
+      {editor && (
+        <div
+          className="fixed z-50"
+          style={{ left: clampX(editor.x, 320), top: editor.y + 12 }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <EditorPanel
+            initialText={editor.text}
+            onSave={saveEdit}
+            onCancel={() => setEditor(null)}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EditorPanel({
+  initialText,
+  onSave,
+  onCancel,
+}: {
+  initialText: string
+  onSave: (value: string) => void
+  onCancel: () => void
+}) {
+  const [value, setValue] = useState(initialText)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    ref.current?.focus()
+    ref.current?.select()
+  }, [])
+  return (
+    <div className="w-80 rounded-xl border border-paper-300 bg-white p-2 shadow-raise">
+      <textarea
+        ref={ref}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        rows={Math.min(6, Math.max(2, initialText.split(' ').length / 8 + 1))}
+        placeholder="Corrected text"
+        aria-label="Corrected text"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            onSave(value)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            onCancel()
+          }
+        }}
+        className="w-full resize-none rounded-lg border border-paper-200 bg-paper-50 p-2 text-sm text-ink-950 focus:outline-none focus:ring-2 focus:ring-honey-500/60"
+      />
+      <div className="mt-2 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="grid size-8 place-items-center rounded-full text-ink-500 transition-colors hover:bg-paper-100"
+          aria-label="Cancel"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => onSave(value)}
+          className="inline-flex items-center gap-1.5 rounded-full bg-leaf-600 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-leaf-500"
+        >
+          <Check className="size-3.5" aria-hidden />
+          Save
+        </button>
+      </div>
     </div>
   )
 }
 
 function renderWords(
-  words: TranscriptWord[],
+  words: ParagraphWord[],
   text: string,
   query: string,
   paraId: number,
@@ -206,20 +384,25 @@ function renderWords(
   let pos = 0
   words.forEach((word, i) => {
     const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
+    const corrected = Boolean(word.corrected)
     const isMarked =
       marked !== null &&
       marked.slice(pos, pos + word.text.length).some(Boolean)
+    const title = corrected
+      ? 'Corrected'
+      : low && word.confidence != null
+        ? `Confidence ${Math.round(word.confidence * 100)}%`
+        : undefined
     nodes.push(
       <span
         key={`${paraId}-${i}`}
-        title={
-          word.confidence != null
-            ? `Confidence ${Math.round(word.confidence * 100)}%`
-            : undefined
-        }
+        title={title}
         className={cn(
-          isMarked && 'rounded-sm bg-honey-300/70 px-0.5',
+          isMarked && 'bg-honey-300/70',
           low ? 'text-orange-600' : isMarked && 'text-ink-950',
+          corrected && 'text-leaf-600',
+          corrected && !isMarked &&
+            'underline decoration-leaf-300 underline-offset-2',
           low && !isMarked &&
             'underline decoration-orange-300 underline-offset-2',
         )}
@@ -233,6 +416,68 @@ function renderWords(
     }
   })
   return nodes
+}
+
+/** The closest transcript paragraph the current selection lives in. */
+function paragraphElFromSelection(): HTMLElement | null {
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
+  const node = sel.getRangeAt(0).commonAncestorContainer
+  const el = node instanceof Element ? node : node.parentElement
+  return (el?.closest('[data-para]') as HTMLElement | null) ?? null
+}
+
+/** Character offsets of the selection within the paragraph's text. */
+function selectionOffsets(
+  el: HTMLElement,
+): { start: number; end: number } | null {
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
+  const range = sel.getRangeAt(0)
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) {
+    return null
+  }
+  const start = charOffset(el, range.startContainer, range.startOffset)
+  const end = charOffset(el, range.endContainer, range.endOffset)
+  if (start == null || end == null || end <= start) return null
+  return { start, end }
+}
+
+function charOffset(
+  el: HTMLElement,
+  container: Node,
+  offset: number,
+): number | null {
+  const walker = document.createNodeIterator(el, NodeFilter.SHOW_TEXT)
+  let acc = 0
+  let node: Node | null
+  while ((node = walker.nextNode())) {
+    if (node === container) {
+      return acc + Math.min(offset, (node.textContent ?? '').length)
+    }
+    acc += (node.textContent ?? '').length
+  }
+  return null
+}
+
+/** Indices of words whose character range overlaps [start, end). */
+function wordsInRange(
+  words: ParagraphWord[],
+  start: number,
+  end: number,
+): number[] {
+  const out: number[] = []
+  let pos = 0
+  words.forEach((w, i) => {
+    const wEnd = pos + w.text.length
+    if (wEnd > start && pos < end) out.push(i)
+    pos = wEnd + 1
+  })
+  return out
+}
+
+function clampX(x: number, width = 160): number {
+  return Math.max(8, Math.min(x, window.innerWidth - width - 8))
 }
 
 /** true at every character of `text` covered by a query match, or null. */

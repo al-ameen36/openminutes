@@ -2,6 +2,8 @@ export type TranscriptWord = {
   text: string
   /** 0..1 as reported by the provider; null when unknown. */
   confidence: number | null
+  /** True when a user corrected this word; text is then authoritative. */
+  corrected?: boolean
 }
 
 export type TranscriptSegment = {

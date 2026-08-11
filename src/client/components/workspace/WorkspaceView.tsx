@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AudioLines, CheckCircle2, Clock, FileAudio, Users } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
-import type { Job } from '~/shared/types'
+import type { Job, Transcript } from '~/shared/types'
 import type { MeetingMinutes } from '~/client/minutes/types'
 import { cn, formatBytes, formatMs, languageLabel, titleFromFilename } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
@@ -15,9 +15,16 @@ type Tab = 'minutes' | 'transcript'
 export function WorkspaceView({
   job,
   minutes,
+  transcript,
+  onCorrectWords,
 }: {
   job: Job
   minutes: MeetingMinutes
+  transcript: Transcript
+  onCorrectWords: (
+    covered: { segment: number; word: number }[],
+    text: string,
+  ) => void
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
@@ -102,7 +109,11 @@ export function WorkspaceView({
         {tab === 'minutes' ? (
           <MinutesView minutes={minutes} onGoToTranscript={goToTranscript} />
         ) : (
-          <TranscriptView transcript={job.transcript!} focusRefId={focusRefId} />
+          <TranscriptView
+            transcript={transcript}
+            focusRefId={focusRefId}
+            onCorrectWords={onCorrectWords}
+          />
         )}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { Job } from '~/shared/types'
+import type { Job, Transcript } from '~/shared/types'
 
 export class ApiError extends Error {
   readonly code: string
@@ -45,6 +45,19 @@ export async function getJob(jobId: string): Promise<Job> {
 export async function retryTranscription(jobId: string): Promise<Job> {
   const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
     method: 'POST',
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function saveTranscript(
+  jobId: string,
+  transcript: Transcript,
+): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transcript }),
   })
   if (!res.ok) await readError(res)
   return (await res.json()) as Job
