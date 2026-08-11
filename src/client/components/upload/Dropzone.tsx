@@ -1,13 +1,20 @@
 import { useCallback, useRef, useState } from 'react'
 import { AudioLines, Check, FileAudio, UploadCloud } from 'lucide-react'
 
-import { ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, SUPPORTED_AUDIO_LABEL, SUPPORTED_AUDIO_UPPER } from '~/shared/types'
+import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL, SUPPORTED_AUDIO_UPPER } from '~/shared/types'
 import { createTranscription, ApiError } from '~/client/lib/api'
 import { formatBytes, formatMs, stripExt } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { cn } from '~/client/lib/format'
 
-export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => void }) {
+export function Dropzone({
+  maxBytes,
+  onJobCreated,
+}: {
+  /** Server-configured upload limit, provided by the home route loader. */
+  maxBytes: number
+  onJobCreated: (jobId: string) => void
+}) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [durationMs, setDurationMs] = useState<number | null>(null)
@@ -27,15 +34,15 @@ export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => vo
       setFile(null)
       return
     }
-    if (candidate.size > MAX_AUDIO_BYTES) {
-      setError(`That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(MAX_AUDIO_BYTES)}.`)
+    if (candidate.size > maxBytes) {
+      setError(`That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(maxBytes)}.`)
       setFile(null)
       return
     }
     setFile(candidate)
     setDurationMs(null)
     void readDuration(candidate).then((ms) => setDurationMs(ms))
-  }, [])
+  }, [maxBytes])
 
   const start = useCallback(async () => {
     if (!file || uploading) return
@@ -112,7 +119,7 @@ export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => vo
                 </span>
               </span>
               <span className="text-xs tracking-wide text-ink-400">
-                {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(MAX_AUDIO_BYTES)}
+                {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(maxBytes)}
               </span>
             </button>
           ) : (

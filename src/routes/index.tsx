@@ -2,15 +2,18 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
 
 import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
+import { getAppConfig } from '~/server/appConfig'
 import { Dropzone } from '~/client/components/upload/Dropzone'
 import { Logo } from '~/client/components/ui/Logo'
 
 export const Route = createFileRoute('/')({
+  loader: () => getAppConfig(),
   component: LandingPage,
 })
 
 function LandingPage() {
   const navigate = useNavigate()
+  const { maxUploadBytes } = Route.useLoaderData()
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
@@ -63,6 +66,7 @@ function LandingPage() {
             style={{ animationDelay: '280ms' }}
           >
             <Dropzone
+              maxBytes={maxUploadBytes}
               onJobCreated={(jobId) =>
                 navigate({ to: '/workspace/$jobId', params: { jobId } })
               }

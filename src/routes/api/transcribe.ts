@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { createWriteStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
-import { ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, SUPPORTED_AUDIO_LABEL } from '~/shared/types'
+import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types'
+import { config } from '~/server/config'
 import { createJob, runJob } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/transcribe')({
@@ -27,11 +27,11 @@ export const Route = createFileRoute('/api/transcribe')({
         if (file.size === 0) {
           return jsonError(400, 'empty_file', 'The audio file is empty.')
         }
-        if (file.size > MAX_AUDIO_BYTES) {
+        if (file.size > config.uploads.maxBytes) {
           return jsonError(
             413,
             'file_too_large',
-            `Audio files must be smaller than ${formatBytes(MAX_AUDIO_BYTES)}.`,
+            `Audio files must be smaller than ${formatBytes(config.uploads.maxBytes)}.`,
           )
         }
 
@@ -51,7 +51,7 @@ export const Route = createFileRoute('/api/transcribe')({
           extension: ext,
         })
 
-        const workDir = join(tmpdir(), 'openminutes')
+        const workDir = config.storage.dir
         await mkdir(workDir, { recursive: true })
         const filePath = join(workDir, `${job.id}${ext}`)
         await pipeline(

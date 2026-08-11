@@ -61,9 +61,6 @@ export const ALLOWED_AUDIO_EXTENSIONS = [
 
 export type AllowedExtension = (typeof ALLOWED_AUDIO_EXTENSIONS)[number]
 
-/** Speechmatics caps direct uploads at 1 GB. */
-export const MAX_AUDIO_BYTES = 900 * 1024 * 1024
-
 /** "wav, mp3, m4a, …" derived from ALLOWED_AUDIO_EXTENSIONS. */
 export const SUPPORTED_AUDIO_LABEL = ALLOWED_AUDIO_EXTENSIONS.map((e) =>
   e.slice(1),

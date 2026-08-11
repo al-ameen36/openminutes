@@ -7,6 +7,7 @@ import { Agent, fetch } from 'undici'
 
 import type { TranscriptSegment } from '~/shared/types'
 import type { TranscriptionInput, TranscriptionOutput } from './types'
+import { config } from '~/server/config'
 
 const REGIONS: Record<string, string> = {
   eu1: 'https://eu1.asr.api.speechmatics.com/v2',
@@ -68,20 +69,20 @@ export class SpeechmaticsService {
   readonly id = 'speechmatics'
 
   private get apiKey() {
-    return process.env.SPEECHMATICS_API_KEY ?? ''
+    return config.speechmatics.apiKey
   }
   private get baseUrl() {
     return (
-      process.env.SPEECHMATICS_BASE_URL ??
-      REGIONS[process.env.SPEECHMATICS_REGION ?? 'eu1'] ??
+      config.speechmatics.baseUrl ||
+      REGIONS[config.speechmatics.region] ||
       REGIONS.eu1
     )
   }
   private get model() {
-    return process.env.SPEECHMATICS_MODEL ?? 'enhanced'
+    return config.speechmatics.model
   }
   private get language() {
-    return process.env.SPEECHMATICS_LANGUAGE ?? 'en'
+    return config.speechmatics.language
   }
 
   async transcribe(input: TranscriptionInput): Promise<TranscriptionOutput> {
