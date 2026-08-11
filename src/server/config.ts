@@ -41,4 +41,8 @@ export const config = {
     /** Where in-progress audio files are staged before transcription. */
     dir: str('OPENMINUTES_DATA_DIR', join(tmpdir(), 'openminutes')),
   },
+  audio: {
+    /** ffmpeg binary used to convert uploads to the optimal 16 kHz mono WAV input. */
+    ffmpeg: str('FFMPEG_BIN', 'ffmpeg'),
+  },
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
+import { extname } from 'node:path'
 
 import type { AudioMeta, Job } from '~/shared/types'
 import {
@@ -9,6 +10,7 @@ import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics'
+import { toSpeechWav } from './convert'
 
 type StoredJob = Job & { audio: AudioMeta & { filePath: string } }
 
@@ -60,15 +62,27 @@ function patch(id: string, update: Partial<StoredJob>) {
   Object.assign(job, update, { updatedAt: new Date().toISOString() })
 }
 
+function wavFilename(filename: string): string {
+  const ext = extname(filename)
+  return ext ? `${filename.slice(0, -ext.length)}.wav` : `${filename}.wav`
+}
+
 export async function runJob(id: string): Promise<void> {
   const job = getJob(id)
   if (!job) return
 
   patch(id, { status: 'transcribing', error: null })
+  let wavPath: string | null = null
   try {
+    try {
+      wavPath = await toSpeechWav(job.audio.filePath)
+    } catch (err) {
+      console.error(`[convert] job ${id}: falling back to the raw upload`, err)
+    }
+
     const result = await transcriptionService.transcribe({
-      filePath: job.audio.filePath,
-      filename: job.audio.filename,
+      filePath: wavPath ?? job.audio.filePath,
+      filename: wavPath ? wavFilename(job.audio.filename) : job.audio.filename,
       mimeType: job.audio.mimeType,
     })
 
@@ -105,6 +119,8 @@ export async function runJob(id: string): Promise<void> {
     if (unavailable) {
       await unlink(job.audio.filePath).catch(() => {})
     }
+  } finally {
+    if (wavPath) await unlink(wavPath).catch(() => {})
   }
 }
 
