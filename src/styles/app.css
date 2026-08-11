@@ -1,0 +1,163 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/newsreader';
+@import '@fontsource-variable/newsreader/wght-italic.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-display:
+    'Newsreader Variable', ui-serif, Georgia, 'Times New Roman', serif;
+
+  --color-desk-950: #0b0d12;
+  --color-desk-900: #11131a;
+  --color-desk-800: #191c25;
+  --color-desk-700: #222633;
+  --color-desk-500: #747c92;
+  --color-desk-400: #9aa2b5;
+  --color-desk-line: rgb(255 255 255 / 0.09);
+
+  --color-paper-50: #fbfaf7;
+  --color-paper-100: #f5f3ec;
+  --color-paper-200: #eae6db;
+  --color-paper-300: #d9d4c6;
+
+  --color-ink-950: #171a21;
+  --color-ink-800: #2c3140;
+  --color-ink-600: #4d5466;
+  --color-ink-500: #616879;
+  --color-ink-400: #8b92a1;
+
+  --color-honey-300: #f2c77d;
+  --color-honey-400: #e9ab44;
+  --color-honey-500: #d6942c;
+  --color-honey-600: #b67a1c;
+  --color-honey-700: #8f5f15;
+
+  --color-leaf-500: #3f8b64;
+  --color-leaf-600: #2f6f50;
+  --color-berry-500: #c04851;
+  --color-berry-600: #a13a43;
+
+  --shadow-paper:
+    0 1px 2px rgb(23 26 33 / 0.05), 0 16px 40px -16px rgb(23 26 33 / 0.2);
+  --shadow-raise:
+    0 1px 2px rgb(23 26 33 / 0.06), 0 28px 56px -20px rgb(23 26 33 / 0.3);
+  --shadow-glow:
+    0 0 0 1px rgb(233 171 68 / 0.35), 0 12px 40px -12px rgb(233 171 68 / 0.35);
+}
+
+html {
+  background: var(--color-desk-900);
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-honey-400) 85%, transparent);
+  color: var(--color-ink-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-honey-500);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ----- highlighter sweep across a word ----- */
+.highlight-sweep {
+  position: relative;
+  display: inline-block;
+  background-image: linear-gradient(
+    to right,
+    var(--color-honey-500),
+    var(--color-honey-400)
+  );
+  background-repeat: no-repeat;
+  background-size: 0% 34%;
+  background-position: 0 88%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: sweep 900ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation-delay: 150ms;
+  border-radius: 2px;
+}
+
+@keyframes sweep {
+  to {
+    background-size: 100% 34%;
+  }
+}
+
+/* ----- entrance ----- */
+.fade-up {
+  animation: fade-up 650ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ----- indeterminate progress line ----- */
+.progress-indeterminate {
+  position: relative;
+  overflow: hidden;
+}
+.progress-indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-honey-400) 45%,
+    var(--color-honey-300) 55%,
+    transparent 100%
+  );
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight-sweep,
+  .fade-up,
+  .progress-indeterminate::after {
+    animation: none;
+  }
+  .highlight-sweep {
+    background-size: 100% 34%;
+  }
+}
+
+/* ----- transcript paragraph pulse when jumped to ----- */
+.flash-highlight {
+  animation: flash 1.6s ease-out;
+}
+@keyframes flash {
+  0% {
+    background: color-mix(in srgb, var(--color-honey-400) 40%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
