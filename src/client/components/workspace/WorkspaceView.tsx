@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AudioLines, CheckCircle2, Clock, FileAudio, Users } from 'lucide-react'
+import { AudioLines, CheckCircle2, Clock, Download, FileAudio, Users } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
@@ -53,12 +53,27 @@ export function WorkspaceView({
           <Link to="/" className="transition-opacity hover:opacity-80" aria-label="OpenMinutes home">
             <Logo />
           </Link>
-          <Link
-            to="/"
-            className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            New recording
-          </Link>
+          <div className="flex items-center gap-2">
+            {job.cleanedAudio && (
+              <a
+                href={`/api/jobs/${encodeURIComponent(job.id)}/cleaned-audio`}
+                download
+                title="Download the noise-cleaned audio"
+                className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Download className="size-4" aria-hidden />
+                  Cleaned audio
+                </span>
+              </a>
+            )}
+            <Link
+              to="/"
+              className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+            >
+              New recording
+            </Link>
+          </div>
         </header>
 
         <div className="fade-up">

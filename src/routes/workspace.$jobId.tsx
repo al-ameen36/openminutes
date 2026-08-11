@@ -5,7 +5,7 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react'
 import type { MeetingMinutes } from '~/client/minutes/types'
 import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
-import { useJob, useRetryJob, useSaveTranscript } from '~/client/hooks/useJob'
+import { useJob, useRetryJob, useSaveTranscript, useServerConfig } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
@@ -19,6 +19,7 @@ export const Route = createFileRoute('/workspace/$jobId')({
 function WorkspacePage() {
   const { jobId } = Route.useParams()
   const jobQuery = useJob(jobId)
+  const configQuery = useServerConfig()
   const retry = useRetryJob(jobId)
   const save = useSaveTranscript(jobId)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
@@ -127,7 +128,13 @@ function WorkspacePage() {
     )
   }
 
-  return <JobProgress job={job} minutesPhase={minutesPhase} />
+  return (
+    <JobProgress
+      job={job}
+      minutesPhase={minutesPhase}
+      enhanceEnabled={configQuery.data?.audioEnhance ?? false}
+    />
+  )
 }
 
 function FullScreenSkeleton() {

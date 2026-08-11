@@ -22,6 +22,17 @@ async function readError(res: Response): Promise<never> {
   )
 }
 
+export type ServerConfig = {
+  /** Whether the server runs DeepFilterNet cleaning on uploads. */
+  audioEnhance: boolean
+}
+
+export async function getServerConfig(): Promise<ServerConfig> {
+  const res = await fetch('/api/config')
+  if (!res.ok) await readError(res)
+  return (await res.json()) as ServerConfig
+}
+
 export type UploadProgress = {
   loaded: number
   /** Bytes to upload; null when the browser can't report a total. */

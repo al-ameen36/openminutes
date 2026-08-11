@@ -23,7 +23,12 @@ export type Transcript = {
   createdAt: string
 }
 
-export type JobStatus = 'queued' | 'transcribing' | 'completed' | 'failed'
+export type JobStatus =
+  | 'queued'
+  | 'cleaning'
+  | 'transcribing'
+  | 'completed'
+  | 'failed'
 
 export type JobError = {
   code: string
@@ -44,6 +49,8 @@ export type Job = {
   audio: AudioMeta
   transcript: Transcript | null
   error: JobError | null
+  /** True when the cleaned (enhanced) audio is available to download. */
+  cleanedAudio: boolean
   createdAt: string
   updatedAt: string
 }
