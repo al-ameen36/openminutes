@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
 
-import type { Transcript } from '~/shared/types'
+import type { Transcript, TranscriptWord } from '~/shared/types'
 import { toParagraphs } from '~/client/lib/transcriptModel'
 import { cn, formatMs, speakerLabel } from '~/client/lib/format'
 import { Badge } from '~/client/components/ui/Badge'
 
 type Match = { paraId: number; start: number; end: number }
+
+/** Words scored below this (0..1) are shown as uncertain. */
+const LOW_CONFIDENCE = 0.8
 
 export function TranscriptView({
   transcript,
@@ -182,7 +185,7 @@ export function TranscriptView({
                 )}
               </div>
               <p className="font-display text-[17px] leading-relaxed text-ink-950">
-                {highlight(p.text, query, p.id)}
+                {renderWords(p.words, p.text, query, p.id)}
               </p>
             </article>
           )
@@ -192,27 +195,59 @@ export function TranscriptView({
   )
 }
 
-function highlight(text: string, query: string, paraId: number) {
+function renderWords(
+  words: TranscriptWord[],
+  text: string,
+  query: string,
+  paraId: number,
+): React.ReactNode {
+  const marked = markedRanges(text, query)
+  const nodes: React.ReactNode[] = []
+  let pos = 0
+  words.forEach((word, i) => {
+    const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
+    const isMarked =
+      marked !== null &&
+      marked.slice(pos, pos + word.text.length).some(Boolean)
+    nodes.push(
+      <span
+        key={`${paraId}-${i}`}
+        title={
+          word.confidence != null
+            ? `Confidence ${Math.round(word.confidence * 100)}%`
+            : undefined
+        }
+        className={cn(
+          isMarked && 'rounded-sm bg-honey-300/70 px-0.5',
+          low ? 'text-orange-600' : isMarked && 'text-ink-950',
+          low && !isMarked &&
+            'underline decoration-orange-300 underline-offset-2',
+        )}
+      >
+        {word.text}
+      </span>,
+    )
+    if (i < words.length - 1) {
+      nodes.push(' ')
+      pos += word.text.length + 1
+    }
+  })
+  return nodes
+}
+
+/** true at every character of `text` covered by a query match, or null. */
+function markedRanges(text: string, query: string): boolean[] | null {
   const q = query.trim()
-  if (!q) return text
+  if (!q) return null
   const lower = text.toLowerCase()
   const needle = q.toLowerCase()
-  const parts: React.ReactNode[] = []
-  let i = 0
-  let index = 0
+  const marked = Array<boolean>(text.length).fill(false)
+  let from = 0
   for (;;) {
-    const idx = lower.indexOf(needle, i)
-    if (idx === -1) {
-      parts.push(text.slice(i))
-      break
-    }
-    if (idx > i) parts.push(text.slice(i, idx))
-    parts.push(
-      <mark key={`${paraId}-${index++}`} className="rounded-sm bg-honey-300/70 px-0.5 text-ink-950">
-        {text.slice(idx, idx + needle.length)}
-      </mark>,
-    )
-    i = idx + needle.length
+    const idx = lower.indexOf(needle, from)
+    if (idx === -1) break
+    for (let i = idx; i < idx + needle.length; i++) marked[i] = true
+    from = idx + needle.length
   }
-  return parts
+  return marked
 }

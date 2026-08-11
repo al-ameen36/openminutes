@@ -1,6 +1,7 @@
 import type { Paragraph } from '~/client/lib/transcriptModel'
 import { toParagraphs } from '~/client/lib/transcriptModel'
 import { formatMs, languageLabel } from '~/client/lib/format'
+import type { TranscriptSegment } from '~/shared/types'
 import type {
   ActionItem,
   MeetingMinutes,
@@ -217,7 +218,7 @@ function toPoints(sentences: Sentence[]): Point[] {
 
 export function buildMinutes(
   transcript: {
-    segments: { startMs: number; endMs: number; speaker: string | null; text: string }[]
+    segments: TranscriptSegment[]
     durationMs: number | null
     language: string | null
   },

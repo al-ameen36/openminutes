@@ -52,7 +52,7 @@ type SpeechmaticsResult = {
   end_time?: number
   speaker?: string
   is_eos?: boolean
-  alternatives?: { content?: string }[]
+  alternatives?: { content?: string; confidence?: number }[]
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -230,6 +230,10 @@ export class SpeechmaticsService {
         const speaker = r.speaker ?? null
         const startMs = Math.round((r.start_time ?? 0) * 1000)
         const endMs = Math.round((r.end_time ?? 0) * 1000)
+        const word = {
+          text: content,
+          confidence: r.alternatives?.[0]?.confidence ?? null,
+        }
 
         if (!current || current.finished || current.speaker !== speaker) {
           current = {
@@ -237,15 +241,19 @@ export class SpeechmaticsService {
             endMs,
             speaker,
             text: content,
+            words: [word],
             finished: false,
           }
           segments.push(current)
         } else {
           current.text += ` ${content}`
           current.endMs = endMs
+          current.words.push(word)
         }
       } else if (r.type === 'punctuation' && current) {
         current.text += content
+        const last = current.words[current.words.length - 1]
+        if (last) last.text += content
         if (r.is_eos) current.finished = true
       }
     }

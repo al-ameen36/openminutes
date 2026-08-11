@@ -1,8 +1,15 @@
+export type TranscriptWord = {
+  text: string
+  /** 0..1 as reported by the provider; null when unknown. */
+  confidence: number | null
+}
+
 export type TranscriptSegment = {
   startMs: number
   endMs: number
   speaker: string | null
   text: string
+  words: TranscriptWord[]
 }
 
 export type Transcript = {
