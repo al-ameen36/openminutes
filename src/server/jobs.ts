@@ -120,9 +120,10 @@ export async function runJob(id: string): Promise<void> {
       patch(id, { status: 'transcribing' })
     }
 
+    const enhanced = audioPath !== job.audio.filePath
     const result = await transcriptionService.transcribe({
       filePath: audioPath,
-      filename: job.audio.filename,
+      filename: enhanced ? cleanedFilename(job.audio.filename) : job.audio.filename,
       mimeType: job.audio.mimeType,
     })
 

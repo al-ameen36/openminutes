@@ -43,7 +43,9 @@ export async function enhanceAudio(inputPath: string): Promise<string> {
   await mkdir(workDir, { recursive: true })
 
   const pcmPath = join(workDir, `${id}-48k.wav`)
+  const boostedPath = join(workDir, `${id}-boosted.wav`)
   const outDir = join(workDir, `${id}-enhanced`)
+  const leveledPath = join(workDir, `${id}-leveled.wav`)
 
   try {
     await run(config.enhancement.ffmpeg, [
@@ -58,6 +60,18 @@ export async function enhanceAudio(inputPath: string): Promise<string> {
       's16',
       pcmPath,
     ])
+    await run(config.enhancement.ffmpeg, [
+      '-y',
+      '-i',
+      pcmPath,
+      '-af',
+      'loudnorm=I=-16:TP=-1.5:LRA=11',
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      boostedPath,
+    ])
     await mkdir(outDir, { recursive: true })
     await run(config.enhancement.bin, [
       '-D',
@@ -65,14 +79,28 @@ export async function enhanceAudio(inputPath: string): Promise<string> {
       config.enhancement.model,
       '-o',
       outDir,
-      pcmPath,
+      boostedPath,
     ])
     const files = await readdir(outDir)
     if (files.length === 0) {
       throw new EnhancementFailedError('deep-filter produced no output file.')
     }
-    return join(outDir, files[0])
+    await run(config.enhancement.ffmpeg, [
+      '-y',
+      '-i',
+      join(outDir, files[0]),
+      '-af',
+      'loudnorm=I=-16:TP=-1.5:LRA=11',
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      leveledPath,
+    ])
+    return leveledPath
   } finally {
     await rm(pcmPath, { force: true }).catch(() => {})
+    await rm(boostedPath, { force: true }).catch(() => {})
+    await rm(outDir, { recursive: true, force: true }).catch(() => {})
   }
 }
