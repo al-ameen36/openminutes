@@ -10,21 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ApiConfigRouteImport } from './routes/api/config'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs/$jobId'
-import { Route as ApiJobsJobIdCleanedAudioRouteImport } from './routes/api/jobs/$jobId/cleaned-audio'
 import { Route as ApiJobsJobIdRetryRouteImport } from './routes/api/jobs/$jobId/retry'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiConfigRoute = ApiConfigRouteImport.update({
-  id: '/api/config',
-  path: '/api/config',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
@@ -42,12 +35,6 @@ const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   path: '/api/jobs/$jobId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiJobsJobIdCleanedAudioRoute =
-  ApiJobsJobIdCleanedAudioRouteImport.update({
-    id: '/cleaned-audio',
-    path: '/cleaned-audio',
-    getParentRoute: () => ApiJobsJobIdRoute,
-  } as any)
 const ApiJobsJobIdRetryRoute = ApiJobsJobIdRetryRouteImport.update({
   id: '/retry',
   path: '/retry',
@@ -56,65 +43,52 @@ const ApiJobsJobIdRetryRoute = ApiJobsJobIdRetryRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/api/config': typeof ApiConfigRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
-  '/api/jobs/$jobId/cleaned-audio': typeof ApiJobsJobIdCleanedAudioRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/api/config': typeof ApiConfigRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
-  '/api/jobs/$jobId/cleaned-audio': typeof ApiJobsJobIdCleanedAudioRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/api/config': typeof ApiConfigRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
-  '/api/jobs/$jobId/cleaned-audio': typeof ApiJobsJobIdCleanedAudioRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/api/config'
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
-    | '/api/jobs/$jobId/cleaned-audio'
     | '/api/jobs/$jobId/retry'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/api/config'
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
-    | '/api/jobs/$jobId/cleaned-audio'
     | '/api/jobs/$jobId/retry'
   id:
     | '__root__'
     | '/'
-    | '/api/config'
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
-    | '/api/jobs/$jobId/cleaned-audio'
     | '/api/jobs/$jobId/retry'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ApiConfigRoute: typeof ApiConfigRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRouteWithChildren
@@ -127,13 +101,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/config': {
-      id: '/api/config'
-      path: '/api/config'
-      fullPath: '/api/config'
-      preLoaderRoute: typeof ApiConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transcribe': {
@@ -157,13 +124,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJobsJobIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/jobs/$jobId/cleaned-audio': {
-      id: '/api/jobs/$jobId/cleaned-audio'
-      path: '/cleaned-audio'
-      fullPath: '/api/jobs/$jobId/cleaned-audio'
-      preLoaderRoute: typeof ApiJobsJobIdCleanedAudioRouteImport
-      parentRoute: typeof ApiJobsJobIdRoute
-    }
     '/api/jobs/$jobId/retry': {
       id: '/api/jobs/$jobId/retry'
       path: '/retry'
@@ -175,12 +135,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface ApiJobsJobIdRouteChildren {
-  ApiJobsJobIdCleanedAudioRoute: typeof ApiJobsJobIdCleanedAudioRoute
   ApiJobsJobIdRetryRoute: typeof ApiJobsJobIdRetryRoute
 }
 
 const ApiJobsJobIdRouteChildren: ApiJobsJobIdRouteChildren = {
-  ApiJobsJobIdCleanedAudioRoute: ApiJobsJobIdCleanedAudioRoute,
   ApiJobsJobIdRetryRoute: ApiJobsJobIdRetryRoute,
 }
 
@@ -190,7 +148,6 @@ const ApiJobsJobIdRouteWithChildren = ApiJobsJobIdRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ApiConfigRoute: ApiConfigRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,
   ApiJobsJobIdRoute: ApiJobsJobIdRouteWithChildren,

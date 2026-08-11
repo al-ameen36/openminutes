@@ -1,20 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { Job, Transcript } from '~/shared/types'
-import {
-  getJob,
-  getServerConfig,
-  retryTranscription,
-  saveTranscript,
-} from '~/client/lib/api'
-
-export function useServerConfig() {
-  return useQuery({
-    queryKey: ['server-config'],
-    queryFn: getServerConfig,
-    staleTime: Infinity,
-  })
-}
+import { getJob, retryTranscription, saveTranscript } from '~/client/lib/api'
 
 export function useJob(jobId: string | null) {
   return useQuery({

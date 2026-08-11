@@ -10,11 +10,9 @@ import { Logo } from '~/client/components/ui/Logo'
 export function JobProgress({
   job,
   minutesPhase,
-  enhanceEnabled,
 }: {
   job: Job
   minutesPhase: 'idle' | 'working' | 'done'
-  enhanceEnabled: boolean
 }) {
   const [now, setNow] = useState(() => Date.now())
 
@@ -26,39 +24,17 @@ export function JobProgress({
   const startedAt = Date.parse(job.createdAt)
   const elapsedMs = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0
 
-  const queued = job.status === 'queued'
-  const cleaning = job.status === 'cleaning'
-  const transcribing = job.status === 'transcribing'
-  const inProgress = cleaning || transcribing
+  const transcribing = job.status === 'queued' || job.status === 'transcribing'
   const done = job.status === 'completed'
   const minutesActive = done && minutesPhase !== 'done'
 
   const steps = [
-    { kind: 'upload', label: 'Upload', state: 'done' as const },
-    ...(enhanceEnabled
-      ? [
-          {
-            kind: 'clean',
-            label: 'Clean audio',
-            state: cleaning
-              ? ('active' as const)
-              : transcribing || done
-                ? ('done' as const)
-                : ('pending' as const),
-          },
-        ]
-      : []),
+    { label: 'Upload', state: 'done' as const },
     {
-      kind: 'transcribe',
       label: 'Transcribe',
-      state: done
-        ? ('done' as const)
-        : transcribing
-          ? ('active' as const)
-          : ('pending' as const),
+      state: done ? ('done' as const) : ('active' as const),
     },
     {
-      kind: 'minutes',
       label: 'Generate minutes',
       state: done ? (minutesActive ? ('active' as const) : ('done' as const)) : ('pending' as const),
     },
@@ -87,8 +63,6 @@ export function JobProgress({
           </div>
 
           <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-white sm:text-4xl">
-            {cleaning && 'Cleaning your audio'}
-            {queued && 'Preparing your recording'}
             {transcribing && 'Transcribing your recording'}
             {done && 'Generating your minutes'}
           </h1>
@@ -133,19 +107,11 @@ export function JobProgress({
                     {step.label}
                   </p>
                   <p className="mt-0.5 text-sm text-desk-400">
-                    {step.kind === 'clean' &&
-                      (step.state === 'active'
-                        ? 'Removing background noise with DeepFilterNet.'
-                        : step.state === 'done'
-                          ? 'Done'
-                          : 'Awaiting the upload.')}
-                    {step.kind === 'transcribe' &&
+                    {step.label === 'Transcribe' &&
                       (step.state === 'active'
                         ? 'Speechmatics is processing the audio. Larger files take longer.'
-                        : step.state === 'done'
-                          ? 'Done'
-                          : 'Awaiting the upload.')}
-                    {step.kind === 'minutes' &&
+                        : 'Done')}
+                    {step.label === 'Minutes' &&
                       (step.state === 'active'
                         ? 'Extracting decisions, action items and key points.'
                         : step.state === 'done'
@@ -160,7 +126,7 @@ export function JobProgress({
           <div className="space-y-3">
             <div
               className="progress-indeterminate h-1 w-full rounded-full bg-white/10"
-              aria-hidden={!inProgress}
+              aria-hidden={!transcribing}
             />
             <p className="flex items-center gap-2 text-sm tabular-nums text-desk-400">
               <Clock className="size-4" aria-hidden />

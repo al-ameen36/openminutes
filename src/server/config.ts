@@ -41,14 +41,4 @@ export const config = {
     /** Where in-progress audio files are staged before transcription. */
     dir: str('OPENMINUTES_DATA_DIR', join(tmpdir(), 'openminutes')),
   },
-  enhancement: {
-    /** Clean the audio with DeepFilterNet before transcription. Off by default. */
-    enabled: str('AUDIO_ENHANCE', 'false') === 'true',
-    /** Path to the `deep-filter` binary (from DeepFilterNet releases). */
-    bin: str('DEEPFILTER_BIN', 'deep-filter'),
-    /** Path to a DeepFilterNet3 model tar.gz (see README). */
-    model: str('DEEPFILTER_MODEL', ''),
-    /** Path to ffmpeg, used to decode uploads into 48 kHz WAV. */
-    ffmpeg: str('FFMPEG_BIN', 'ffmpeg'),
-  },
 }
