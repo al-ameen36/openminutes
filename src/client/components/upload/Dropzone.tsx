@@ -1,13 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import { AudioLines, Check, FileAudio, UploadCloud } from 'lucide-react'
 
-import { ALLOWED_AUDIO_EXTENSIONS } from '~/shared/types'
+import { ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, SUPPORTED_AUDIO_LABEL, SUPPORTED_AUDIO_UPPER } from '~/shared/types'
 import { createTranscription, ApiError } from '~/client/lib/api'
 import { formatBytes, formatMs, stripExt } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { cn } from '~/client/lib/format'
-
-const MAX_BYTES = 900 * 1024 * 1024
 
 export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -24,13 +22,13 @@ export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => vo
     const ext = candidate.name.slice(candidate.name.lastIndexOf('.')).toLowerCase()
     if (!(ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext)) {
       setError(
-        `"${stripExt(candidate.name)}" is not a supported audio format. Use wav, mp3, m4a, aac, ogg, flac, mp4 or amr.`,
+        `"${stripExt(candidate.name)}" is not a supported audio format. Use ${SUPPORTED_AUDIO_LABEL}.`,
       )
       setFile(null)
       return
     }
-    if (candidate.size > MAX_BYTES) {
-      setError(`That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(MAX_BYTES)}.`)
+    if (candidate.size > MAX_AUDIO_BYTES) {
+      setError(`That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(MAX_AUDIO_BYTES)}.`)
       setFile(null)
       return
     }
@@ -114,7 +112,7 @@ export function Dropzone({ onJobCreated }: { onJobCreated: (jobId: string) => vo
                 </span>
               </span>
               <span className="text-xs tracking-wide text-ink-400">
-                WAV · MP3 · M4A · OGG · FLAC · AAC · MP4 — up to {formatBytes(MAX_BYTES)}
+                {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(MAX_AUDIO_BYTES)}
               </span>
             </button>
           ) : (

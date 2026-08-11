@@ -290,6 +290,5 @@ export function buildMinutes(
     decisions,
     actionItems: actions,
     conclusions,
-    generatedWith: 'heuristic-extractor-v1',
   }
 }

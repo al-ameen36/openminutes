@@ -6,7 +6,7 @@ import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
-import { ALLOWED_AUDIO_EXTENSIONS } from '~/shared/types'
+import { ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, SUPPORTED_AUDIO_LABEL } from '~/shared/types'
 import { createJob, runJob } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/transcribe')({
@@ -27,11 +27,11 @@ export const Route = createFileRoute('/api/transcribe')({
         if (file.size === 0) {
           return jsonError(400, 'empty_file', 'The audio file is empty.')
         }
-        if (file.size > MAX_UPLOAD_BYTES) {
+        if (file.size > MAX_AUDIO_BYTES) {
           return jsonError(
             413,
             'file_too_large',
-            `Audio files must be smaller than ${formatBytes(MAX_UPLOAD_BYTES)}.`,
+            `Audio files must be smaller than ${formatBytes(MAX_AUDIO_BYTES)}.`,
           )
         }
 
@@ -40,7 +40,7 @@ export const Route = createFileRoute('/api/transcribe')({
           return jsonError(
             415,
             'unsupported_type',
-            `"${file.name}" is not a supported audio format. Supported: wav, mp3, m4a, aac, ogg, flac, mp4, amr.`,
+            `"${file.name}" is not a supported audio format. Supported: ${SUPPORTED_AUDIO_LABEL}.`,
           )
         }
 
@@ -67,8 +67,6 @@ export const Route = createFileRoute('/api/transcribe')({
     },
   },
 })
-
-const MAX_UPLOAD_BYTES = 900 * 1024 * 1024 // Speechmatics caps direct uploads at 1 GB.
 
 function extensionOf(name: string): string {
   return extname(name).toLowerCase()

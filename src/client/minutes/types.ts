@@ -30,17 +30,4 @@ export type MeetingMinutes = {
   decisions: Point[]
   actionItems: ActionItem[]
   conclusions: Point[]
-  generatedWith: string
-}
-
-export interface MinutesService {
-  readonly id: string
-  generate(
-    transcript: {
-      segments: { startMs: number; endMs: number; speaker: string | null; text: string }[]
-      durationMs: number | null
-      language: string | null
-    },
-    options: { title: string },
-  ): Promise<MeetingMinutes>
 }

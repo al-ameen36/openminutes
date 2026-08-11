@@ -46,19 +46,13 @@ export class TranscriptionFailedError extends Error {
   }
 }
 
-type SpeechmaticsWord = {
-  start_time?: number
-  end_time?: number
-  content?: string
-}
-
 type SpeechmaticsResult = {
   type?: string
   start_time?: number
   end_time?: number
   speaker?: string
   is_eos?: boolean
-  alternatives?: { content?: string; words?: SpeechmaticsWord[] }[]
+  alternatives?: { content?: string }[]
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -98,12 +92,8 @@ export class SpeechmaticsService {
     }
 
     const jobId = await this.submitJob(input)
-    try {
-      await this.waitUntilDone(jobId)
-      return await this.fetchTranscript(jobId)
-    } finally {
-      // A rejected job leaves nothing worth deleting, but stay tidy anyway.
-    }
+    await this.waitUntilDone(jobId)
+    return await this.fetchTranscript(jobId)
   }
 
   private async submitJob(input: TranscriptionInput): Promise<string> {
@@ -310,7 +300,3 @@ export class SpeechmaticsService {
     })
   }
 }
-
-// A future backend (Whisper.cpp, self-hosted model, …) replaces the
-// SpeechmaticsService here behind the same TranscriptionService contract.
-export type { TranscriptionService } from './types'

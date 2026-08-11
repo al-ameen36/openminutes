@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
 
+import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
 import { Dropzone } from '~/client/components/upload/Dropzone'
 import { Logo } from '~/client/components/ui/Logo'
 
@@ -70,7 +71,7 @@ function LandingPage() {
         </main>
 
         <footer className="fade-up flex items-center justify-between text-xs text-desk-500" style={{ animationDelay: '360ms' }}>
-          <span>WAV · MP3 · M4A · OGG · FLAC · AAC · MP4</span>
+          <span>{SUPPORTED_AUDIO_UPPER}</span>
           <span>Powered by Speechmatics</span>
         </footer>
       </div>

@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
-import { minutesService } from '~/client/minutes/service'
+import { buildMinutes } from '~/client/minutes/extractor'
 import { useJob, useRetryJob } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
@@ -33,17 +33,15 @@ function WorkspacePage() {
   useEffect(() => {
     if (job?.status !== 'completed' || !job.transcript || minutesPhase !== 'working') return
     const timer = setTimeout(() => {
-      void minutesService
-        .generate(job.transcript!, { title: titleFromFilename(job.audio.filename) })
-        .then((result) => {
-          setMinutes(result)
-          setMinutesPhase('done')
-        })
-        .catch((err: unknown) => {
-          console.error('Minutes generation failed', err)
-          setMinutes(fallbackMinutes(job.audio.filename))
-          setMinutesPhase('done')
-        })
+      try {
+        setMinutes(
+          buildMinutes(job.transcript!, titleFromFilename(job.audio.filename)),
+        )
+      } catch (err: unknown) {
+        console.error('Minutes generation failed', err)
+        setMinutes(fallbackMinutes(job.audio.filename))
+      }
+      setMinutesPhase('done')
     }, 350)
     return () => clearTimeout(timer)
   }, [job, minutesPhase])
@@ -109,7 +107,6 @@ function fallbackMinutes(filename: string): MeetingMinutes {
     decisions: [],
     actionItems: [],
     conclusions: [],
-    generatedWith: 'fallback',
   }
 }
 

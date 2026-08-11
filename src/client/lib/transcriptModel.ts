@@ -28,7 +28,3 @@ export function toParagraphs(segments: TranscriptSegment[]): Paragraph[] {
   }
   return out
 }
-
-export function fullText(paragraphs: Paragraph[]): string {
-  return paragraphs.map((p) => p.text).join(' ')
-}

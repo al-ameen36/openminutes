@@ -1,7 +1,7 @@
 import { CalendarDays, CornerDownRight, SquareCheck, Users } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
-import { cn } from '~/client/lib/format'
+import { cn, speakerLabel } from '~/client/lib/format'
 
 export function MinutesView({
   minutes,
@@ -243,9 +243,4 @@ function PointRow({
       </div>
     </li>
   )
-}
-
-function speakerLabel(label: string): string {
-  const n = Number.parseInt(label.replace(/\D/g, ''), 10)
-  return Number.isFinite(n) ? `Speaker ${n}` : label
 }

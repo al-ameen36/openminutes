@@ -11,6 +11,9 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  optimizeDeps: {
+    include: ['use-sync-external-store/shim/with-selector'],
+  },
   plugins: [
     tailwindcss(),
     tanstackStart({

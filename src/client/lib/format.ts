@@ -60,3 +60,9 @@ export function languageLabel(code: string | null): string | null {
   }
   return map[code] ?? code.toUpperCase()
 }
+
+/** "S1" -> "Speaker 1"; leaves non-numeric labels untouched. */
+export function speakerLabel(label: string): string {
+  const n = Number.parseInt(label.replace(/\D/g, ''), 10)
+  return Number.isFinite(n) ? `Speaker ${n}` : label
+}

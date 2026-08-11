@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
 
 import type { Transcript } from '~/shared/types'
 import { toParagraphs } from '~/client/lib/transcriptModel'
-import { cn, formatMs } from '~/client/lib/format'
+import { cn, formatMs, speakerLabel } from '~/client/lib/format'
 import { Badge } from '~/client/components/ui/Badge'
 
 type Match = { paraId: number; start: number; end: number }
@@ -215,9 +215,4 @@ function highlight(text: string, query: string, paraId: number) {
     i = idx + needle.length
   }
   return parts
-}
-
-function speakerLabel(label: string): string {
-  const n = Number.parseInt(label.replace(/\D/g, ''), 10)
-  return Number.isFinite(n) ? `Speaker ${n}` : label
 }

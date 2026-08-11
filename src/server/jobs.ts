@@ -24,7 +24,6 @@ export function createJob(input: {
   const job: StoredJob = {
     id: randomUUID(),
     status: 'queued',
-    progress: null,
     audio: {
       ...input,
       durationMs: null,
@@ -53,7 +52,7 @@ export async function runJob(id: string): Promise<void> {
   const job = getJob(id)
   if (!job) return
 
-  patch(id, { status: 'transcribing', progress: null, error: null })
+  patch(id, { status: 'transcribing', error: null })
   try {
     const result = await transcriptionService.transcribe({
       filePath: job.audio.filePath,
@@ -63,7 +62,6 @@ export async function runJob(id: string): Promise<void> {
 
     patch(id, {
       status: 'completed',
-      progress: 100,
       transcript: {
         id: job.id,
         language: result.language,
@@ -81,7 +79,6 @@ export async function runJob(id: string): Promise<void> {
     const unavailable = error instanceof TranscriptionUnavailableError
     patch(id, {
       status: 'failed',
-      progress: null,
       error: {
         code: unavailable
           ? 'transcription_unavailable'
