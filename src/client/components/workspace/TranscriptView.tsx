@@ -181,26 +181,26 @@ export function TranscriptView({
   return (
     <div
       ref={containerRef}
-      className="mx-auto max-w-3xl"
+      className="mx-auto max-w-2xl"
       onMouseUp={syncMenu}
       onKeyUp={syncMenu}
     >
-      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-paper-200 bg-paper-50/90 p-3 shadow-paper backdrop-blur-sm">
+      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" aria-hidden />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-desk-500" aria-hidden />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the transcript…"
               aria-label="Search the transcript"
-              className="h-10 w-full rounded-full border border-paper-200 bg-white pl-9 pr-3 text-sm text-ink-950 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-honey-500/60"
+              className="h-10 w-full rounded-full border border-desk-line bg-desk-800 pl-9 pr-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
             />
           </div>
           {query && (
             <div className="flex items-center gap-1" aria-live="polite">
-              <span className="px-2 text-xs tabular-nums text-ink-500">
+              <span className="px-2 text-xs tabular-nums text-desk-400">
                 {matches.length === 0
                   ? 'No matches'
                   : `${current + 1} / ${matches.length}`}
@@ -209,7 +209,7 @@ export function TranscriptView({
                 type="button"
                 onClick={goPrev}
                 disabled={matches.length === 0}
-                className="grid size-9 place-items-center rounded-full text-ink-600 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                className="grid size-9 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
                 aria-label="Previous match"
               >
                 <ChevronUp className="size-4" aria-hidden />
@@ -218,7 +218,7 @@ export function TranscriptView({
                 type="button"
                 onClick={goNext}
                 disabled={matches.length === 0}
-                className="grid size-9 place-items-center rounded-full text-ink-600 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                className="grid size-9 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
                 aria-label="Next match"
               >
                 <ChevronDown className="size-4" aria-hidden />
@@ -228,25 +228,25 @@ export function TranscriptView({
           <button
             type="button"
             onClick={downloadTxt}
-            className="grid size-10 shrink-0 place-items-center rounded-full text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-950"
+            className="grid size-10 shrink-0 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
             aria-label="Download transcript as text"
             title="Download as .txt"
           >
             <Download className="size-4" aria-hidden />
           </button>
         </div>
-        <p className="mt-2 pl-2 text-xs text-ink-400">
+        <p className="mt-2 pl-2 text-xs text-desk-500">
           Select any text to correct it in place — corrections appear in{' '}
-          <span className="font-medium text-leaf-600">green</span>.
+          <span className="font-medium text-leaf-500">green</span>.
         </p>
       </div>
 
       {transcript.segments.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-paper-300 px-6 py-12 text-center">
-          <p className="font-display text-xl font-medium text-ink-950">
+        <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
+          <p className="font-display text-xl font-medium text-white">
             No speech detected
           </p>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-500">
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
             Speechmatics returned an empty transcript for this recording. The
             audio may have contained no audible speech.
           </p>
@@ -266,14 +266,14 @@ export function TranscriptView({
               )}
             >
               <div className="mb-1.5 flex items-center gap-3">
-                <time className="text-xs tabular-nums text-ink-400">
+                <time className="text-xs tabular-nums text-desk-500">
                   {formatMs(p.startMs)}
                 </time>
                 <Badge>{p.speaker ? speakerLabel(p.speaker) : 'Speaker 1'}</Badge>
               </div>
               <p
                 data-para={p.id}
-                className="font-display text-[17px] leading-relaxed text-ink-950"
+                className="font-display text-[17px] leading-relaxed text-white"
               >
                 {renderWords(
                   p.words,
@@ -293,7 +293,7 @@ export function TranscriptView({
       {menu && (
         <div
           role="menu"
-          className="fixed z-50 -translate-x-1/2 rounded-xl border border-paper-300 bg-white p-1 shadow-raise"
+          className="fixed z-50 -translate-x-1/2 rounded-xl border border-desk-line bg-desk-800 p-1 shadow-raise"
           style={{ left: clampX(menu.x), top: menu.y - 10 }}
           onMouseDown={(e) => e.preventDefault()}
           onMouseUp={(e) => e.stopPropagation()}
@@ -302,7 +302,7 @@ export function TranscriptView({
             type="button"
             role="menuitem"
             onClick={openEditor}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-800 transition-colors hover:bg-paper-100"
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/5"
           >
             Edit
           </button>
@@ -365,7 +365,7 @@ function InlineEditor({
         }
       }}
       onBlur={commit}
-      className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-500 bg-honey-300/20 px-0.5 font-display text-[17px] leading-relaxed text-ink-950 outline-none"
+      className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-400 bg-honey-400/15 px-0.5 font-display text-[17px] leading-relaxed text-white outline-none"
     />
   )
 }
@@ -430,13 +430,13 @@ function renderWords(
           key={`${paraId}-${i}`}
           title={title}
           className={cn(
-            isMarked && 'bg-honey-300/70',
-            low ? 'text-orange-600' : isMarked && 'text-ink-950',
-            corrected && 'text-leaf-600',
+            isMarked && 'bg-honey-400/30',
+            low ? 'text-orange-400' : isMarked && 'text-white',
+            corrected && 'text-leaf-500',
             corrected && !isMarked &&
-              'underline decoration-leaf-300 underline-offset-2',
+              'underline decoration-leaf-500/60 underline-offset-2',
             low && !isMarked &&
-              'underline decoration-orange-300 underline-offset-2',
+              'underline decoration-orange-400/60 underline-offset-2',
           )}
         >
           {word.text}

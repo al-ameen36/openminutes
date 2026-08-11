@@ -47,15 +47,15 @@ export function WorkspaceView({
   }
 
   return (
-    <div className="min-h-dvh bg-paper-50 text-ink-950">
-      <div className="mx-auto max-w-5xl px-6 pb-24 pt-8 sm:px-8">
+    <div className="min-h-dvh bg-desk-900 text-white">
+      <div className="mx-auto max-w-2xl px-6 pb-24 pt-8 sm:px-8">
         <header className="mb-10 flex items-center justify-between">
           <Link to="/" className="transition-opacity hover:opacity-80" aria-label="OpenMinutes home">
-            <Logo onDark={false} />
+            <Logo />
           </Link>
           <Link
             to="/"
-            className="rounded-full border border-paper-300 px-4 py-2 text-sm font-medium text-ink-600 transition-colors hover:bg-paper-100 hover:text-ink-950"
+            className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
           >
             New recording
           </Link>
@@ -63,14 +63,14 @@ export function WorkspaceView({
 
         <div className="fade-up">
           <div className="mb-3 flex items-center gap-2">
-            <Badge className="border-leaf-500/30 bg-leaf-500/10 text-leaf-600">
+            <Badge className="border-leaf-500/30 bg-leaf-500/10 text-leaf-500">
               <CheckCircle2 className="size-3.5" aria-hidden />
               Completed
             </Badge>
-            <span className="text-xs text-ink-400">{job.audio.filename}</span>
+            <span className="text-xs text-desk-500">{job.audio.filename}</span>
           </div>
 
-          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-ink-950 sm:text-5xl">
+          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-white sm:text-5xl">
             {minutes.title}
           </h1>
 
@@ -85,7 +85,7 @@ export function WorkspaceView({
         </div>
 
         <nav
-          className="mb-10 mt-10 inline-flex rounded-full border border-paper-200 bg-paper-100 p-1"
+          className="mb-10 mt-10 inline-flex rounded-full border border-desk-line bg-white/5 p-1"
           aria-label="Workspace sections"
         >
           {(['minutes', 'transcript'] as const).map((t) => (
@@ -97,8 +97,8 @@ export function WorkspaceView({
               className={cn(
                 'rounded-full px-5 py-2 text-sm font-medium transition-colors',
                 tab === t
-                  ? 'bg-ink-950 text-white shadow-sm'
-                  : 'text-ink-500 hover:text-ink-950',
+                  ? 'bg-white text-ink-950 shadow-sm'
+                  : 'text-desk-400 hover:text-white',
               )}
             >
               {t === 'minutes' ? 'Meeting minutes' : 'Transcript'}
