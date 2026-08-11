@@ -35,6 +35,23 @@ export function stripExt(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name
 }
 
+/** 1_200_000 B/s -> "1.2 MB/s" */
+export function formatSpeed(bytesPerSec: number | null | undefined): string {
+  if (bytesPerSec == null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0) {
+    return ''
+  }
+  return `${formatBytes(bytesPerSec)}/s`
+}
+
+/** 12 -> "12s left", 142 -> "2m 22s left" */
+export function formatEta(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return ''
+  const total = Math.ceil(seconds)
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return m > 0 ? `~${m}m ${s}s left` : `~${s}s left`
+}
+
 export function titleFromFilename(filename: string): string {
   return stripExt(filename)
     .replace(/[_-]+/g, ' ')

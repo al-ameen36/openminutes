@@ -1,9 +1,9 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioLines, Check, FileAudio, UploadCloud } from 'lucide-react'
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL, SUPPORTED_AUDIO_UPPER } from '~/shared/types'
-import { createTranscription, ApiError } from '~/client/lib/api'
-import { formatBytes, formatMs, stripExt } from '~/client/lib/format'
+import { createTranscription, type UploadProgress, ApiError } from '~/client/lib/api'
+import { formatBytes, formatEta, formatMs, formatSpeed, stripExt } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { cn } from '~/client/lib/format'
 
@@ -21,7 +21,35 @@ export function Dropzone({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [uploadFraction, setUploadFraction] = useState(0)
+  const [progress, setProgress] = useState<{ loaded: number; total: number | null; speed: number }>({
+    loaded: 0,
+    total: null,
+    speed: 0,
+  })
+  const speedRef = useRef<{ time: number; loaded: number } | null>(null)
+
+  useEffect(() => {
+    if (!uploading) speedRef.current = null
+  }, [uploading])
+
+  const onProgress = useCallback(({ loaded, total }: UploadProgress) => {
+    const now = performance.now()
+    const last = speedRef.current
+    speedRef.current = { time: now, loaded }
+    setProgress((p) => {
+      let speed = p.speed
+      if (last) {
+        const dt = (now - last.time) / 1000
+        const delta = loaded - last.loaded
+        if (dt > 0 && delta >= 0) {
+          const instant = delta / dt
+          // Exponential smoothing keeps the number stable from event to event.
+          speed = p.speed > 0 ? p.speed * 0.7 + instant * 0.3 : instant
+        }
+      }
+      return { loaded, total, speed }
+    })
+  }, [])
 
   const pickFile = useCallback((candidate: File | null | undefined) => {
     if (!candidate) return
@@ -41,6 +69,8 @@ export function Dropzone({
     }
     setFile(candidate)
     setDurationMs(null)
+    speedRef.current = null
+    setProgress({ loaded: 0, total: null, speed: 0 })
     void readDuration(candidate).then((ms) => setDurationMs(ms))
   }, [maxBytes])
 
@@ -48,9 +78,9 @@ export function Dropzone({
     if (!file || uploading) return
     setError(null)
     setUploading(true)
-    setUploadFraction(0)
+    setProgress({ loaded: 0, total: file.size, speed: 0 })
     try {
-      const { jobId } = await createTranscription(file, (f) => setUploadFraction(f))
+      const { jobId } = await createTranscription(file, onProgress)
       onJobCreated(jobId)
     } catch (err) {
       const message =
@@ -60,9 +90,19 @@ export function Dropzone({
       setError(message)
       setUploading(false)
     }
-  }, [file, uploading, onJobCreated])
+  }, [file, uploading, onProgress, onJobCreated])
 
   const isActive = uploading
+
+  const percent =
+    progress.total != null && progress.total > 0
+      ? Math.min(1, progress.loaded / progress.total)
+      : null
+  const remaining =
+    progress.total != null && progress.total > 0
+      ? Math.max(0, progress.total - progress.loaded)
+      : null
+  const eta = remaining != null && progress.speed > 0 ? remaining / progress.speed : null
 
   return (
     <div className="w-full">
@@ -157,18 +197,38 @@ export function Dropzone({
                   <div className="mb-2 flex items-center justify-between text-sm">
                     <span className="inline-flex items-center gap-2 text-ink-600">
                       <AudioLines className="size-4 animate-pulse text-honey-600" aria-hidden />
-                      Uploading…
+                      Uploading audio…
                     </span>
                     <span className="tabular-nums text-ink-500">
-                      {Math.round(uploadFraction * 100)}%
+                      {percent != null ? `${Math.round(percent * 100)}%` : ''}
                     </span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-paper-200">
-                    <div
-                      className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
-                      style={{ width: `${Math.max(4, uploadFraction * 100)}%` }}
-                    />
+                    {percent != null ? (
+                      <div
+                        className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
+                        style={{ width: `${Math.max(4, percent * 100)}%` }}
+                      />
+                    ) : (
+                      <div className="progress-indeterminate h-full w-full" aria-hidden />
+                    )}
                   </div>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-ink-500">
+                    <span>
+                      {formatBytes(progress.loaded)}
+                      {progress.total != null ? ` of ${formatBytes(progress.total)}` : ''}
+                    </span>
+                    {progress.speed > 0 && (
+                      <span className="text-ink-400">· {formatSpeed(progress.speed)}</span>
+                    )}
+                    {remaining != null && remaining <= 0 ? (
+                      <span className="text-ink-400">· finalizing…</span>
+                    ) : (
+                      eta != null && (
+                        <span className="text-ink-400">· {formatEta(eta)}</span>
+                      )
+                    )}
+                  </p>
                 </div>
               )}
 

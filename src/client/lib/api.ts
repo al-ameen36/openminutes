@@ -22,9 +22,15 @@ async function readError(res: Response): Promise<never> {
   )
 }
 
+export type UploadProgress = {
+  loaded: number
+  /** Bytes to upload; null when the browser can't report a total. */
+  total: number | null
+}
+
 export async function createTranscription(
   file: File,
-  onProgress?: (fraction: number) => void,
+  onProgress?: (progress: UploadProgress) => void,
 ): Promise<{ jobId: string }> {
   const form = new FormData()
   form.append('audio', file, file.name)
@@ -70,14 +76,16 @@ export async function saveTranscript(
 function fetchWithProgress(
   url: string,
   body: FormData,
-  onProgress?: (fraction: number) => void,
+  onProgress?: (progress: UploadProgress) => void,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
     xhr.responseType = 'json'
     xhr.upload.onprogress = (e) => {
-      if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total)
+      if (onProgress && e.lengthComputable) {
+        onProgress({ loaded: e.loaded, total: e.total })
+      }
     }
     xhr.onload = () => {
       resolve(
