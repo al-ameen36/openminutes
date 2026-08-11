@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Download, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
 
 import type { Transcript } from '~/shared/types'
 import { toParagraphs, type ParagraphWord } from '~/client/lib/transcriptModel'
@@ -20,7 +20,10 @@ type Menu = {
   covered: ParagraphWord[]
 }
 
-type Editor = Menu & { text: string }
+type Editing = {
+  paraId: number
+  covered: ParagraphWord[]
+}
 
 export function TranscriptView({
   transcript,
@@ -38,7 +41,7 @@ export function TranscriptView({
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
   const [menu, setMenu] = useState<Menu | null>(null)
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
   const matches = useMemo<Match[]>(() => {
@@ -86,7 +89,7 @@ export function TranscriptView({
   useEffect(() => {
     const dismiss = () => {
       setMenu(null)
-      setEditor(null)
+      setEditing(null)
     }
     window.addEventListener('scroll', dismiss, true)
     return () => window.removeEventListener('scroll', dismiss, true)
@@ -97,7 +100,7 @@ export function TranscriptView({
     setCurrent((c) => (c - 1 + matches.length) % Math.max(1, matches.length))
 
   const syncMenu = () => {
-    if (editor) return
+    if (editing) return
     const paraEl = paragraphElFromSelection()
     if (!paraEl) {
       setMenu(null)
@@ -131,24 +134,23 @@ export function TranscriptView({
 
   const openEditor = () => {
     if (!menu) return
-    setEditor({
-      ...menu,
-      text: menu.covered.map((w) => w.text).join(' '),
-    })
+    setEditing({ paraId: menu.paraId, covered: menu.covered })
     setMenu(null)
   }
 
   const saveEdit = (text: string) => {
-    if (!editor) return
+    if (!editing) return
     const value = text.trim()
-    if (value && value !== editor.text) {
+    if (value && value !== editing.covered.map((w) => w.text).join(' ')) {
       onCorrectWords(
-        editor.covered.map((w) => ({ segment: w.segmentIndex, word: w.wordIndex })),
+        editing.covered.map((w) => ({ segment: w.segmentIndex, word: w.wordIndex })),
         value,
       )
     }
-    setEditor(null)
+    setEditing(null)
   }
+
+  const cancelEdit = () => setEditing(null)
 
   const downloadTxt = () => {
     const text = paragraphs
@@ -234,7 +236,7 @@ export function TranscriptView({
           </button>
         </div>
         <p className="mt-2 pl-2 text-xs text-ink-400">
-          Select any text to correct it — corrections appear in{' '}
+          Select any text to correct it in place — corrections appear in{' '}
           <span className="font-medium text-leaf-600">green</span>.
         </p>
       </div>
@@ -273,7 +275,15 @@ export function TranscriptView({
                 data-para={p.id}
                 className="font-display text-[17px] leading-relaxed text-ink-950"
               >
-                {renderWords(p.words, p.text, query, p.id)}
+                {renderWords(
+                  p.words,
+                  p.text,
+                  query,
+                  p.id,
+                  editing,
+                  saveEdit,
+                  cancelEdit,
+                )}
               </p>
             </article>
           )
@@ -298,78 +308,65 @@ export function TranscriptView({
           </button>
         </div>
       )}
-
-      {editor && (
-        <div
-          className="fixed z-50"
-          style={{ left: clampX(editor.x, 320), top: editor.y + 12 }}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <EditorPanel
-            initialText={editor.text}
-            onSave={saveEdit}
-            onCancel={() => setEditor(null)}
-          />
-        </div>
-      )}
     </div>
   )
 }
 
-function EditorPanel({
-  initialText,
+function InlineEditor({
+  initial,
   onSave,
   onCancel,
 }: {
-  initialText: string
+  initial: string
   onSave: (value: string) => void
   onCancel: () => void
 }) {
-  const [value, setValue] = useState(initialText)
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const ref = useRef<HTMLSpanElement>(null)
+  const done = useRef(false)
+
   useEffect(() => {
-    ref.current?.focus()
-    ref.current?.select()
-  }, [])
+    const el = ref.current
+    if (!el) return
+    el.textContent = initial
+    el.focus()
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const sel = window.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(range)
+  }, [initial])
+
+  const commit = () => {
+    if (done.current) return
+    done.current = true
+    onSave(ref.current?.textContent ?? '')
+  }
+  const cancel = () => {
+    if (done.current) return
+    done.current = true
+    onCancel()
+  }
+
   return (
-    <div className="w-80 rounded-xl border border-paper-300 bg-white p-2 shadow-raise">
-      <textarea
-        ref={ref}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        rows={Math.min(6, Math.max(2, initialText.split(' ').length / 8 + 1))}
-        placeholder="Corrected text"
-        aria-label="Corrected text"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault()
-            onSave(value)
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            onCancel()
-          }
-        }}
-        className="w-full resize-none rounded-lg border border-paper-200 bg-paper-50 p-2 text-sm text-ink-950 focus:outline-none focus:ring-2 focus:ring-honey-500/60"
-      />
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="grid size-8 place-items-center rounded-full text-ink-500 transition-colors hover:bg-paper-100"
-          aria-label="Cancel"
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => onSave(value)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-leaf-600 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-leaf-500"
-        >
-          <Check className="size-3.5" aria-hidden />
-          Save
-        </button>
-      </div>
-    </div>
+    <span
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-label="Correct selected text"
+      spellCheck={false}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          commit()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          cancel()
+        }
+      }}
+      onBlur={commit}
+      className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-500 bg-honey-300/20 px-0.5 font-display text-[17px] leading-relaxed text-ink-950 outline-none"
+    />
   )
 }
 
@@ -378,40 +375,77 @@ function renderWords(
   text: string,
   query: string,
   paraId: number,
+  editing: Editing | null,
+  onSave: (text: string) => void,
+  onCancel: () => void,
 ): React.ReactNode {
   const marked = markedRanges(text, query)
   const nodes: React.ReactNode[] = []
   let pos = 0
+
+  const coveredHere = editing?.paraId === paraId
+  const coveredSet = coveredHere
+    ? new Set(
+        editing!.covered.map((w) => `${w.segmentIndex}:${w.wordIndex}`),
+      )
+    : null
+  let editorAt = -1
+  if (coveredSet) {
+    words.forEach((w, i) => {
+      if (coveredSet.has(`${w.segmentIndex}:${w.wordIndex}`)) {
+        if (editorAt === -1) editorAt = i
+      }
+    })
+  }
+
+  let needSpace = false
   words.forEach((word, i) => {
-    const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
-    const corrected = Boolean(word.corrected)
-    const isMarked =
-      marked !== null &&
-      marked.slice(pos, pos + word.text.length).some(Boolean)
-    const title = corrected
-      ? 'Corrected'
-      : low && word.confidence != null
-        ? `Confidence ${Math.round(word.confidence * 100)}%`
-        : undefined
-    nodes.push(
-      <span
-        key={`${paraId}-${i}`}
-        title={title}
-        className={cn(
-          isMarked && 'bg-honey-300/70',
-          low ? 'text-orange-600' : isMarked && 'text-ink-950',
-          corrected && 'text-leaf-600',
-          corrected && !isMarked &&
-            'underline decoration-leaf-300 underline-offset-2',
-          low && !isMarked &&
-            'underline decoration-orange-300 underline-offset-2',
-        )}
-      >
-        {word.text}
-      </span>,
-    )
+    const isCovered = coveredSet?.has(`${word.segmentIndex}:${word.wordIndex}`)
+
+    if (i === editorAt) {
+      if (needSpace) nodes.push(' ')
+      nodes.push(
+        <InlineEditor
+          key={`edit-${paraId}`}
+          initial={editing!.covered.map((w) => w.text).join(' ')}
+          onSave={onSave}
+          onCancel={onCancel}
+        />,
+      )
+      needSpace = true
+    } else if (!isCovered) {
+      const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
+      const corrected = Boolean(word.corrected)
+      const isMarked =
+        marked !== null &&
+        marked.slice(pos, pos + word.text.length).some(Boolean)
+      const title = corrected
+        ? 'Corrected'
+        : low && word.confidence != null
+          ? `Confidence ${Math.round(word.confidence * 100)}%`
+          : undefined
+      if (needSpace) nodes.push(' ')
+      nodes.push(
+        <span
+          key={`${paraId}-${i}`}
+          title={title}
+          className={cn(
+            isMarked && 'bg-honey-300/70',
+            low ? 'text-orange-600' : isMarked && 'text-ink-950',
+            corrected && 'text-leaf-600',
+            corrected && !isMarked &&
+              'underline decoration-leaf-300 underline-offset-2',
+            low && !isMarked &&
+              'underline decoration-orange-300 underline-offset-2',
+          )}
+        >
+          {word.text}
+        </span>,
+      )
+      needSpace = true
+    }
+
     if (i < words.length - 1) {
-      nodes.push(' ')
       pos += word.text.length + 1
     }
   })
