@@ -51,9 +51,8 @@ type SpeechmaticsResult = {
   type?: string
   start_time?: number
   end_time?: number
-  speaker?: string
   is_eos?: boolean
-  alternatives?: { content?: string; confidence?: number }[]
+  alternatives?: { content?: string; confidence?: number; speaker?: string }[]
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -240,7 +239,9 @@ export class SpeechmaticsService {
       if (!content) continue
 
       if (r.type === 'word') {
-        const speaker = r.speaker ?? null
+        // The speaker label lives inside the first alternative (S1, S2, …
+        // or UU when unknown), not on the result item itself.
+        const speaker = r.alternatives?.[0]?.speaker ?? null
         const startMs = Math.round((r.start_time ?? 0) * 1000)
         const endMs = Math.round((r.end_time ?? 0) * 1000)
         const word = {
@@ -271,7 +272,18 @@ export class SpeechmaticsService {
       }
     }
 
-    return segments.filter((s) => s.text.length > 0)
+    return segments
+      .filter((s) => s.text.length > 0)
+      .map((segment) => {
+        const clean = segment as TranscriptSegment & { finished?: boolean }
+        return {
+          startMs: clean.startMs,
+          endMs: clean.endMs,
+          speaker: clean.speaker,
+          text: clean.text,
+          words: clean.words,
+        }
+      })
   }
 
   /**
