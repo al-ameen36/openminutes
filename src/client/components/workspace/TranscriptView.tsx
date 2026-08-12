@@ -3,8 +3,9 @@ import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
 
 import type { Transcript } from '~/shared/types'
 import { toParagraphs, type ParagraphWord } from '~/client/lib/transcriptModel'
-import { cn, formatMs, speakerLabel } from '~/client/lib/format'
+import { cn, formatMs, speakerDisplayName } from '~/client/lib/format'
 import { Badge } from '~/client/components/ui/Badge'
+import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 
 type Match = { paraId: number; start: number; end: number }
 
@@ -30,11 +31,15 @@ export function TranscriptView({
   focusRefId,
   onCorrectWords,
   downloadTitle,
+  speakerNames,
+  onRenameSpeaker,
 }: {
   transcript: Transcript
   focusRefId: number | null
   onCorrectWords: (covered: CoveredWord[], text: string) => void
   downloadTitle?: string
+  speakerNames: Record<string, string>
+  onRenameSpeaker: (label: string, name: string) => void
 }) {
   const paragraphs = useMemo(
     () => toParagraphs(transcript.segments),
@@ -154,11 +159,14 @@ export function TranscriptView({
 
   const cancelEdit = () => setEditing(null)
 
+  const speakerNameOf = (speaker: string | null) =>
+    speaker ? speakerDisplayName(speaker, speakerNames, null) : 'Speaker 1'
+
   const downloadTxt = () => {
     const text = paragraphs
       .map((p) => {
         const stamp = formatMs(p.startMs)
-        const label = `${p.speaker ? speakerLabel(p.speaker) : 'Speaker 1'} `
+        const label = `${speakerNameOf(p.speaker)} `
         return `${stamp}  ${label}${p.text}`
       })
       .join('\n\n')
@@ -271,7 +279,16 @@ export function TranscriptView({
                 <time className="text-xs tabular-nums text-desk-500">
                   {formatMs(p.startMs)}
                 </time>
-                <Badge>{p.speaker ? speakerLabel(p.speaker) : 'Speaker 1'}</Badge>
+                <Badge>
+                  {p.speaker ? (
+                    <EditableSpeakerName
+                      name={speakerNameOf(p.speaker)}
+                      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
+                    />
+                  ) : (
+                    'Speaker 1'
+                  )}
+                </Badge>
               </div>
               <p
                 data-para={p.id}

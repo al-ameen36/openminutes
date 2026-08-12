@@ -1,7 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { Job, Transcript } from '~/shared/types'
-import { getJob, renameJob, retryTranscription, saveTranscript } from '~/client/lib/api'
+import {
+  getJob,
+  renameJob,
+  retryTranscription,
+  saveSpeakerNames,
+  saveTranscript,
+} from '~/client/lib/api'
 
 export function useJob(jobId: string | null) {
   return useQuery({
@@ -55,6 +61,16 @@ export function useRenameJob(jobId: string | null) {
         queryClient.setQueryData(['job', jobId], context.previous)
       }
     },
+    onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
+  })
+}
+
+/** Persists speaker name overrides and syncs them back into the job cache. */
+export function useSaveSpeakerNames(jobId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (speakerNames: Record<string, string>) =>
+      saveSpeakerNames(jobId!, speakerNames),
     onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
   })
 }

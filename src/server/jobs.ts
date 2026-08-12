@@ -38,8 +38,9 @@ for (const restored of loadJobsOnBoot()) {
     }
     restored.updatedAt = new Date().toISOString()
   }
-  // Ensure title field exists for jobs persisted before the rename feature.
+  // Ensure fields exist for jobs persisted before the rename/speaker features.
   if (restored.title === undefined) restored.title = null
+  if (restored.speakerNames === undefined) restored.speakerNames = {}
   jobs.set(restored.id, restored)
 }
 
@@ -93,6 +94,7 @@ export function createJob(input: {
   const job: StoredJob = {
     id: randomUUID(),
     title: null,
+    speakerNames: {},
     status: 'queued',
     audio: {
       ...input,
@@ -136,6 +138,28 @@ export function updateJobTitle(
   const trimmed = title.trim()
   if (!trimmed) return false
   job.title = trimmed
+  job.updatedAt = new Date().toISOString()
+  queueSave(jobsSnapshot)
+  return true
+}
+
+/** Merges user-assigned speaker names into the job (allowed at any status). */
+export function updateSpeakerNames(
+  id: string,
+  names: Record<string, string>,
+): boolean {
+  const job = jobs.get(id)
+  if (!job) return false
+  let changed = false
+  for (const [label, raw] of Object.entries(names)) {
+    const name = raw.trim()
+    if (!label || !name) continue
+    if (job.speakerNames[label] !== name) {
+      job.speakerNames[label] = name
+      changed = true
+    }
+  }
+  if (!changed) return false
   job.updatedAt = new Date().toISOString()
   queueSave(jobsSnapshot)
   return true

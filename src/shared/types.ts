@@ -46,6 +46,8 @@ export type Job = {
   title: string | null
   status: JobStatus
   audio: AudioMeta
+  /** Overrides the auto-detected speaker name for a label, e.g. { S1: "Ada" }. */
+  speakerNames: Record<string, string>
   transcript: Transcript | null
   error: JobError | null
   createdAt: string

@@ -1,19 +1,24 @@
 import { CalendarDays, CornerDownRight, SquareCheck, Users } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
-import { cn, speakerLabel } from '~/client/lib/format'
+import { cn, speakerDisplayName } from '~/client/lib/format'
+import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 
 export function MinutesView({
   minutes,
+  speakerNames,
+  onRenameSpeaker,
   onGoToTranscript,
 }: {
   minutes: MeetingMinutes
+  speakerNames: Record<string, string>
+  onRenameSpeaker: (label: string, name: string) => void
   onGoToTranscript: (refId: number) => void
 }) {
   const nameOf = (label: string | null) => {
     if (!label) return 'Speaker'
     const found = minutes.participants.find((p) => p.label === label)
-    return found?.name ?? speakerLabel(label)
+    return speakerDisplayName(label, speakerNames, found?.name)
   }
 
   const anyContent =
@@ -47,12 +52,11 @@ export function MinutesView({
                     className="inline-flex items-center gap-2 rounded-full border border-desk-line bg-white/5 px-3.5 py-1.5 text-sm"
                   >
                     <Users className="size-3.5 text-desk-500" aria-hidden />
-                    <span className="font-medium text-white">
-                      {p.name ?? speakerLabel(p.label)}
-                    </span>
-                    {p.name && (
-                      <span className="text-xs text-desk-500">{p.label}</span>
-                    )}
+                    <EditableSpeakerName
+                      name={speakerDisplayName(p.label, speakerNames, p.name)}
+                      onSave={(name) => onRenameSpeaker(p.label, name)}
+                    />
+                    <span className="text-xs text-desk-500">{p.label}</span>
                   </span>
                 ))}
               </div>

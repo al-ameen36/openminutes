@@ -19,6 +19,7 @@ export function WorkspaceView({
   transcript,
   onCorrectWords,
   onRenameTitle,
+  onRenameSpeaker,
   renameError = null,
 }: {
   job: Job
@@ -29,6 +30,7 @@ export function WorkspaceView({
     text: string,
   ) => void
   onRenameTitle: (title: string) => void
+  onRenameSpeaker: (label: string, name: string) => void
   renameError?: string | null
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
@@ -129,7 +131,12 @@ export function WorkspaceView({
 
         {tab === 'minutes' ? (
           <div id="panel-minutes" role="tabpanel" aria-labelledby="tab-minutes">
-            <MinutesView minutes={minutes} onGoToTranscript={goToTranscript} />
+            <MinutesView
+              minutes={minutes}
+              speakerNames={job.speakerNames}
+              onRenameSpeaker={onRenameSpeaker}
+              onGoToTranscript={goToTranscript}
+            />
           </div>
         ) : (
           <div id="panel-transcript" role="tabpanel" aria-labelledby="tab-transcript">
@@ -138,6 +145,8 @@ export function WorkspaceView({
               focusRefId={focusRefId}
               onCorrectWords={onCorrectWords}
               downloadTitle={job.title ?? minutes.title}
+              speakerNames={job.speakerNames}
+              onRenameSpeaker={onRenameSpeaker}
             />
           </div>
         )}

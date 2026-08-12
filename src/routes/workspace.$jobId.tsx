@@ -6,7 +6,7 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react'
 import type { MeetingMinutes } from '~/client/minutes/types'
 import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
-import { useJob, useRenameJob, useRetryJob, useSaveTranscript } from '~/client/hooks/useJob'
+import { useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
@@ -25,6 +25,7 @@ function WorkspacePage() {
   const retry = useRetryJob(jobId)
   const save = useSaveTranscript(jobId)
   const rename = useRenameJob(jobId)
+  const saveSpeakers = useSaveSpeakerNames(jobId)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [minutesPhase, setMinutesPhase] = useState<'idle' | 'working' | 'done'>('idle')
   const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
@@ -145,6 +146,13 @@ function WorkspacePage() {
     [rename],
   )
 
+  const handleRenameSpeaker = useCallback(
+    (label: string, name: string) => {
+      saveSpeakers.mutate({ [label]: name.trim() })
+    },
+    [saveSpeakers],
+  )
+
   if (job.status === 'completed' && transcript && minutes && minutesPhase === 'done') {
     return (
        <WorkspaceView
@@ -153,6 +161,7 @@ function WorkspacePage() {
         transcript={transcript}
         onCorrectWords={correctWords}
         onRenameTitle={handleRenameTitle}
+        onRenameSpeaker={handleRenameSpeaker}
         renameError={renameError}
       />
     )

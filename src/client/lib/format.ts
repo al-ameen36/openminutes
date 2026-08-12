@@ -83,3 +83,17 @@ export function speakerLabel(label: string): string {
   const n = Number.parseInt(label.replace(/\D/g, ''), 10)
   return Number.isFinite(n) ? `Speaker ${n}` : label
 }
+
+/**
+ * The name a speaker should be shown as: a user override wins, then the
+ * auto-detected name from the transcript, then the "Speaker N" fallback.
+ */
+export function speakerDisplayName(
+  label: string,
+  overrides: Record<string, string>,
+  detectedName: string | null | undefined,
+): string {
+  if (overrides[label]) return overrides[label]
+  if (detectedName) return detectedName
+  return speakerLabel(label)
+}
