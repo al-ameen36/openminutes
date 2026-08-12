@@ -146,6 +146,14 @@ export async function retryTranscription(jobId: string): Promise<Job> {
   return (await res.json()) as Job
 }
 
+export async function deleteJob(jobId: string): Promise<void> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
+  if (!res.ok) await readError(res)
+}
+
 export async function saveTranscript(
   jobId: string,
   transcript: Transcript,

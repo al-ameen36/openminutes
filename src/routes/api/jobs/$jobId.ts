@@ -2,13 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import type { Transcript } from '~/shared/types'
 import { requireAuth } from '~/server/auth'
-import { getJob, toPublicJob, updateJobTitle, updateJobTranscript, updateSpeakerNames } from '~/server/jobs'
+import { deleteJob, getJob, toPublicJob, updateJobTitle, updateJobTranscript, updateSpeakerNames } from '~/server/jobs'
 import { AiUnconfiguredError, generateMinutes } from '~/server/llm'
 import { listAiTemplates } from '~/server/templates'
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
     handlers: {
+      DELETE: async ({ params, request }) => {
+        const denied = requireAuth(request)
+        if (denied) return denied
+
+        const deleted = await deleteJob(params.jobId)
+        if (!deleted) return notFound()
+        return Response.json({ ok: true })
+      },
       POST: async ({ params, request }) => {
         const denied = requireAuth(request)
         if (denied) return denied

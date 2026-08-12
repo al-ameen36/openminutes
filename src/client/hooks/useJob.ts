@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { Job, Transcript } from '~/shared/types'
 import {
+  deleteJob,
   getJob,
   listJobs,
   renameJob,
@@ -14,6 +15,17 @@ export function useJobs() {
   return useQuery({
     queryKey: ['jobs'],
     queryFn: () => listJobs(),
+  })
+}
+
+export function useDeleteJob() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: string) => deleteJob(jobId),
+    onSuccess: (_, jobId) => {
+      queryClient.removeQueries({ queryKey: ['job', jobId] })
+      queryClient.invalidateQueries({ queryKey: ['jobs'] })
+    },
   })
 }
 

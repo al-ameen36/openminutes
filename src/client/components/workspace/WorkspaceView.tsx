@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AudioLines, CheckCircle2, Clock, FileAudio, Users } from 'lucide-react'
+import { AudioLines, CheckCircle2, Clock, FileAudio, Trash2, Users } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
@@ -7,6 +7,7 @@ import type { MeetingMinutes } from '~/client/minutes/types'
 import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
+import { ConfirmModal } from '~/client/components/ui/ConfirmModal'
 import { EditableTitle } from '~/client/components/ui/EditableTitle'
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
@@ -21,6 +22,8 @@ export function WorkspaceView({
   onCorrectWords,
   onRenameTitle,
   onRenameSpeaker,
+  onDeleteWorkspace,
+  isDeletingWorkspace = false,
   renameError = null,
   aiEnabled = false,
   aiTemplates = [],
@@ -34,12 +37,15 @@ export function WorkspaceView({
   ) => void
   onRenameTitle: (title: string) => void
   onRenameSpeaker: (label: string, name: string) => void
+  onDeleteWorkspace?: () => void
+  isDeletingWorkspace?: boolean
   renameError?: string | null
   aiEnabled?: boolean
   aiTemplates?: string[]
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
 
   const meta = useMemo(() => {
     const items: { icon: React.ReactNode; label: string }[] = []
@@ -65,12 +71,24 @@ export function WorkspaceView({
           <Link to="/" className="transition-opacity hover:opacity-80" aria-label="OpenMinutes home">
             <Logo />
           </Link>
-          <Link
-            to="/"
-            className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            New recording
-          </Link>
+          <div className="flex items-center gap-2">
+            {onDeleteWorkspace && (
+              <button
+                type="button"
+                onClick={() => setShowConfirmDelete(true)}
+                title="Delete workspace"
+                className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-berry-500/40 hover:bg-berry-500/10 hover:text-berry-400"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            )}
+            <Link
+              to="/"
+              className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+            >
+              New recording
+            </Link>
+          </div>
         </header>
 
         <div className="fade-up">
@@ -181,6 +199,19 @@ export function WorkspaceView({
           </div>
         )}
       </div>
+
+      {onDeleteWorkspace && (
+        <ConfirmModal
+          isOpen={showConfirmDelete}
+          title={`Delete "${job.title ?? minutes.title}"?`}
+          description="This action cannot be undone. This workspace recording and transcript will be permanently deleted."
+          isLoading={isDeletingWorkspace}
+          onConfirm={() => {
+            onDeleteWorkspace()
+          }}
+          onClose={() => setShowConfirmDelete(false)}
+        />
+      )}
     </div>
   )
 }

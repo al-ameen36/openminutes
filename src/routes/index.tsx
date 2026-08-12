@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   AlertTriangle,
@@ -6,6 +7,7 @@ import {
   Clock,
   FileAudio,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react'
 
 import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
@@ -14,7 +16,8 @@ import { getAppConfig } from '~/server/appConfig'
 import { Dropzone } from '~/client/components/upload/Dropzone'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
-import { useJobs } from '~/client/hooks/useJob'
+import { ConfirmModal } from '~/client/components/ui/ConfirmModal'
+import { useDeleteJob, useJobs } from '~/client/hooks/useJob'
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
 
 export const Route = createFileRoute('/')({
@@ -95,7 +98,7 @@ function LandingPage() {
             <ul className="space-y-2.5">
               {jobsQuery.data.map((job) => (
                 <li key={job.id}>
-                  <RecordingLink job={job} />
+                  <RecordingItem job={job} />
                 </li>
               ))}
             </ul>
@@ -111,36 +114,72 @@ function LandingPage() {
   )
 }
 
-function RecordingLink({ job }: { job: JobSummary }) {
+function RecordingItem({ job }: { job: JobSummary }) {
+  const [showConfirm, setShowConfirm] = useState(false)
+  const deleteJobMutation = useDeleteJob()
   const title = job.title ?? titleFromFilename(job.filename)
 
+  const handleDelete = () => {
+    deleteJobMutation.mutate(job.id, {
+      onSuccess: () => setShowConfirm(false),
+    })
+  }
+
   return (
-    <Link
-      to="/workspace/$jobId"
-      params={{ jobId: job.id }}
-      className="group flex items-center gap-4 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3.5 transition-colors hover:border-honey-400/40 hover:bg-white/5"
-    >
-      <StatusIcon status={job.status} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-medium text-white transition-colors group-hover:text-honey-300">
-          {title}
-        </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-desk-500">
-          <span className="inline-flex items-center gap-1">
-            <FileAudio className="size-3" aria-hidden />
-            {job.filename}
-          </span>
-          {formatMs(job.durationMs) && (
-            <span className="inline-flex items-center gap-1">
-              <Clock className="size-3" aria-hidden />
-              {formatMs(job.durationMs)}
-            </span>
-          )}
-          <span>{formatDay(job.updatedAt)}</span>
-        </p>
+    <>
+      <div className="group relative flex items-center justify-between rounded-2xl border border-desk-line bg-white/[0.03] p-1.5 transition-colors hover:border-honey-400/40 hover:bg-white/5">
+        <Link
+          to="/workspace/$jobId"
+          params={{ jobId: job.id }}
+          className="flex min-w-0 flex-1 items-center gap-4 px-2.5 py-2"
+        >
+          <StatusIcon status={job.status} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-medium text-white transition-colors group-hover:text-honey-300">
+              {title}
+            </p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-desk-500">
+              <span className="inline-flex items-center gap-1">
+                <FileAudio className="size-3" aria-hidden />
+                {job.filename}
+              </span>
+              {formatMs(job.durationMs) && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="size-3" aria-hidden />
+                  {formatMs(job.durationMs)}
+                </span>
+              )}
+              <span>{formatDay(job.updatedAt)}</span>
+            </p>
+          </div>
+        </Link>
+
+        <div className="flex items-center gap-2 pr-2.5">
+          <StatusBadge status={job.status} />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setShowConfirm(true)
+            }}
+            title="Delete recording"
+            className="grid size-8 place-items-center rounded-xl border border-transparent text-desk-500 transition-colors hover:border-berry-500/30 hover:bg-berry-500/10 hover:text-berry-400"
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
-      <StatusBadge status={job.status} />
-    </Link>
+
+      <ConfirmModal
+        isOpen={showConfirm}
+        title={`Delete "${title}"?`}
+        description="This action cannot be undone. The recording audio and transcript will be permanently deleted."
+        isLoading={deleteJobMutation.isPending}
+        onConfirm={handleDelete}
+        onClose={() => setShowConfirm(false)}
+      />
+    </>
   )
 }
 

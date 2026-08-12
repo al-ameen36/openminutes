@@ -6,7 +6,7 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react'
 import type { MeetingMinutes } from '~/client/minutes/types'
 import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
-import { useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
+import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { getAppConfig } from '~/server/appConfig'
 import { Button } from '~/client/components/ui/Button'
@@ -29,12 +29,21 @@ function WorkspacePage() {
   const save = useSaveTranscript(jobId)
   const rename = useRenameJob(jobId)
   const saveSpeakers = useSaveSpeakerNames(jobId)
+  const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [minutesPhase, setMinutesPhase] = useState<'idle' | 'working' | 'done'>('idle')
   const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
 
   const job = jobQuery.data ?? null
+
+  const handleDeleteWorkspace = useCallback(() => {
+    deleteJobMutation.mutate(jobId, {
+      onSuccess: () => {
+        navigate({ to: '/' })
+      },
+    })
+  }, [deleteJobMutation, jobId, navigate])
 
   useEffect(() => {
     if (job?.status === 'completed' && job.transcript && transcript === null) {
@@ -165,6 +174,8 @@ function WorkspacePage() {
         onCorrectWords={correctWords}
         onRenameTitle={handleRenameTitle}
         onRenameSpeaker={handleRenameSpeaker}
+        onDeleteWorkspace={handleDeleteWorkspace}
+        isDeletingWorkspace={deleteJobMutation.isPending}
         renameError={renameError}
         aiEnabled={appConfig.aiEnabled}
         aiTemplates={appConfig.aiTemplates}

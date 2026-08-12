@@ -115,6 +115,18 @@ export function getJob(id: string): StoredJob | null {
   return jobs.get(id) ?? null
 }
 
+/** Deletes a job and unlinks its audio file if present. */
+export async function deleteJob(id: string): Promise<boolean> {
+  const job = jobs.get(id)
+  if (!job) return false
+  if (job.audio.filePath) {
+    await unlink(job.audio.filePath).catch(() => {})
+  }
+  jobs.delete(id)
+  queueSave(jobsSnapshot)
+  return true
+}
+
 /** All jobs, newest first, as lightweight summaries (no transcript/audio). */
 export function listJobs(): JobSummary[] {
   return [...jobs.values()]
