@@ -45,6 +45,7 @@ export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
           return Response.json(minutes)
         } catch (err) {
           if (err instanceof Error) {
+            console.error('[structured-minutes] generation failed:', err)
             return Response.json(
               {
                 error: { code: 'ai_failed', message: err.message },

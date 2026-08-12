@@ -1,3 +1,5 @@
+import OpenAI from 'openai'
+
 import { config } from './config'
 import { getAiTemplate } from './templates'
 import type { Transcript } from '~/shared/types'
@@ -11,6 +13,37 @@ export class AiUnconfiguredError extends Error {
     this.name = 'AiUnconfiguredError'
   }
 }
+
+let client: OpenAI | null = null
+
+function getOpenAI(): OpenAI {
+  if (!config.openai.apiKey) throw new AiUnconfiguredError()
+  if (!client) {
+    client = new OpenAI({
+      apiKey: config.openai.apiKey,
+      baseURL: config.openai.baseUrl.replace(/\/+$/, ''),
+    })
+  }
+  return client
+}
+
+/** Normalizes SDK/network errors into a readable message for the 502 response. */
+function toLlmError(err: unknown, context: string): Error {
+  if (err instanceof OpenAI.APIConnectionError) {
+    const cause =
+      err.cause instanceof Error ? err.cause.message : String(err.cause)
+    return new Error(
+      `Could not reach the LLM endpoint at ${config.openai.baseUrl.replace(/\/+$/, '')}/chat/completions: ${cause}`,
+    )
+  }
+  if (err instanceof OpenAI.APIError) {
+    return new Error(`LLM request failed (${err.status}): ${err.message}`)
+  }
+  if (err instanceof Error) return err
+  return new Error(`${context}: ${String(err)}`)
+}
+
+type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam
 
 /**
  * Renders a transcript as plain text with resolved speaker labels, e.g.
@@ -65,42 +98,24 @@ export async function generateMinutes(input: {
   const template = getAiTemplate(input.templateId)
   if (!template) return null
 
-  const body = {
-    model: config.openai.model,
-    temperature: 0.2,
-    messages: buildMessages({
-      template: template.content,
-      title: input.title,
-      transcriptText: transcriptToText(input.transcript, input.speakerNames),
-    }),
+  try {
+    const completion = await getOpenAI().chat.completions.create({
+      model: config.openai.model,
+      temperature: 0.2,
+      messages: buildMessages({
+        template: template.content,
+        title: input.title,
+        transcriptText: transcriptToText(input.transcript, input.speakerNames),
+      }) as ChatMessage[],
+    })
+    const content = completion.choices[0]?.message?.content
+    if (!content) {
+      throw new Error('The LLM returned no content for the minutes.')
+    }
+    return { content, model: completion.model ?? config.openai.model }
+  } catch (err) {
+    throw toLlmError(err, 'LLM minutes generation failed')
   }
-
-  const base = config.openai.baseUrl.replace(/\/+$/, '')
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.openai.apiKey}`,
-    },
-    body: JSON.stringify(body),
-  })
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '')
-    throw new Error(
-      `LLM request failed (${res.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
-    )
-  }
-
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-    model?: string
-  }
-  const content = data.choices?.[0]?.message?.content
-  if (!content) {
-    throw new Error('The LLM returned no content for the minutes.')
-  }
-  return { content, model: data.model ?? config.openai.model }
 }
 
 function findParagraphRefId(
@@ -177,60 +192,47 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
 
   const userPrompt = `Meeting Title: ${input.title}\n\nTranscript:\n${transcriptText}`
 
-  const base = config.openai.baseUrl.replace(/\/+$/, '')
-  let res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.openai.apiKey}`,
-    },
-    body: JSON.stringify({
+  const messages: ChatMessage[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userPrompt },
+  ]
+
+  let content: string | undefined
+  try {
+    const completion = await getOpenAI().chat.completions.create({
       model: config.openai.model,
       temperature: 0.2,
       response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    }),
-  })
-
-  // Fallback for LLM providers that don't support response_format param
-  if (!res.ok && res.status === 400) {
-    res = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.openai.apiKey}`,
-      },
-      body: JSON.stringify({
+      messages,
+    })
+    content = completion.choices[0]?.message?.content ?? undefined
+  } catch (err) {
+    // Fallback for providers that don't support the response_format param.
+    if (err instanceof OpenAI.APIError && err.status === 400) {
+      const completion = await getOpenAI().chat.completions.create({
         model: config.openai.model,
         temperature: 0.2,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      }),
-    })
+        messages,
+      })
+      content = completion.choices[0]?.message?.content ?? undefined
+    } else {
+      throw toLlmError(err, 'LLM structured minutes generation failed')
+    }
   }
 
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '')
-    throw new Error(
-      `LLM structured minutes failed (${res.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
-    )
-  }
-
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
-  const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error('The LLM returned no content.')
 
   const cleaned = content
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/, '')
     .trim()
+
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
+  const jsonText =
+    start !== -1 && end !== -1 && end > start
+      ? cleaned.slice(start, end + 1)
+      : cleaned
 
   const rawParsed: {
     date?: { text: string; certainty?: 'exact' | 'approximate' } | null
@@ -239,7 +241,7 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
     decisions?: { text: string; speaker?: string | null; quote?: string }[]
     actionItems?: { task: string; owner?: string | null; speaker?: string | null; quote?: string }[]
     conclusions?: { text: string; speaker?: string | null; quote?: string }[]
-  } = JSON.parse(cleaned)
+  } = JSON.parse(jsonText)
 
   const discussionPoints: Point[] = (rawParsed.discussionPoints ?? []).map(
     (item, i) => ({

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
@@ -31,7 +31,7 @@ function WorkspacePage() {
   const saveSpeakers = useSaveSpeakerNames(jobId)
   const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
-  const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
+  const [minState, setMinState] = useState<MeetingMinutes | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
 
   const job = jobQuery.data ?? null
@@ -50,20 +50,16 @@ function WorkspacePage() {
     }
   }, [job, transcript])
 
+  const { data: structuredMinutesData } = useQuery({
+    queryKey: ['job', jobId, 'structured-minutes'],
+    queryFn: () => fetchStructuredMinutes(jobId),
+    enabled: !!appConfig.aiEnabled && !!transcript && !minState,
+  })
+  const minutes = structuredMinutesData ?? minState
+
   useEffect(() => {
-    if (!appConfig.aiEnabled || !transcript || minutes) return
-    let cancelled = false
-    fetchStructuredMinutes(jobId)
-      .then((result) => {
-        if (!cancelled) setMinutes(result)
-      })
-      .catch((err: unknown) => {
-        console.error('Structured minutes generation failed', err)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [appConfig.aiEnabled, transcript, minutes, jobId])
+    if (structuredMinutesData) setMinState(structuredMinutesData)
+  }, [structuredMinutesData])
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
