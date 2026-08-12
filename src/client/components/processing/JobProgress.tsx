@@ -7,13 +7,7 @@ import { formatBytes, formatMs } from '~/client/lib/format'
 import { cn } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 
-export function JobProgress({
-  job,
-  minutesPhase,
-}: {
-  job: Job
-  minutesPhase: 'idle' | 'working' | 'done'
-}) {
+export function JobProgress({ job }: { job: Job }) {
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -26,7 +20,7 @@ export function JobProgress({
 
   const transcribing = job.status === 'queued' || job.status === 'transcribing'
   const done = job.status === 'completed'
-  const minutesActive = done && minutesPhase !== 'done'
+  const minutesActive = done
 
   const steps = [
     { label: 'Upload', state: 'done' as const },

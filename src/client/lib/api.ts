@@ -1,4 +1,5 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types'
+import type { MeetingMinutes } from '~/client/minutes/types'
 
 const TOKEN_KEY = 'openminutes-token'
 
@@ -208,4 +209,19 @@ export async function generateAiMinutes(
   })
   if (!res.ok) await readError(res)
   return (await res.json()) as GeneratedMinutes
+}
+
+/** Asks the server to generate structured meeting minutes using the LLM. */
+export async function fetchStructuredMinutes(
+  jobId: string,
+): Promise<MeetingMinutes> {
+  const res = await fetch(
+    `/api/jobs/${encodeURIComponent(jobId)}/structured-minutes`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+    },
+  )
+  if (!res.ok) await readError(res)
+  return (await res.json()) as MeetingMinutes
 }

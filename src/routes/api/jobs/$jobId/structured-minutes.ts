@@ -1,0 +1,60 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+import { requireAuth } from '~/server/auth'
+import { getJob } from '~/server/jobs'
+import { generateStructuredMinutes } from '~/server/llm'
+
+export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
+  server: {
+    handlers: {
+      POST: async ({ params, request }) => {
+        const denied = requireAuth(request)
+        if (denied) return denied
+
+        const job = getJob(params.jobId)
+        if (!job) {
+          return Response.json(
+            {
+              error: {
+                code: 'not_found',
+                message: 'This job no longer exists. It may have expired or been removed.',
+              },
+            },
+            { status: 404 },
+          )
+        }
+
+        if (job.status !== 'completed' || !job.transcript) {
+          return Response.json(
+            {
+              error: {
+                code: 'not_transcribed',
+                message: 'This job has not finished transcribing yet.',
+              },
+            },
+            { status: 409 },
+          )
+        }
+
+        try {
+          const minutes = await generateStructuredMinutes({
+            title: job.title ?? job.audio.filename,
+            transcript: job.transcript,
+            speakerNames: job.speakerNames,
+          })
+          return Response.json(minutes)
+        } catch (err) {
+          if (err instanceof Error) {
+            return Response.json(
+              {
+                error: { code: 'ai_failed', message: err.message },
+              },
+              { status: 502 },
+            )
+          }
+          throw err
+        }
+      },
+    },
+  },
+})

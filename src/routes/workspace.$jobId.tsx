@@ -5,8 +5,8 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
 import type { Transcript } from '~/shared/types'
-import { buildMinutes } from '~/client/minutes/extractor'
 import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
+import { fetchStructuredMinutes } from '~/client/lib/api'
 import { titleFromFilename } from '~/client/lib/format'
 import { getAppConfig } from '~/server/appConfig'
 import { Button } from '~/client/components/ui/Button'
@@ -31,7 +31,6 @@ function WorkspacePage() {
   const saveSpeakers = useSaveSpeakerNames(jobId)
   const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
-  const [minutesPhase, setMinutesPhase] = useState<'idle' | 'working' | 'done'>('idle')
   const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
 
@@ -48,28 +47,33 @@ function WorkspacePage() {
   useEffect(() => {
     if (job?.status === 'completed' && job.transcript && transcript === null) {
       setTranscript(job.transcript)
-      setMinutesPhase('working')
     }
   }, [job, transcript])
+
+  useEffect(() => {
+    if (!appConfig.aiEnabled || !transcript || minutes) return
+    let cancelled = false
+    fetchStructuredMinutes(jobId)
+      .then((result) => {
+        if (!cancelled) setMinutes(result)
+      })
+      .catch((err: unknown) => {
+        console.error('Structured minutes generation failed', err)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [appConfig.aiEnabled, transcript, minutes, jobId])
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
     [job],
   )
 
-  useEffect(() => {
-    if (!transcript || minutesPhase !== 'working') return
-    const timer = setTimeout(() => {
-      try {
-        setMinutes(buildMinutes(transcript, displayTitle))
-      } catch (err: unknown) {
-        console.error('Minutes generation failed', err)
-        setMinutes(fallbackMinutes(displayTitle))
-      }
-      setMinutesPhase('done')
-    }, 350)
-    return () => clearTimeout(timer)
-  }, [transcript, minutesPhase, displayTitle])
+  const activeMinutes = useMemo(
+    () => minutes ?? emptyMinutes(displayTitle),
+    [minutes, displayTitle],
+  )
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
@@ -98,14 +102,9 @@ function WorkspacePage() {
 
       const updated: Transcript = { ...transcript, segments }
       setTranscript(updated)
-      try {
-        setMinutes(buildMinutes(updated, displayTitle))
-      } catch {
-        // keep the previous minutes if regeneration fails
-      }
       save.mutate(updated)
     },
-    [transcript, job, save, displayTitle],
+    [transcript, save],
   )
 
   const handleRenameTitle = useCallback(
@@ -165,11 +164,11 @@ function WorkspacePage() {
     )
   }
 
-  if (job.status === 'completed' && transcript && minutes && minutesPhase === 'done') {
+  if (job.status === 'completed' && transcript) {
     return (
        <WorkspaceView
         job={job}
-        minutes={minutes}
+        minutes={activeMinutes}
         transcript={transcript}
         onCorrectWords={correctWords}
         onRenameTitle={handleRenameTitle}
@@ -183,7 +182,7 @@ function WorkspacePage() {
     )
   }
 
-  return <JobProgress job={job} minutesPhase={minutesPhase} />
+  return <JobProgress job={job} />
 }
 
 function FullScreenSkeleton() {
@@ -197,7 +196,7 @@ function FullScreenSkeleton() {
   )
 }
 
-function fallbackMinutes(title: string): MeetingMinutes {
+function emptyMinutes(title: string): MeetingMinutes {
   return {
     title,
     date: null,

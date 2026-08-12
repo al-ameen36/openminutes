@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { buildMessages, transcriptToText } from './llm'
 import type { Transcript } from '~/shared/types'
+
+vi.mock('./config', () => ({
+  config: { openai: { apiKey: '', baseUrl: '', model: '' } },
+}))
 
 const transcript: Transcript = {
   id: 'job-1',
@@ -44,5 +48,18 @@ describe('buildMessages', () => {
       transcriptText: '',
     })
     expect(messages[0].content).toContain('Do not invent facts')
+  })
+})
+
+describe('generateStructuredMinutes', () => {
+  it('throws AiUnconfiguredError when no API key is configured', async () => {
+    const { generateStructuredMinutes, AiUnconfiguredError } = await import('./llm')
+    await expect(
+      generateStructuredMinutes({
+        title: 'Test',
+        transcript,
+        speakerNames: {},
+      }),
+    ).rejects.toThrow(AiUnconfiguredError)
   })
 })

@@ -1,6 +1,8 @@
 import { config } from './config'
 import { getAiTemplate } from './templates'
 import type { Transcript } from '~/shared/types'
+import type { ActionItem, MeetingMinutes, Point } from '~/client/minutes/types'
+import { toParagraphs, type Paragraph } from '~/client/lib/transcriptModel'
 
 /** Raised when the OpenAI-compatible API is not configured. */
 export class AiUnconfiguredError extends Error {
@@ -99,4 +101,198 @@ export async function generateMinutes(input: {
     throw new Error('The LLM returned no content for the minutes.')
   }
   return { content, model: data.model ?? config.openai.model }
+}
+
+function findParagraphRefId(
+  quote: string | undefined,
+  text: string,
+  paragraphs: Paragraph[],
+): number | null {
+  const target = (quote || text || '').toLowerCase().trim()
+  if (!target) return null
+
+  for (const p of paragraphs) {
+    if (p.text.toLowerCase().includes(target)) {
+      return p.id
+    }
+  }
+
+  const targetWords = target.split(/\s+/).filter((w) => w.length > 3)
+  if (targetWords.length === 0) return null
+
+  let bestMatchId: number | null = null
+  let maxScore = 0
+
+  for (const p of paragraphs) {
+    const pText = p.text.toLowerCase()
+    let score = 0
+    for (const w of targetWords) {
+      if (pText.includes(w)) score++
+    }
+    if (score > maxScore && score >= Math.min(2, targetWords.length)) {
+      maxScore = score
+      bestMatchId = p.id
+    }
+  }
+
+  return bestMatchId
+}
+
+/**
+ * Uses LLM to extract structured MeetingMinutes (discussion points, decisions,
+ * action items, conclusions, participants, date) from a transcript.
+ */
+export async function generateStructuredMinutes(input: {
+  title: string
+  transcript: Transcript
+  speakerNames: Record<string, string>
+}): Promise<MeetingMinutes> {
+  if (!config.openai.apiKey) throw new AiUnconfiguredError()
+
+  const paragraphs = toParagraphs(input.transcript.segments)
+  const transcriptText = transcriptToText(input.transcript, input.speakerNames)
+
+  const systemPrompt = `You are an executive meeting secretary. Analyze the transcript below and extract structured meeting minutes.
+Identify key discussion points, decisions made, action items (with responsible owner), and overall conclusions.
+
+Return ONLY a valid JSON object matching this structure (no markdown formatting, no code block wrapping):
+{
+  "date": { "text": "date string if mentioned in meeting", "certainty": "exact" },
+  "participants": [
+    { "label": "S1", "name": "Name if known" }
+  ],
+  "discussionPoints": [
+    { "text": "Clear summary of point discussed", "speaker": "S1", "quote": "exact phrase from transcript" }
+  ],
+  "decisions": [
+    { "text": "Clear description of decision made", "speaker": "S1", "quote": "exact phrase from transcript" }
+  ],
+  "actionItems": [
+    { "task": "Description of action item task", "owner": "Person name or speaker responsible", "speaker": "S1", "quote": "exact phrase from transcript" }
+  ],
+  "conclusions": [
+    { "text": "Conclusion or wrap-up statement", "speaker": "S1", "quote": "exact phrase from transcript" }
+  ]
+}`
+
+  const userPrompt = `Meeting Title: ${input.title}\n\nTranscript:\n${transcriptText}`
+
+  const base = config.openai.baseUrl.replace(/\/+$/, '')
+  let res = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.openai.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: config.openai.model,
+      temperature: 0.2,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    }),
+  })
+
+  // Fallback for LLM providers that don't support response_format param
+  if (!res.ok && res.status === 400) {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.openai.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.openai.model,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    })
+  }
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '')
+    throw new Error(
+      `LLM structured minutes failed (${res.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) throw new Error('The LLM returned no content.')
+
+  const cleaned = content
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim()
+
+  const rawParsed: {
+    date?: { text: string; certainty?: 'exact' | 'approximate' } | null
+    participants?: { label: string; name?: string | null }[]
+    discussionPoints?: { text: string; speaker?: string | null; quote?: string }[]
+    decisions?: { text: string; speaker?: string | null; quote?: string }[]
+    actionItems?: { task: string; owner?: string | null; speaker?: string | null; quote?: string }[]
+    conclusions?: { text: string; speaker?: string | null; quote?: string }[]
+  } = JSON.parse(cleaned)
+
+  const discussionPoints: Point[] = (rawParsed.discussionPoints ?? []).map(
+    (item, i) => ({
+      id: `point-${i}`,
+      text: item.text,
+      speaker: item.speaker ?? null,
+      refId: findParagraphRefId(item.quote, item.text, paragraphs),
+    }),
+  )
+
+  const decisions: Point[] = (rawParsed.decisions ?? []).map((item, i) => ({
+    id: `dec-${i}`,
+    text: item.text,
+    speaker: item.speaker ?? null,
+    refId: findParagraphRefId(item.quote, item.text, paragraphs),
+  }))
+
+  const actionItems: ActionItem[] = (rawParsed.actionItems ?? []).map(
+    (item, i) => ({
+      id: `action-${i}`,
+      task: item.task,
+      owner: item.owner ?? null,
+      speaker: item.speaker ?? null,
+      refId: findParagraphRefId(item.quote, item.task, paragraphs),
+    }),
+  )
+
+  const conclusions: Point[] = (rawParsed.conclusions ?? []).map((item, i) => ({
+    id: `conc-${i}`,
+    text: item.text,
+    speaker: item.speaker ?? null,
+    refId: findParagraphRefId(item.quote, item.text, paragraphs),
+  }))
+
+  const participants = (rawParsed.participants ?? []).map((p) => ({
+    label: p.label || 'S1',
+    name: p.name ?? null,
+  }))
+
+  return {
+    title: input.title,
+    date: rawParsed.date
+      ? {
+          text: rawParsed.date.text,
+          certainty: rawParsed.date.certainty ?? 'exact',
+        }
+      : null,
+    durationMs: input.transcript.durationMs,
+    language: input.transcript.language,
+    participants,
+    discussionPoints,
+    decisions,
+    actionItems,
+    conclusions,
+  }
 }
