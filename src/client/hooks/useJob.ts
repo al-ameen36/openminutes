@@ -3,11 +3,19 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Job, Transcript } from '~/shared/types'
 import {
   getJob,
+  listJobs,
   renameJob,
   retryTranscription,
   saveSpeakerNames,
   saveTranscript,
 } from '~/client/lib/api'
+
+export function useJobs() {
+  return useQuery({
+    queryKey: ['jobs'],
+    queryFn: () => listJobs(),
+  })
+}
 
 export function useJob(jobId: string | null) {
   return useQuery({

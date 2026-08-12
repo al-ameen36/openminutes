@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
+import { Route as ApiJobsIndexRouteImport } from './routes/api/jobs/index'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs/$jobId'
 import { Route as ApiJobsJobIdRetryRouteImport } from './routes/api/jobs/$jobId/retry'
 
@@ -30,6 +31,11 @@ const WorkspaceJobIdRoute = WorkspaceJobIdRouteImport.update({
   path: '/workspace/$jobId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJobsIndexRoute = ApiJobsIndexRouteImport.update({
+  id: '/api/jobs/',
+  path: '/api/jobs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   id: '/api/jobs/$jobId',
   path: '/api/jobs/$jobId',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/jobs': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRoutesById {
@@ -61,6 +69,7 @@ export interface FileRoutesById {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
 }
 export interface FileRouteTypes {
@@ -70,6 +79,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
+    | '/api/jobs/'
     | '/api/jobs/$jobId/retry'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -77,6 +87,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
+    | '/api/jobs'
     | '/api/jobs/$jobId/retry'
   id:
     | '__root__'
@@ -84,6 +95,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/workspace/$jobId'
     | '/api/jobs/$jobId'
+    | '/api/jobs/'
     | '/api/jobs/$jobId/retry'
   fileRoutesById: FileRoutesById
 }
@@ -92,6 +104,7 @@ export interface RootRouteChildren {
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRouteWithChildren
+  ApiJobsIndexRoute: typeof ApiJobsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -115,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/workspace/$jobId'
       fullPath: '/workspace/$jobId'
       preLoaderRoute: typeof WorkspaceJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/jobs/': {
+      id: '/api/jobs/'
+      path: '/api/jobs'
+      fullPath: '/api/jobs/'
+      preLoaderRoute: typeof ApiJobsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/jobs/$jobId': {
@@ -151,6 +171,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTranscribeRoute: ApiTranscribeRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,
   ApiJobsJobIdRoute: ApiJobsJobIdRouteWithChildren,
+  ApiJobsIndexRoute: ApiJobsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

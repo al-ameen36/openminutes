@@ -78,6 +78,17 @@ export function languageLabel(code: string | null): string | null {
   return map[code] ?? code.toUpperCase()
 }
 
+/** ISO timestamp -> "12 Aug 2026"; empty string for invalid input. */
+export function formatDay(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
 /** "S1" -> "Speaker 1"; leaves non-numeric labels untouched. */
 export function speakerLabel(label: string): string {
   const n = Number.parseInt(label.replace(/\D/g, ''), 10)

@@ -54,6 +54,19 @@ export type Job = {
   updatedAt: string
 }
 
+/** Lightweight view of a job for listings (no transcript/audio payload). */
+export type JobSummary = {
+  id: string
+  title: string | null
+  status: JobStatus
+  filename: string
+  size: number
+  durationMs: number | null
+  language: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export const ALLOWED_AUDIO_EXTENSIONS = [
   '.wav',
   '.mp3',

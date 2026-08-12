@@ -1,4 +1,4 @@
-import type { Job, Transcript } from '~/shared/types'
+import type { Job, JobSummary, Transcript } from '~/shared/types'
 
 const TOKEN_KEY = 'openminutes-token'
 
@@ -126,6 +126,15 @@ export async function getJob(jobId: string): Promise<Job> {
   })
   if (!res.ok) await readError(res)
   return (await res.json()) as Job
+}
+
+export async function listJobs(): Promise<JobSummary[]> {
+  const res = await fetch('/api/jobs', {
+    headers: authHeaders(),
+  })
+  if (!res.ok) await readError(res)
+  const data = (await res.json()) as { jobs?: JobSummary[] }
+  return data.jobs ?? []
 }
 
 export async function retryTranscription(jobId: string): Promise<Job> {

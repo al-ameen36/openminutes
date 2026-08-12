@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { extname } from 'node:path'
 
-import type { AudioMeta, Job } from '~/shared/types'
+import type { AudioMeta, Job, JobSummary } from '~/shared/types'
 import { transcriptionService } from './transcription'
 import {
   TranscriptionFailedError,
@@ -113,6 +113,23 @@ export function createJob(input: {
 
 export function getJob(id: string): StoredJob | null {
   return jobs.get(id) ?? null
+}
+
+/** All jobs, newest first, as lightweight summaries (no transcript/audio). */
+export function listJobs(): JobSummary[] {
+  return [...jobs.values()]
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    .map((job) => ({
+      id: job.id,
+      title: job.title,
+      status: job.status,
+      filename: job.audio.filename,
+      size: job.audio.size,
+      durationMs: job.audio.durationMs,
+      language: job.transcript?.language ?? null,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+    }))
 }
 
 /** Replaces the transcript of a completed job (used for user corrections). */

@@ -1,10 +1,21 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ShieldCheck } from 'lucide-react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import {
+  AlertTriangle,
+  AudioLines,
+  CheckCircle2,
+  Clock,
+  FileAudio,
+  ShieldCheck,
+} from 'lucide-react'
 
 import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
+import type { JobSummary } from '~/shared/types'
 import { getAppConfig } from '~/server/appConfig'
 import { Dropzone } from '~/client/components/upload/Dropzone'
 import { Logo } from '~/client/components/ui/Logo'
+import { Badge } from '~/client/components/ui/Badge'
+import { useJobs } from '~/client/hooks/useJob'
+import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
 
 export const Route = createFileRoute('/')({
   loader: () => getAppConfig(),
@@ -14,6 +25,7 @@ export const Route = createFileRoute('/')({
 function LandingPage() {
   const navigate = useNavigate()
   const { maxUploadBytes } = Route.useLoaderData()
+  const jobsQuery = useJobs()
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
@@ -74,11 +86,95 @@ function LandingPage() {
           </div>
         </main>
 
+        {jobsQuery.data && jobsQuery.data.length > 0 && (
+          <section className="fade-up mb-10" style={{ animationDelay: '340ms' }}>
+            <p className="mb-4 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-desk-500">
+              <span className="h-px w-6 bg-honey-400/60" aria-hidden />
+              Your recordings
+            </p>
+            <ul className="space-y-2.5">
+              {jobsQuery.data.map((job) => (
+                <li key={job.id}>
+                  <RecordingLink job={job} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <footer className="fade-up flex items-center justify-between text-xs text-desk-500" style={{ animationDelay: '360ms' }}>
           <span>{SUPPORTED_AUDIO_UPPER}</span>
           <span>Powered by Speechmatics</span>
         </footer>
       </div>
     </div>
+  )
+}
+
+function RecordingLink({ job }: { job: JobSummary }) {
+  const title = job.title ?? titleFromFilename(job.filename)
+
+  return (
+    <Link
+      to="/workspace/$jobId"
+      params={{ jobId: job.id }}
+      className="group flex items-center gap-4 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3.5 transition-colors hover:border-honey-400/40 hover:bg-white/5"
+    >
+      <StatusIcon status={job.status} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-medium text-white transition-colors group-hover:text-honey-300">
+          {title}
+        </p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-desk-500">
+          <span className="inline-flex items-center gap-1">
+            <FileAudio className="size-3" aria-hidden />
+            {job.filename}
+          </span>
+          {formatMs(job.durationMs) && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="size-3" aria-hidden />
+              {formatMs(job.durationMs)}
+            </span>
+          )}
+          <span>{formatDay(job.updatedAt)}</span>
+        </p>
+      </div>
+      <StatusBadge status={job.status} />
+    </Link>
+  )
+}
+
+function StatusIcon({ status }: { status: JobSummary['status'] }) {
+  const className = cn('size-5 shrink-0', {
+    'text-leaf-500': status === 'completed',
+    'text-berry-500': status === 'failed',
+    'text-honey-400': status === 'queued' || status === 'transcribing',
+  })
+  if (status === 'completed') return <CheckCircle2 className={className} aria-hidden />
+  if (status === 'failed') return <AlertTriangle className={className} aria-hidden />
+  return <AudioLines className={cn(className, 'animate-pulse')} aria-hidden />
+}
+
+function StatusBadge({ status }: { status: JobSummary['status'] }) {
+  const label =
+    status === 'completed'
+      ? 'Completed'
+      : status === 'failed'
+        ? 'Failed'
+        : 'Processing'
+  return (
+    <Badge
+      className={cn(
+        'shrink-0',
+        status === 'completed' &&
+          'border-leaf-500/30 bg-leaf-500/10 text-leaf-500',
+        status === 'failed' &&
+          'border-berry-500/30 bg-berry-500/10 text-berry-500',
+        (status === 'queued' || status === 'transcribing') &&
+          'border-honey-400/30 bg-honey-400/10 text-honey-400',
+      )}
+    >
+      {label}
+    </Badge>
   )
 }
