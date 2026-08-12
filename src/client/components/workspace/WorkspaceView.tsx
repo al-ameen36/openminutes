@@ -4,10 +4,11 @@ import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
 import type { MeetingMinutes } from '~/client/minutes/types'
-import { cn, formatBytes, formatMs, languageLabel } from '~/client/lib/format'
+import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
 import { EditableTitle } from '~/client/components/ui/EditableTitle'
+import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
 import { TranscriptView } from '~/client/components/workspace/TranscriptView'
 
@@ -98,6 +99,29 @@ export function WorkspaceView({
           </div>
         </div>
 
+        {minutes.participants.length > 0 && (
+          <section className="fade-up mt-6">
+            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+              Participants
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {minutes.participants.map((p) => (
+                <span
+                  key={p.label}
+                  className="inline-flex items-center gap-2 rounded-full border border-desk-line bg-white/5 px-3.5 py-1.5 text-sm"
+                >
+                  <Users className="size-3.5 text-desk-500" aria-hidden />
+                  <EditableSpeakerName
+                    name={speakerDisplayName(p.label, job.speakerNames, p.name)}
+                    onSave={(name) => onRenameSpeaker(p.label, name)}
+                  />
+                  <span className="text-xs text-desk-500">{p.label}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
         <nav
           className="mb-10 mt-10 inline-flex rounded-full border border-desk-line bg-white/5 p-1"
           role="tablist"
@@ -138,7 +162,6 @@ export function WorkspaceView({
             <MinutesView
               minutes={minutes}
               speakerNames={job.speakerNames}
-              onRenameSpeaker={onRenameSpeaker}
               onGoToTranscript={goToTranscript}
               aiEnabled={aiEnabled}
               aiTemplates={aiTemplates}
