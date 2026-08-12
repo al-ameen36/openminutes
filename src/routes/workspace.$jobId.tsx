@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
@@ -6,7 +6,7 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react'
 import type { MeetingMinutes } from '~/client/minutes/types'
 import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
-import { useJob, useRetryJob, useSaveTranscript } from '~/client/hooks/useJob'
+import { useJob, useRenameJob, useRetryJob, useSaveTranscript } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
@@ -24,9 +24,11 @@ function WorkspacePage() {
   const jobQuery = useJob(jobId)
   const retry = useRetryJob(jobId)
   const save = useSaveTranscript(jobId)
+  const rename = useRenameJob(jobId)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [minutesPhase, setMinutesPhase] = useState<'idle' | 'working' | 'done'>('idle')
   const [minutes, setMinutes] = useState<MeetingMinutes | null>(null)
+  const [renameError, setRenameError] = useState<string | null>(null)
 
   const job = jobQuery.data ?? null
 
@@ -37,20 +39,24 @@ function WorkspacePage() {
     }
   }, [job, transcript])
 
+  const displayTitle = useMemo(
+    () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
+    [job],
+  )
+
   useEffect(() => {
     if (!transcript || minutesPhase !== 'working') return
-    const title = titleFromFilename(job?.audio.filename ?? '')
     const timer = setTimeout(() => {
       try {
-        setMinutes(buildMinutes(transcript, title))
+        setMinutes(buildMinutes(transcript, displayTitle))
       } catch (err: unknown) {
         console.error('Minutes generation failed', err)
-        setMinutes(fallbackMinutes(title))
+        setMinutes(fallbackMinutes(displayTitle))
       }
       setMinutesPhase('done')
     }, 350)
     return () => clearTimeout(timer)
-  }, [transcript, minutesPhase, job])
+  }, [transcript, minutesPhase, displayTitle])
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
@@ -80,15 +86,13 @@ function WorkspacePage() {
       const updated: Transcript = { ...transcript, segments }
       setTranscript(updated)
       try {
-        setMinutes(
-          buildMinutes(updated, titleFromFilename(job?.audio.filename ?? '')),
-        )
+        setMinutes(buildMinutes(updated, displayTitle))
       } catch {
         // keep the previous minutes if regeneration fails
       }
       save.mutate(updated)
     },
-    [transcript, job, save],
+    [transcript, job, save, displayTitle],
   )
 
   if (jobQuery.isPending) {
@@ -125,13 +129,31 @@ function WorkspacePage() {
     )
   }
 
+  const handleRenameTitle = useCallback(
+    (rawTitle: string) => {
+      setRenameError(null)
+      rename.mutate(rawTitle.trim(), {
+        onError: (err: unknown) => {
+          setRenameError(
+            err instanceof Error
+              ? err.message
+              : 'Could not save the title.',
+          )
+        },
+      })
+    },
+    [rename],
+  )
+
   if (job.status === 'completed' && transcript && minutes && minutesPhase === 'done') {
     return (
-      <WorkspaceView
+       <WorkspaceView
         job={job}
         minutes={minutes}
         transcript={transcript}
         onCorrectWords={correctWords}
+        onRenameTitle={handleRenameTitle}
+        renameError={renameError}
       />
     )
   }
@@ -157,7 +179,6 @@ function fallbackMinutes(title: string): MeetingMinutes {
     durationMs: null,
     language: null,
     participants: [],
-    overview: [],
     discussionPoints: [],
     decisions: [],
     actionItems: [],

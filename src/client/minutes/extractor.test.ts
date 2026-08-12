@@ -56,6 +56,5 @@ describe('buildMinutes', () => {
     )
     expect(minutes.decisions).toEqual([])
     expect(minutes.actionItems).toEqual([])
-    expect(minutes.overview.some((line) => line.includes('No discussion'))).toBe(true)
   })
 })

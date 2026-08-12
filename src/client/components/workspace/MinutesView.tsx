@@ -26,19 +26,6 @@ export function MinutesView({
     <div className="mx-auto max-w-2xl space-y-8">
       {anyContent && (
         <>
-          {minutes.overview.length > 0 && (
-            <Section eyebrow="Overview">
-              <ul className="space-y-2">
-                {minutes.overview.map((line) => (
-                  <li key={line} className="flex gap-3 text-[15px] leading-relaxed text-white/85">
-                    <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-honey-500" />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-
           {minutes.date && (
             <Section eyebrow="Date">
               <p className="inline-flex items-center gap-2 text-[15px] text-white/85">

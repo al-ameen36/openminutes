@@ -43,6 +43,7 @@ export type AudioMeta = {
 
 export type Job = {
   id: string
+  title: string | null
   status: JobStatus
   audio: AudioMeta
   transcript: Transcript | null

@@ -149,3 +149,13 @@ export async function saveTranscript(
   if (!res.ok) await readError(res)
   return (await res.json()) as Job
 }
+
+export async function renameJob(jobId: string, title: string): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ title }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}

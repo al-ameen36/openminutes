@@ -7,6 +7,7 @@ import type { MeetingMinutes } from '~/client/minutes/types'
 import { cn, formatBytes, formatMs, languageLabel } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
+import { EditableTitle } from '~/client/components/ui/EditableTitle'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
 import { TranscriptView } from '~/client/components/workspace/TranscriptView'
 
@@ -17,6 +18,8 @@ export function WorkspaceView({
   minutes,
   transcript,
   onCorrectWords,
+  onRenameTitle,
+  renameError = null,
 }: {
   job: Job
   minutes: MeetingMinutes
@@ -25,6 +28,8 @@ export function WorkspaceView({
     covered: { segment: number; word: number }[],
     text: string,
   ) => void
+  onRenameTitle: (title: string) => void
+  renameError?: string | null
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
@@ -70,9 +75,12 @@ export function WorkspaceView({
             <span className="text-xs text-desk-500">{job.audio.filename}</span>
           </div>
 
-          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-white sm:text-5xl">
-            {minutes.title}
-          </h1>
+          <EditableTitle
+            title={job.title}
+            onSave={onRenameTitle}
+            placeholder={minutes.title}
+            error={renameError}
+          />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {meta.map((item, i) => (
@@ -129,6 +137,7 @@ export function WorkspaceView({
               transcript={transcript}
               focusRefId={focusRefId}
               onCorrectWords={onCorrectWords}
+              downloadTitle={job.title ?? minutes.title}
             />
           </div>
         )}

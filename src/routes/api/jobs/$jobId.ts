@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import type { Transcript } from '~/shared/types'
 import { requireAuth } from '~/server/auth'
-import { getJob, toPublicJob, updateJobTranscript } from '~/server/jobs'
+import { getJob, toPublicJob, updateJobTranscript, updateJobTitle } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
@@ -21,25 +21,13 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         const denied = requireAuth(request)
         if (denied) return denied
 
-        const job = getJob(params.jobId)
-        if (!job) {
+        if (!getJob(params.jobId)) {
           return notFound()
         }
-        if (job.status !== 'completed') {
-          return Response.json(
-            {
-              error: {
-                code: 'not_transcribed',
-                message: 'This job has not finished transcribing yet.',
-              },
-            },
-            { status: 409 },
-          )
-        }
 
-        let body: { transcript?: Transcript }
+        let body: { transcript?: Transcript; title?: string }
         try {
-          body = (await request.json()) as { transcript?: Transcript }
+          body = (await request.json()) as { transcript?: Transcript; title?: string }
         } catch {
           return Response.json(
             {
@@ -52,23 +40,77 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
           )
         }
 
-        const transcript = body.transcript
-        if (!transcript || !Array.isArray(transcript.segments)) {
+        // Validate the entire body up front so a bad request can never leave a
+        // partially-applied mutation (e.g. a title persisted when the
+        // accompanying transcript is rejected).
+        let title: string | null = null
+        if (typeof body.title === 'string') {
+          const trimmed = body.title.trim()
+          if (!trimmed || trimmed.length > 120) {
+            return Response.json(
+              {
+                error: {
+                  code: 'invalid_body',
+                  message: 'Title must be 1–120 characters.',
+                },
+              },
+              { status: 400 },
+            )
+          }
+          title = trimmed
+        }
+
+        if (body.transcript != null) {
+          if (getJob(params.jobId)?.status !== 'completed') {
+            return Response.json(
+              {
+                error: {
+                  code: 'not_transcribed',
+                  message: 'This job has not finished transcribing yet.',
+                },
+              },
+              { status: 409 },
+            )
+          }
+          if (!body.transcript || !Array.isArray(body.transcript.segments)) {
+            return Response.json(
+              {
+                error: {
+                  code: 'invalid_body',
+                  message: 'The request must include a transcript with segments.',
+                },
+              },
+              { status: 400 },
+            )
+          }
+        }
+
+        let updated = false
+        if (title !== null && updateJobTitle(params.jobId, title)) updated = true
+        if (
+          body.transcript != null &&
+          updateJobTranscript(params.jobId, body.transcript)
+        ) {
+          updated = true
+        }
+
+        if (!updated) {
           return Response.json(
             {
               error: {
                 code: 'invalid_body',
-                message: 'The request must include a transcript with segments.',
+                message: 'No valid fields provided (title or transcript).',
               },
             },
             { status: 400 },
           )
         }
 
-        if (!updateJobTranscript(params.jobId, transcript)) {
+        const updatedJob = getJob(params.jobId)
+        if (!updatedJob) {
           return notFound()
         }
-        return Response.json(toPublicJob(job))
+        return Response.json(toPublicJob(updatedJob))
       },
     },
   },

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { Job, Transcript } from '~/shared/types'
-import { getJob, retryTranscription, saveTranscript } from '~/client/lib/api'
+import { getJob, renameJob, retryTranscription, saveTranscript } from '~/client/lib/api'
 
 export function useJob(jobId: string | null) {
   return useQuery({
@@ -32,6 +32,29 @@ export function useSaveTranscript(jobId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (transcript: Transcript) => saveTranscript(jobId!, transcript),
+    onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
+  })
+}
+
+/** Renames a job. Applies the new title optimistically and reverts it if the
+ * server rejects the update. */
+export function useRenameJob(jobId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (title: string) => renameJob(jobId!, title),
+    onMutate: async (title) => {
+      await queryClient.cancelQueries({ queryKey: ['job', jobId] })
+      const previous = queryClient.getQueryData<Job>(['job', jobId])
+      queryClient.setQueryData<Job>(['job', jobId], (old) =>
+        old ? { ...old, title } : old
+      )
+      return { previous }
+    },
+    onError: (_err, _title, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['job', jobId], context.previous)
+      }
+    },
     onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
   })
 }

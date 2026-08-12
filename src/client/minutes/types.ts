@@ -25,7 +25,6 @@ export type MeetingMinutes = {
   durationMs: number | null
   language: string | null
   participants: SpeakerInfo[]
-  overview: string[]
   discussionPoints: Point[]
   decisions: Point[]
   actionItems: ActionItem[]

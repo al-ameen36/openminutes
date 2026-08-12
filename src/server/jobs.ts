@@ -38,6 +38,8 @@ for (const restored of loadJobsOnBoot()) {
     }
     restored.updatedAt = new Date().toISOString()
   }
+  // Ensure title field exists for jobs persisted before the rename feature.
+  if (restored.title === undefined) restored.title = null
   jobs.set(restored.id, restored)
 }
 
@@ -90,6 +92,7 @@ export function createJob(input: {
   const now = new Date().toISOString()
   const job: StoredJob = {
     id: randomUUID(),
+    title: null,
     status: 'queued',
     audio: {
       ...input,
@@ -118,6 +121,21 @@ export function updateJobTranscript(
   const job = jobs.get(id)
   if (!job || job.status !== 'completed' || !transcript) return false
   job.transcript = transcript
+  job.updatedAt = new Date().toISOString()
+  queueSave(jobsSnapshot)
+  return true
+}
+
+/** Updates the job's title (allowed at any status). */
+export function updateJobTitle(
+  id: string,
+  title: string,
+): boolean {
+  const job = jobs.get(id)
+  if (!job) return false
+  const trimmed = title.trim()
+  if (!trimmed) return false
+  job.title = trimmed
   job.updatedAt = new Date().toISOString()
   queueSave(jobsSnapshot)
   return true

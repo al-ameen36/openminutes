@@ -1,6 +1,5 @@
 import type { Paragraph } from '~/client/lib/transcriptModel'
 import { toParagraphs } from '~/client/lib/transcriptModel'
-import { formatMs, languageLabel } from '~/client/lib/format'
 import type { TranscriptSegment } from '~/shared/types'
 import type {
   ActionItem,
@@ -259,34 +258,12 @@ export function buildMinutes(
   }
   const discussionPoints = topDiscussionPoints(sentences, used)
 
-  const overview: string[] = []
-  if (transcript.durationMs != null)
-    overview.push(`${formatMs(transcript.durationMs)} of audio`)
-  if (participants.length > 0)
-    overview.push(
-      participants.length === 1
-        ? 'One speaker'
-        : `${participants.length} speakers`,
-    )
-  const lang = languageLabel(transcript.language)
-  if (lang) overview.push(`Transcribed in ${lang}`)
-  if (
-    discussionPoints.length === 0 &&
-    decisions.length === 0 &&
-    actions.length === 0
-  ) {
-    overview.push(
-      'No discussion points, decisions or action items could be reliably identified in this recording.',
-    )
-  }
-
   return {
     title,
     date: detectDate(full),
     durationMs: transcript.durationMs,
     language: transcript.language,
     participants,
-    overview,
     discussionPoints,
     decisions,
     actionItems: actions,

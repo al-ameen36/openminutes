@@ -29,10 +29,12 @@ export function TranscriptView({
   transcript,
   focusRefId,
   onCorrectWords,
+  downloadTitle,
 }: {
   transcript: Transcript
   focusRefId: number | null
   onCorrectWords: (covered: CoveredWord[], text: string) => void
+  downloadTitle?: string
 }) {
   const paragraphs = useMemo(
     () => toParagraphs(transcript.segments),
@@ -166,7 +168,7 @@ export function TranscriptView({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${(transcript.id || 'transcript').slice(0, 8)}.txt`
+    a.download = `${(downloadTitle ?? transcript.id ?? 'transcript').slice(0, 8)}.txt`
     a.click()
     URL.revokeObjectURL(url)
   }
