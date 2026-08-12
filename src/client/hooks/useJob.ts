@@ -9,6 +9,9 @@ export function useJob(jobId: string | null) {
     queryFn: () => getJob(jobId!),
     enabled: Boolean(jobId),
     refetchInterval: (query) => {
+      // A failed lookup (e.g. a 404 for a job that no longer exists) should
+      // not keep polling forever — nothing will change server-side.
+      if (query.state.error) return false
       const status = query.state.data?.status
       if (status === 'completed' || status === 'failed') return false
       return 1500

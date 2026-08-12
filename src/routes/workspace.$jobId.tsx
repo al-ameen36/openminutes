@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
 import type { MeetingMinutes } from '~/client/minutes/types'
@@ -18,6 +19,8 @@ export const Route = createFileRoute('/workspace/$jobId')({
 
 function WorkspacePage() {
   const { jobId } = Route.useParams()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const jobQuery = useJob(jobId)
   const retry = useRetryJob(jobId)
   const save = useSaveTranscript(jobId)
@@ -98,7 +101,10 @@ function WorkspacePage() {
           'This workspace no longer exists. It may have expired or the server restarted.'
         }
         retryLabel="Start over"
-        onRetry={() => window.history.replaceState(null, '', '/')}
+        onRetry={() => {
+          queryClient.removeQueries({ queryKey: ['job', jobId] })
+          navigate({ to: '/' })
+        }}
       />
     )
   }
@@ -187,22 +193,18 @@ function ErrorScreen({
           <h1 className="font-display text-3xl font-medium tracking-tight">{title}</h1>
           <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">{message}</p>
           <div className="mt-8 flex items-center gap-3">
-            {retryable ? (
-              <Button size="lg" onClick={onRetry} loading={retrying}>
-                {!retrying && <RefreshCcw className="size-4" aria-hidden />}
-                {retryLabel}
-              </Button>
-            ) : (
-              <Button size="lg" onClick={() => (window.location.href = '/')}>
-                {retryLabel}
-              </Button>
+            <Button size="lg" onClick={onRetry} loading={retrying}>
+              {!retrying && <RefreshCcw className="size-4" aria-hidden />}
+              {retryLabel}
+            </Button>
+            {retryable && (
+              <Link
+                to="/"
+                className="rounded-full border border-desk-line px-5 py-3 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+              >
+                New transcript
+              </Link>
             )}
-            <Link
-              to="/"
-              className="rounded-full border border-desk-line px-5 py-3 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
-            >
-              New transcript
-            </Link>
           </div>
         </div>
       </div>
