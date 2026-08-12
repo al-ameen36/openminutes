@@ -112,7 +112,7 @@ export function MinutesView({
           {minutes.actionItems.length > 0 && (
             <Section eyebrow="Action items">
               <ul className="divide-y divide-desk-line rounded-2xl border border-desk-line bg-white/[0.03]">
-                {minutes.actionItems.map((item, i) => (
+                {minutes.actionItems.map((item) => (
                   <li
                     key={item.id}
                     className="group flex items-start gap-3 px-5 py-4"

@@ -17,7 +17,7 @@ export const Route = createFileRoute('/api/jobs/$jobId/retry')({
               error: {
                 code: 'not_found',
                 message:
-                  'This job no longer exists. Restart the app to try again.',
+                  'This job no longer exists. It may have expired or been removed.',
               },
             },
             { status: 404 },

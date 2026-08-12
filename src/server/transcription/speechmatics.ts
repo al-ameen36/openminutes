@@ -5,7 +5,7 @@ import { ReadableStream } from 'node:stream/web'
 import { randomUUID } from 'node:crypto'
 import { Agent, fetch } from 'undici'
 
-import type { TranscriptSegment } from '~/shared/types'
+import type { TranscriptSegment, TranscriptWord } from '~/shared/types'
 import type { TranscriptionInput, TranscriptionOutput } from './types'
 import { config } from '~/server/config'
 
@@ -63,6 +63,72 @@ function sanitizeFilename(name: string): string {
 }
 
 /**
+ * The json-v2 transcript is a flat stream of `word` and `punctuation`
+ * items (no sentence-level `transcript` entries). Group words into segments,
+ * splitting on speaker changes and end-of-sentence markers. Punctuation is
+ * stored on its word (never glued into its text) so corrections can replace
+ * words without eating commas and periods. Exported for unit tests.
+ */
+export function normaliseSegments(
+  results: SpeechmaticsResult[],
+): TranscriptSegment[] {
+  const segments: TranscriptSegment[] = []
+  let current: (TranscriptSegment & { finished?: boolean }) | null = null
+
+  for (const r of results) {
+    const content = (r.alternatives?.[0]?.content ?? '').trim()
+    if (!content) continue
+
+    if (r.type === 'word') {
+      // The speaker label lives inside the first alternative (S1, S2, …
+      // or UU when unknown), not on the result item itself.
+      const speaker = r.alternatives?.[0]?.speaker ?? null
+      const startMs = Math.round((r.start_time ?? 0) * 1000)
+      const endMs = Math.round((r.end_time ?? 0) * 1000)
+      const word: TranscriptWord = {
+        text: content,
+        confidence: r.alternatives?.[0]?.confidence ?? null,
+        punctuation: null,
+      }
+
+      if (!current || current.finished || current.speaker !== speaker) {
+        current = {
+          startMs,
+          endMs,
+          speaker,
+          text: content,
+          words: [word],
+          finished: false,
+        }
+        segments.push(current)
+      } else {
+        current.text += ` ${content}`
+        current.endMs = endMs
+        current.words.push(word)
+      }
+    } else if (r.type === 'punctuation' && current) {
+      current.text += content
+      const last = current.words[current.words.length - 1]
+      if (last) last.punctuation = (last.punctuation ?? '') + content
+      if (r.is_eos) current.finished = true
+    }
+  }
+
+  return segments
+    .filter((s) => s.text.length > 0)
+    .map((segment) => {
+      const clean = segment as TranscriptSegment & { finished?: boolean }
+      return {
+        startMs: clean.startMs,
+        endMs: clean.endMs,
+        speaker: clean.speaker,
+        text: clean.text,
+        words: clean.words,
+      }
+    })
+}
+
+/**
  * Transcribes audio with the Speechmatics Batch API (v2).
  *
  * Flow: submit a job with the audio file, poll its status until `done`,
@@ -92,7 +158,7 @@ export class SpeechmaticsService {
   async transcribe(input: TranscriptionInput): Promise<TranscriptionOutput> {
     if (!this.apiKey) {
       throw new TranscriptionUnavailableError(
-        'Speechmatics is not configured. Set SPEECHMATICS_API_KEY in the server environment, then try again.',
+        'Speechmatics is not configured. Set SPEECHMATICS_API_KEY in the server environment, then retry this job.',
       )
     }
 
@@ -225,65 +291,9 @@ export class SpeechmaticsService {
     }
   }
 
-  /**
-   * The json-v2 transcript is a flat stream of `word` and `punctuation`
-   * items (no sentence-level `transcript` entries). Group words into
-   * segments, splitting on speaker changes and end-of-sentence markers.
-   */
+  /** @see normaliseSegments */
   private normalise(results: SpeechmaticsResult[]): TranscriptSegment[] {
-    const segments: TranscriptSegment[] = []
-    let current: TranscriptSegment & { finished?: boolean } | null = null
-
-    for (const r of results) {
-      const content = (r.alternatives?.[0]?.content ?? '').trim()
-      if (!content) continue
-
-      if (r.type === 'word') {
-        // The speaker label lives inside the first alternative (S1, S2, …
-        // or UU when unknown), not on the result item itself.
-        const speaker = r.alternatives?.[0]?.speaker ?? null
-        const startMs = Math.round((r.start_time ?? 0) * 1000)
-        const endMs = Math.round((r.end_time ?? 0) * 1000)
-        const word = {
-          text: content,
-          confidence: r.alternatives?.[0]?.confidence ?? null,
-        }
-
-        if (!current || current.finished || current.speaker !== speaker) {
-          current = {
-            startMs,
-            endMs,
-            speaker,
-            text: content,
-            words: [word],
-            finished: false,
-          }
-          segments.push(current)
-        } else {
-          current.text += ` ${content}`
-          current.endMs = endMs
-          current.words.push(word)
-        }
-      } else if (r.type === 'punctuation' && current) {
-        current.text += content
-        const last = current.words[current.words.length - 1]
-        if (last) last.text += content
-        if (r.is_eos) current.finished = true
-      }
-    }
-
-    return segments
-      .filter((s) => s.text.length > 0)
-      .map((segment) => {
-        const clean = segment as TranscriptSegment & { finished?: boolean }
-        return {
-          startMs: clean.startMs,
-          endMs: clean.endMs,
-          speaker: clean.speaker,
-          text: clean.text,
-          words: clean.words,
-        }
-      })
+    return normaliseSegments(results)
   }
 
   /**

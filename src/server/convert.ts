@@ -5,7 +5,15 @@ import { join } from 'node:path'
 
 import { config } from '~/server/config'
 
-export class AudioConvertError extends Error {}
+export class AudioConvertError extends Error {
+  /** True when the ffmpeg binary itself was missing (vs. it failing to decode). */
+  readonly notFound: boolean
+  constructor(message: string, notFound = false) {
+    super(message)
+    this.name = 'AudioConvertError'
+    this.notFound = notFound
+  }
+}
 
 function run(cmd: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -14,7 +22,7 @@ function run(cmd: string, args: string[]): Promise<void> {
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk))
     child.on('error', (err) => {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        reject(new AudioConvertError(`${cmd} was not found.`))
+        reject(new AudioConvertError(`${cmd} was not found.`, true))
       } else {
         reject(err)
       }
@@ -25,6 +33,7 @@ function run(cmd: string, args: string[]): Promise<void> {
         reject(
           new AudioConvertError(
             `${cmd} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ''}`,
+            false,
           ),
         )
     })

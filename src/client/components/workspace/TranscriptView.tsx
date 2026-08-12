@@ -414,6 +414,7 @@ function renderWords(
       )
       needSpace = true
     } else if (!isCovered) {
+      const punct = word.punctuation ?? ''
       const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
       const corrected = Boolean(word.corrected)
       const isMarked =
@@ -440,13 +441,14 @@ function renderWords(
           )}
         >
           {word.text}
+          {punct}
         </span>,
       )
       needSpace = true
     }
 
     if (i < words.length - 1) {
-      pos += word.text.length + 1
+      pos += word.text.length + (word.punctuation ?? '').length + 1
     }
   })
   return nodes
@@ -503,7 +505,7 @@ function wordsInRange(
   const out: number[] = []
   let pos = 0
   words.forEach((w, i) => {
-    const wEnd = pos + w.text.length
+    const wEnd = pos + w.text.length + (w.punctuation ?? '').length
     if (wEnd > start && pos < end) out.push(i)
     pos = wEnd + 1
   })

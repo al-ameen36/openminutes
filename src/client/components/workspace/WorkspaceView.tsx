@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
 import type { MeetingMinutes } from '~/client/minutes/types'
-import { cn, formatBytes, formatMs, languageLabel, titleFromFilename } from '~/client/lib/format'
+import { cn, formatBytes, formatMs, languageLabel } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
@@ -86,14 +86,27 @@ export function WorkspaceView({
 
         <nav
           className="mb-10 mt-10 inline-flex rounded-full border border-desk-line bg-white/5 p-1"
+          role="tablist"
           aria-label="Workspace sections"
+          onKeyDown={(e) => {
+            const tabs = ['minutes', 'transcript'] as const
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            e.preventDefault()
+            const dir = e.key === 'ArrowRight' ? 1 : -1
+            const index = tabs.indexOf(tab)
+            setTab(tabs[(index + dir + tabs.length) % tabs.length])
+          }}
         >
           {(['minutes', 'transcript'] as const).map((t) => (
             <button
               key={t}
               type="button"
+              role="tab"
+              id={`tab-${t}`}
+              aria-selected={tab === t}
+              aria-controls={`panel-${t}`}
+              tabIndex={tab === t ? 0 : -1}
               onClick={() => setTab(t)}
-              aria-pressed={tab === t}
               className={cn(
                 'rounded-full px-5 py-2 text-sm font-medium transition-colors',
                 tab === t
@@ -107,13 +120,17 @@ export function WorkspaceView({
         </nav>
 
         {tab === 'minutes' ? (
-          <MinutesView minutes={minutes} onGoToTranscript={goToTranscript} />
+          <div id="panel-minutes" role="tabpanel" aria-labelledby="tab-minutes">
+            <MinutesView minutes={minutes} onGoToTranscript={goToTranscript} />
+          </div>
         ) : (
-          <TranscriptView
-            transcript={transcript}
-            focusRefId={focusRefId}
-            onCorrectWords={onCorrectWords}
-          />
+          <div id="panel-transcript" role="tabpanel" aria-labelledby="tab-transcript">
+            <TranscriptView
+              transcript={transcript}
+              focusRefId={focusRefId}
+              onCorrectWords={onCorrectWords}
+            />
+          </div>
         )}
       </div>
     </div>

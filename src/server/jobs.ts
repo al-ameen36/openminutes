@@ -8,7 +8,7 @@ import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics'
-import { toSpeechWav } from './convert'
+import { toSpeechWav, AudioConvertError } from './convert'
 import { config } from './config'
 import {
   loadJobsOnBoot,
@@ -145,7 +145,12 @@ export async function runJob(id: string): Promise<void> {
     try {
       wavPath = await toSpeechWav(job.audio.filePath)
     } catch (err) {
-      console.error(`[convert] job ${id}: falling back to the raw upload`, err)
+      if (err instanceof AudioConvertError && err.notFound) {
+        console.error(`[convert] job ${id}: ffmpeg unavailable — sending the raw upload`, err)
+      } else {
+        // ffmpeg ran but couldn't decode the file, so it isn't playable audio.
+        throw err
+      }
     }
 
     const result = await transcriptionService.transcribe({
@@ -170,21 +175,27 @@ export async function runJob(id: string): Promise<void> {
     await unlink(job.audio.filePath).catch(() => {})
   } catch (err) {
     const error = err as Error
+    // A file ffmpeg can't decode is not playable audio; nothing will ever fix
+    // it, so drop the file and mark it non-retryable.
+    const invalidAudio = error instanceof AudioConvertError
     const unavailable = error instanceof TranscriptionUnavailableError
     patch(id, {
       status: 'failed',
       error: {
-        code: unavailable
-          ? 'transcription_unavailable'
-          : error instanceof TranscriptionFailedError
-            ? error.code
-            : 'transcription_failed',
-        message: error.message,
-        retryable: unavailable ? false : true,
+        code: invalidAudio
+          ? 'invalid_audio'
+          : unavailable
+            ? 'transcription_unavailable'
+            : error instanceof TranscriptionFailedError
+              ? error.code
+              : 'transcription_failed',
+        message: invalidAudio
+          ? 'The file does not appear to be playable audio. Please upload a recording in a supported format.'
+          : error.message,
+        retryable: !invalidAudio,
       },
     })
-    // Nothing will ever retry a non-retryable failure — drop the audio file.
-    if (unavailable) {
+    if (invalidAudio) {
       await unlink(job.audio.filePath).catch(() => {})
     }
   } finally {
@@ -208,6 +219,11 @@ export type PublicJob = Omit<Job, 'audio'> & {
 }
 
 export function toPublicJob(job: StoredJob): PublicJob {
-  const { filePath: _filePath, ...audio } = job.audio
+  const audio: AudioMeta = {
+    filename: job.audio.filename,
+    size: job.audio.size,
+    mimeType: job.audio.mimeType,
+    durationMs: job.audio.durationMs,
+  }
   return { ...job, audio }
 }

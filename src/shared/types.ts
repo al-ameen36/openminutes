@@ -4,6 +4,9 @@ export type TranscriptWord = {
   confidence: number | null
   /** True when a user corrected this word; text is then authoritative. */
   corrected?: boolean
+  /** Punctuation printed directly after this word (",", ".", "…"). Kept
+   * separate so corrections replace the word without eating its punctuation. */
+  punctuation?: string | null
 }
 
 export type TranscriptSegment = {

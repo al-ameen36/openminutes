@@ -34,6 +34,11 @@ export type Paragraph = {
   words: ParagraphWord[]
 }
 
+/** Joins word text with its trailing punctuation, matching displayed text. */
+function wordsToText(words: ParagraphWord[]): string {
+  return words.map((w) => w.text + (w.punctuation ?? '')).join(' ')
+}
+
 /** Groups consecutive segments from the same speaker into readable paragraphs. */
 export function toParagraphs(segments: TranscriptSegment[]): Paragraph[] {
   const merged: Paragraph[] = []
@@ -81,7 +86,7 @@ function splitLongParagraph(
     sentenceEndAt = -1
   }
 
-  words.forEach((word, i) => {
+  words.forEach((word) => {
     chunk.push(word)
     if (isSentenceEnd(word.text)) {
       sentenceEndAt = chunk.length - 1
@@ -97,7 +102,7 @@ function splitLongParagraph(
     speaker: paragraph.speaker,
     startMs: segments[part[0].segmentIndex].startMs,
     endMs: segments[part[part.length - 1].segmentIndex].endMs,
-    text: part.map((w) => w.text).join(' '),
+    text: wordsToText(part),
     words: part,
   }))
 }
@@ -108,5 +113,9 @@ function isSentenceEnd(text: string): boolean {
 
 /** Fallback for transcripts stored before word-level confidence existed. */
 function wordsFromText(text: string): TranscriptWord[] {
-  return text.split(/\s+/).map((word) => ({ text: word, confidence: null }))
+  return text.split(/\s+/).map((word) => ({
+    text: word,
+    confidence: null,
+    punctuation: null,
+  }))
 }

@@ -61,18 +61,21 @@ function WorkspacePage() {
       const newWords = text
         .split(/\s+/)
         .filter(Boolean)
-        .map((t) => ({ text: t, confidence: 1, corrected: true }))
+        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }))
       const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`))
       const affected = new Set(covered.map((c) => c.segment))
+
+      const toText = (words: { text: string; punctuation?: string | null }[]) =>
+        words.map((w) => w.text + (w.punctuation ?? '')).join(' ')
 
       const segments = transcript.segments.map((s, si) => {
         if (!affected.has(si)) return s
         const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`))
-        return { ...s, words, text: words.map((w) => w.text).join(' ') }
+        return { ...s, words, text: toText(words) }
       })
       const target = segments[first.segment]
       target.words.splice(first.word, 0, ...newWords)
-      target.text = target.words.map((w) => w.text).join(' ')
+      target.text = toText(target.words)
 
       const updated: Transcript = { ...transcript, segments }
       setTranscript(updated)
