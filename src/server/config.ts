@@ -32,6 +32,8 @@ export const config = {
     region: str('SPEECHMATICS_REGION', 'eu1'),
     model: str('SPEECHMATICS_MODEL', 'enhanced'),
     language: str('SPEECHMATICS_LANGUAGE', 'en'),
+    /** How long to wait for a batch job before failing it as retryable. */
+    pollTimeoutMs: int('SPEECHMATICS_POLL_TIMEOUT_MS', 30 * 60 * 1000),
   },
   uploads: {
     /** Upper bound for a single upload, in bytes. */
@@ -44,5 +46,13 @@ export const config = {
   audio: {
     /** ffmpeg binary used to convert uploads to the optimal 16 kHz mono WAV input. */
     ffmpeg: str('FFMPEG_BIN', 'ffmpeg'),
+  },
+  security: {
+    /** Shared-secret API token; empty disables auth. */
+    token: str('OPENMINUTES_TOKEN', ''),
+  },
+  jobs: {
+    /** How long jobs are kept before they are pruned. */
+    ttlMs: int('JOB_TTL_MS', 7 * 24 * 60 * 60 * 1000),
   },
 }

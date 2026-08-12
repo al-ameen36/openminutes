@@ -1,5 +1,7 @@
 import type { Job, Transcript } from '~/shared/types'
 
+const TOKEN_KEY = 'openminutes-token'
+
 export class ApiError extends Error {
   readonly code: string
   constructor(code: string, message: string) {
@@ -7,6 +9,27 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.code = code
   }
+}
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_KEY, token)
+  } catch {
+    // Storage unavailable — the next request will fail with auth_required.
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getToken()
+  return token ? { 'x-openminutes-token': token } : {}
 }
 
 async function readError(res: Response): Promise<never> {
@@ -28,59 +51,55 @@ export type UploadProgress = {
   total: number | null
 }
 
+/**
+ * Uploads the file as a raw body (no FormData) so the server can stream it to
+ * disk and reject oversize requests from Content-Length. Asks the user for the
+ * access token once if the server requires one.
+ */
 export async function createTranscription(
   file: File,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<{ jobId: string }> {
-  const form = new FormData()
-  form.append('audio', file, file.name)
-
-  const res = await fetchWithProgress('/api/transcribe', form, onProgress)
-  if (!res.ok) await readError(res)
-  const data = (await res.json()) as { jobId?: string }
-  if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.')
-  return { jobId: data.jobId }
-}
-
-export async function getJob(jobId: string): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`)
-  if (!res.ok) await readError(res)
-  return (await res.json()) as Job
-}
-
-export async function retryTranscription(jobId: string): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
-    method: 'POST',
-  })
-  if (!res.ok) await readError(res)
-  return (await res.json()) as Job
-}
-
-export async function saveTranscript(
-  jobId: string,
-  transcript: Transcript,
-): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript }),
-  })
-  if (!res.ok) await readError(res)
-  return (await res.json()) as Job
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await uploadFile(file, onProgress)
+      if (!res.ok) await readError(res)
+      const data = (await res.json()) as { jobId?: string }
+      if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.')
+      return { jobId: data.jobId }
+    } catch (err) {
+      if (
+        attempt < 1 &&
+        err instanceof ApiError &&
+        (err.code === 'auth_required' || err.code === 'auth_invalid')
+      ) {
+        const entered = window.prompt(
+          'This server requires an access token. Enter it to continue:',
+        )
+        if (entered == null) throw err
+        setToken(entered.trim())
+        continue
+      }
+      throw err
+    }
+  }
 }
 
 /**
- * fetch() + FormData gives no upload progress, so use XHR for the one
- * request where progress matters (the initial upload).
+ * fetch() gives no upload progress, so use XHR for the one request where
+ * progress matters (the initial upload). The file is sent raw; the filename
+ * travels in a header.
  */
-function fetchWithProgress(
-  url: string,
-  body: FormData,
+function uploadFile(
+  file: File,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', url)
+    xhr.open('POST', '/api/transcribe')
+    xhr.setRequestHeader('x-openminutes-filename', file.name)
+    const token = getToken()
+    if (token) xhr.setRequestHeader('x-openminutes-token', token)
     xhr.responseType = 'json'
     xhr.upload.onprogress = (e) => {
       if (onProgress && e.lengthComputable) {
@@ -97,6 +116,36 @@ function fetchWithProgress(
     }
     xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'))
     xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'))
-    xhr.send(body)
+    xhr.send(file)
   })
+}
+
+export async function getJob(jobId: string): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    headers: authHeaders(),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function retryTranscription(jobId: string): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function saveTranscript(
+  jobId: string,
+  transcript: Transcript,
+): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ transcript }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
 }

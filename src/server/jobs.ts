@@ -3,18 +3,83 @@ import { unlink } from 'node:fs/promises'
 import { extname } from 'node:path'
 
 import type { AudioMeta, Job } from '~/shared/types'
-import {
-  transcriptionService,
-} from './transcription'
+import { transcriptionService } from './transcription'
 import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics'
 import { toSpeechWav } from './convert'
+import { config } from './config'
+import {
+  loadJobsOnBoot,
+  queueSave,
+  persistNowSync,
+  sweepOrphans,
+} from './store'
 
 type StoredJob = Job & { audio: AudioMeta & { filePath: string } }
 
 const jobs = new Map<string, StoredJob>()
+const SWEEP_INTERVAL_MS = 60 * 60 * 1000
+
+const jobsSnapshot = () => [...jobs.values()]
+
+for (const restored of loadJobsOnBoot()) {
+  if (!isStoredJob(restored)) continue
+  // A job that was mid-flight when the server died can never finish; make it
+  // retryable so the audio file that's still on disk can be re-fed.
+  if (restored.status === 'queued' || restored.status === 'transcribing') {
+    restored.status = 'failed'
+    restored.error = {
+      code: 'interrupted',
+      message:
+        'The server restarted while this job was processing. You can retry it.',
+      retryable: true,
+    }
+    restored.updatedAt = new Date().toISOString()
+  }
+  jobs.set(restored.id, restored)
+}
+
+void sweepAll()
+setInterval(() => void sweepAll().catch(() => {}), SWEEP_INTERVAL_MS)
+process.on('exit', () => persistNowSync(jobsSnapshot))
+
+function isStoredJob(value: unknown): value is StoredJob {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as Partial<StoredJob>
+  return (
+    typeof candidate.id === 'string' &&
+    typeof candidate.audio?.filePath === 'string'
+  )
+}
+
+async function sweepAll(): Promise<void> {
+  const now = Date.now()
+  for (const [id, job] of jobs) {
+    const stamped = Date.parse(job.updatedAt)
+    const age = Number.isFinite(stamped) ? now - stamped : Infinity
+    if (age > config.jobs.ttlMs) {
+      if (job.audio.filePath) await unlink(job.audio.filePath).catch(() => {})
+      jobs.delete(id)
+      queueSave(jobsSnapshot)
+    }
+  }
+  await sweepOrphans(sweepKeepFiles())
+}
+
+function sweepKeepFiles(): Set<string> {
+  const keep = new Set<string>()
+  for (const job of jobs.values()) {
+    if (job.audio.filePath) keep.add(job.audio.filePath)
+  }
+  return keep
+}
+
+/** Persists any in-memory job change that didn't go through createJob/patch. */
+export function markDirty(): void {
+  queueSave(jobsSnapshot)
+}
 
 export function createJob(input: {
   filename: string
@@ -37,6 +102,7 @@ export function createJob(input: {
     updatedAt: now,
   }
   jobs.set(job.id, job)
+  queueSave(jobsSnapshot)
   return job
 }
 
@@ -53,6 +119,7 @@ export function updateJobTranscript(
   if (!job || job.status !== 'completed' || !transcript) return false
   job.transcript = transcript
   job.updatedAt = new Date().toISOString()
+  queueSave(jobsSnapshot)
   return true
 }
 
@@ -60,6 +127,7 @@ function patch(id: string, update: Partial<StoredJob>) {
   const job = jobs.get(id)
   if (!job) return
   Object.assign(job, update, { updatedAt: new Date().toISOString() })
+  queueSave(jobsSnapshot)
 }
 
 function wavFilename(filename: string): string {

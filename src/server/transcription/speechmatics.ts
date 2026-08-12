@@ -58,6 +58,11 @@ type SpeechmaticsResult = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Keeps untrusted filenames from corrupting the multipart header. */
+function sanitizeFilename(name: string): string {
+  return name.replace(/["\\\r\n]/g, '_').slice(0, 200)
+}
+
 /**
  * Transcribes audio with the Speechmatics Batch API (v2).
  *
@@ -143,7 +148,14 @@ export class SpeechmaticsService {
   }
 
   private async waitUntilDone(jobId: string): Promise<void> {
+    const deadline = Date.now() + config.speechmatics.pollTimeoutMs
     for (;;) {
+      if (Date.now() > deadline) {
+        throw new TranscriptionFailedError(
+          'Speechmatics took longer than the configured timeout to transcribe the audio.',
+          'speechmatics_timeout',
+        )
+      }
       const res = await fetch(`${this.baseUrl}/jobs/${jobId}`, {
         headers: { Authorization: `Bearer ${this.apiKey}` },
         dispatcher,
@@ -278,7 +290,7 @@ export class SpeechmaticsService {
       `Content-Type: application/json\r\n\r\n` +
       `${configJson}\r\n` +
       `--${boundary}\r\n` +
-      `Content-Disposition: form-data; name="data_file"; filename="${input.filename}"\r\n` +
+      `Content-Disposition: form-data; name="data_file"; filename="${sanitizeFilename(input.filename)}"\r\n` +
       `Content-Type: application/octet-stream\r\n\r\n`
     const outro = `\r\n--${boundary}--\r\n`
 

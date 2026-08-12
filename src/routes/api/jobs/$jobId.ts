@@ -1,12 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import type { Transcript } from '~/shared/types'
+import { requireAuth } from '~/server/auth'
 import { getJob, toPublicJob, updateJobTranscript } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
+        const denied = requireAuth(request)
+        if (denied) return denied
+
         const job = getJob(params.jobId)
         if (!job) {
           return notFound()
@@ -14,6 +18,9 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         return Response.json(toPublicJob(job))
       },
       PATCH: async ({ params, request }) => {
+        const denied = requireAuth(request)
+        if (denied) return denied
+
         const job = getJob(params.jobId)
         if (!job) {
           return notFound()
@@ -72,7 +79,7 @@ function notFound() {
     {
       error: {
         code: 'not_found',
-        message: 'This job no longer exists. Restart the app to try again.',
+        message: 'This job no longer exists. It may have expired or been removed.',
       },
     },
     { status: 404 },
