@@ -238,11 +238,12 @@ export function TranscriptView({
           <button
             type="button"
             onClick={downloadTxt}
-            className="grid size-10 shrink-0 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-desk-line bg-white/5 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
             aria-label="Download transcript as text"
             title="Download as .txt"
           >
             <Download className="size-4" aria-hidden />
+            Download
           </button>
         </div>
         <p className="mt-2 pl-2 text-xs text-desk-500">

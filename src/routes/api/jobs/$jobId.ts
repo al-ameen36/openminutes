@@ -3,10 +3,103 @@ import { createFileRoute } from '@tanstack/react-router'
 import type { Transcript } from '~/shared/types'
 import { requireAuth } from '~/server/auth'
 import { getJob, toPublicJob, updateJobTitle, updateJobTranscript, updateSpeakerNames } from '~/server/jobs'
+import { AiUnconfiguredError, generateMinutes } from '~/server/llm'
+import { listAiTemplates } from '~/server/templates'
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
     handlers: {
+      POST: async ({ params, request }) => {
+        const denied = requireAuth(request)
+        if (denied) return denied
+
+        const job = getJob(params.jobId)
+        if (!job) {
+          return notFound()
+        }
+        if (job.status !== 'completed' || !job.transcript) {
+          return Response.json(
+            {
+              error: {
+                code: 'not_transcribed',
+                message: 'This job has not finished transcribing yet.',
+              },
+            },
+            { status: 409 },
+          )
+        }
+
+        let body: { template?: string }
+        try {
+          body = (await request.json()) as { template?: string }
+        } catch {
+          return Response.json(
+            {
+              error: {
+                code: 'invalid_body',
+                message: 'Could not read the request body.',
+              },
+            },
+            { status: 400 },
+          )
+        }
+
+        const templateId = body.template ?? 'formal'
+        if (!listAiTemplates().some((t) => t.id === templateId)) {
+          return Response.json(
+            {
+              error: {
+                code: 'template_not_found',
+                message: `No template named "${templateId}" is available for LLM minutes.`,
+              },
+            },
+            { status: 404 },
+          )
+        }
+
+        try {
+          const result = await generateMinutes({
+            templateId,
+            title: job.title ?? '',
+            transcript: job.transcript,
+            speakerNames: job.speakerNames,
+          })
+          if (!result) {
+            return Response.json(
+              {
+                error: {
+                  code: 'template_not_found',
+                  message: `No template named "${templateId}" is available for LLM minutes.`,
+                },
+              },
+              { status: 404 },
+            )
+          }
+          return Response.json({ template: templateId, ...result })
+        } catch (err) {
+          if (err instanceof AiUnconfiguredError) {
+            return Response.json(
+              {
+                error: {
+                  code: 'ai_unconfigured',
+                  message:
+                    'LLM minutes are not configured. Set OPENAI_API_KEY on the server to enable them.',
+                },
+              },
+              { status: 503 },
+            )
+          }
+          if (err instanceof Error) {
+            return Response.json(
+              {
+                error: { code: 'ai_failed', message: err.message },
+              },
+              { status: 502 },
+            )
+          }
+          throw err
+        }
+      },
       GET: async ({ params, request }) => {
         const denied = requireAuth(request)
         if (denied) return denied

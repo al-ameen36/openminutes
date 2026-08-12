@@ -21,6 +21,8 @@ export function WorkspaceView({
   onRenameTitle,
   onRenameSpeaker,
   renameError = null,
+  aiEnabled = false,
+  aiTemplates = [],
 }: {
   job: Job
   minutes: MeetingMinutes
@@ -32,6 +34,8 @@ export function WorkspaceView({
   onRenameTitle: (title: string) => void
   onRenameSpeaker: (label: string, name: string) => void
   renameError?: string | null
+  aiEnabled?: boolean
+  aiTemplates?: string[]
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
@@ -136,6 +140,9 @@ export function WorkspaceView({
               speakerNames={job.speakerNames}
               onRenameSpeaker={onRenameSpeaker}
               onGoToTranscript={goToTranscript}
+              aiEnabled={aiEnabled}
+              aiTemplates={aiTemplates}
+              jobId={job.id}
             />
           </div>
         ) : (

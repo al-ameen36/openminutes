@@ -55,4 +55,12 @@ export const config = {
     /** How long jobs are kept before they are pruned. */
     ttlMs: int('JOB_TTL_MS', 7 * 24 * 60 * 60 * 1000),
   },
+  openai: {
+    /** API key for the OpenAI-compatible endpoint; empty disables AI minutes. */
+    apiKey: str('OPENAI_API_KEY', ''),
+    /** Base URL of the OpenAI-compatible chat completions API. */
+    baseUrl: str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    /** Model id sent to the chat completions endpoint. */
+    model: str('OPENAI_MODEL', 'gpt-4o-mini'),
+  },
 }

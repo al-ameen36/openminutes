@@ -172,3 +172,23 @@ export async function saveSpeakerNames(
   if (!res.ok) await readError(res)
   return (await res.json()) as Job
 }
+
+export type GeneratedMinutes = {
+  template: string
+  content: string
+  model: string
+}
+
+/** Asks the server to generate minutes for a job with the given template. */
+export async function generateAiMinutes(
+  jobId: string,
+  template: string,
+): Promise<GeneratedMinutes> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ template }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as GeneratedMinutes
+}

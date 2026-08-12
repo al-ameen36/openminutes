@@ -161,3 +161,48 @@ body {
     background: transparent;
   }
 }
+
+/* ----- AI markdown draft preview ----- */
+.ai-draft h1,
+.ai-draft h2,
+.ai-draft h3,
+.ai-draft h4,
+.ai-draft h5,
+.ai-draft h6 {
+  margin: 0.9em 0 0.4em;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ai-draft h1 { font-size: 1.4rem; }
+.ai-draft h2 { font-size: 1.2rem; }
+.ai-draft h3 { font-size: 1.05rem; }
+.ai-draft p { margin: 0.5em 0; }
+.ai-draft ul,
+.ai-draft ol { margin: 0.5em 0; padding-left: 1.4em; }
+.ai-draft ul { list-style: disc; }
+.ai-draft ol { list-style: decimal; }
+.ai-draft li { margin: 0.25em 0; }
+.ai-draft hr {
+  border: none;
+  border-top: 1px solid var(--color-desk-line);
+  margin: 1em 0;
+}
+.ai-draft table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  font-size: 0.95em;
+}
+.ai-draft th,
+.ai-draft td {
+  border: 1px solid var(--color-desk-line);
+  padding: 0.4em 0.6em;
+  text-align: left;
+}
+.ai-draft th {
+  background: rgba(255, 255, 255, 0.04);
+  font-weight: 600;
+}
+.ai-draft :first-child { margin-top: 0; }
+.ai-draft :last-child { margin-bottom: 0; }

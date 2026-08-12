@@ -8,17 +8,20 @@ import type { Transcript } from '~/shared/types'
 import { buildMinutes } from '~/client/minutes/extractor'
 import { useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { titleFromFilename } from '~/client/lib/format'
+import { getAppConfig } from '~/server/appConfig'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
 import { JobProgress } from '~/client/components/processing/JobProgress'
 import { WorkspaceView } from '~/client/components/workspace/WorkspaceView'
 
 export const Route = createFileRoute('/workspace/$jobId')({
+  loader: () => getAppConfig(),
   component: WorkspacePage,
 })
 
 function WorkspacePage() {
   const { jobId } = Route.useParams()
+  const appConfig = Route.useLoaderData()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const jobQuery = useJob(jobId)
@@ -96,6 +99,29 @@ function WorkspacePage() {
     [transcript, job, save, displayTitle],
   )
 
+  const handleRenameTitle = useCallback(
+    (rawTitle: string) => {
+      setRenameError(null)
+      rename.mutate(rawTitle.trim(), {
+        onError: (err: unknown) => {
+          setRenameError(
+            err instanceof Error
+              ? err.message
+              : 'Could not save the title.',
+          )
+        },
+      })
+    },
+    [rename],
+  )
+
+  const handleRenameSpeaker = useCallback(
+    (label: string, name: string) => {
+      saveSpeakers.mutate({ [label]: name.trim() })
+    },
+    [saveSpeakers],
+  )
+
   if (jobQuery.isPending) {
     return <FullScreenSkeleton />
   }
@@ -130,29 +156,6 @@ function WorkspacePage() {
     )
   }
 
-  const handleRenameTitle = useCallback(
-    (rawTitle: string) => {
-      setRenameError(null)
-      rename.mutate(rawTitle.trim(), {
-        onError: (err: unknown) => {
-          setRenameError(
-            err instanceof Error
-              ? err.message
-              : 'Could not save the title.',
-          )
-        },
-      })
-    },
-    [rename],
-  )
-
-  const handleRenameSpeaker = useCallback(
-    (label: string, name: string) => {
-      saveSpeakers.mutate({ [label]: name.trim() })
-    },
-    [saveSpeakers],
-  )
-
   if (job.status === 'completed' && transcript && minutes && minutesPhase === 'done') {
     return (
        <WorkspaceView
@@ -163,6 +166,8 @@ function WorkspacePage() {
         onRenameTitle={handleRenameTitle}
         onRenameSpeaker={handleRenameSpeaker}
         renameError={renameError}
+        aiEnabled={appConfig.aiEnabled}
+        aiTemplates={appConfig.aiTemplates}
       />
     )
   }
