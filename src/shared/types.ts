@@ -53,6 +53,14 @@ export type Job = {
   structuredMinutes: MeetingMinutes | null
   /** True when the transcript changed after structuredMinutes were generated. */
   structuredMinutesStale: boolean
+  /** Unguessable token granting link access to this workspace. Null when sharing is off. */
+  shareToken: string | null
+  /** scrypt hash ("salt:hash") of the share password; null = no password required. */
+  sharePasswordHash: string | null
+  /** True when link sharing is enabled (public views only). */
+  shareEnabled?: boolean
+  /** True when the share link is gated behind a password (public views only). */
+  shareRequiresPassword?: boolean
   error: JobError | null
   createdAt: string
   updatedAt: string

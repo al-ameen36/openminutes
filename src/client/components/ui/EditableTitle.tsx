@@ -6,11 +6,13 @@ export function EditableTitle({
   onSave,
   placeholder = 'Enter a title…',
   error = null,
+  readOnly = false,
 }: {
   title: string | null
   onSave: (title: string) => void
   placeholder?: string
   error?: string | null
+  readOnly?: boolean
 }) {
   const [isEditing, setIsEditing] = useState(false)
   const [value, setValue] = useState(title ?? '')
@@ -113,6 +115,19 @@ export function EditableTitle({
         </div>
         {errorMessage}
       </div>
+    )
+  }
+
+  if (readOnly) {
+    return (
+      <h1
+        id={titleId}
+        className={`font-display text-3xl font-medium leading-tight tracking-tight sm:text-5xl ${
+          isPlaceholder ? 'text-desk-400' : 'text-white'
+        }`}
+      >
+        {displayTitle}
+      </h1>
     )
   }
 

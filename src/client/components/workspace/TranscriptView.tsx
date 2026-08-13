@@ -33,6 +33,7 @@ export function TranscriptView({
   downloadTitle,
   speakerNames,
   onRenameSpeaker,
+  readOnly = false,
 }: {
   transcript: Transcript
   focusRefId: number | null
@@ -40,6 +41,7 @@ export function TranscriptView({
   downloadTitle?: string
   speakerNames: Record<string, string>
   onRenameSpeaker: (label: string, name: string) => void
+  readOnly?: boolean
 }) {
   const paragraphs = useMemo(
     () => toParagraphs(transcript.segments),
@@ -192,8 +194,8 @@ export function TranscriptView({
     <div
       ref={containerRef}
       className="mx-auto max-w-2xl"
-      onMouseUp={syncMenu}
-      onKeyUp={syncMenu}
+      onMouseUp={readOnly ? undefined : syncMenu}
+      onKeyUp={readOnly ? undefined : syncMenu}
     >
       <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
         <div className="flex items-center gap-2">
@@ -246,10 +248,12 @@ export function TranscriptView({
             Download
           </button>
         </div>
-        <p className="mt-2 pl-2 text-xs text-desk-500">
-          Select any text to correct it in place — corrections appear in{' '}
-          <span className="font-medium text-leaf-500">green</span>.
-        </p>
+        {!readOnly && (
+          <p className="mt-2 pl-2 text-xs text-desk-500">
+            Select any text to correct it in place — corrections appear in{' '}
+            <span className="font-medium text-leaf-500">green</span>.
+          </p>
+        )}
       </div>
 
       {transcript.segments.length === 0 && (
@@ -280,16 +284,17 @@ export function TranscriptView({
                 <time className="text-xs tabular-nums text-desk-500">
                   {formatMs(p.startMs)}
                 </time>
-                <Badge>
-                  {p.speaker ? (
-                    <EditableSpeakerName
-                      name={speakerNameOf(p.speaker)}
-                      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
-                    />
-                  ) : (
-                    'Speaker 1'
-                  )}
-                </Badge>
+<Badge>
+  {p.speaker ? (
+    <EditableSpeakerName
+      name={speakerNameOf(p.speaker)}
+      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
+      readOnly={readOnly}
+    />
+  ) : (
+    'Speaker 1'
+  )}
+</Badge>
               </div>
               <p
                 data-para={p.id}

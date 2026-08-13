@@ -1,0 +1,50 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs'
+
+export const Route = createFileRoute('/api/share/$token/verify')({
+  server: {
+    handlers: {
+      POST: async ({ params, request }) => {
+        const job = getJobByShareToken(params.token)
+        if (!job) {
+          return Response.json(
+            {
+              error: {
+                code: 'share_not_found',
+                message:
+                  'This share link is invalid or sharing has been turned off for this workspace.',
+              },
+            },
+            { status: 404 },
+          )
+        }
+
+        let password = ''
+        try {
+          const body = (await request.json()) as { password?: string }
+          password = body?.password ?? ''
+        } catch {
+          // treat as empty
+        }
+
+        if (!job.sharePasswordHash) {
+          return Response.json({ ok: true })
+        }
+
+        if (!sharePasswordMatches(job.sharePasswordHash, password)) {
+          return Response.json(
+            {
+              error: {
+                code: 'share_password_invalid',
+                message: 'That password is incorrect.',
+              },
+            },
+            { status: 403 },
+          )
+        }
+        return Response.json({ ok: true })
+      },
+    },
+  },
+})

@@ -9,9 +9,11 @@ import { Check, Edit2, X } from 'lucide-react'
 export function EditableSpeakerName({
   name,
   onSave,
+  readOnly = false,
 }: {
   name: string
   onSave: (name: string) => void
+  readOnly?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(name)
@@ -87,6 +89,10 @@ export function EditableSpeakerName({
         </button>
       </span>
     )
+  }
+
+  if (readOnly) {
+    return <span>{name}</span>
   }
 
   return (

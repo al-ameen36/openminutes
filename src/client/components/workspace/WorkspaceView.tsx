@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AudioLines, CheckCircle2, Clock, FileAudio, Trash2, Users } from 'lucide-react'
+import { AudioLines, CheckCircle2, Clock, FileAudio, Link2, Trash2, Users } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
@@ -12,6 +12,7 @@ import { EditableTitle } from '~/client/components/ui/EditableTitle'
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
 import { TranscriptView } from '~/client/components/workspace/TranscriptView'
+import { ShareModal } from '~/client/components/workspace/ShareModal'
 
 type Tab = 'minutes' | 'transcript'
 
@@ -31,6 +32,10 @@ export function WorkspaceView({
   structuredMinutesLoading = false,
   structuredMinutesError = null,
   onGenerateStructured,
+  readOnly = false,
+  shareToken,
+  onShareConfigChanged,
+  banner,
 }: {
   job: Job
   minutes: MeetingMinutes
@@ -50,10 +55,19 @@ export function WorkspaceView({
   structuredMinutesLoading?: boolean
   structuredMinutesError?: string | null
   onGenerateStructured?: () => void
+  /** Read-only rendering (shared link without edit permission). */
+  readOnly?: boolean
+  /** When present, AI minutes are generated through the shared-workspace API. */
+  shareToken?: string
+  /** Owner-only: called after share settings change so the job can be refetched. */
+  onShareConfigChanged?: () => void
+  /** Optional strip rendered between the header and the workspace content. */
+  banner?: React.ReactNode
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
   const [showConfirmDelete, setShowConfirmDelete] = useState(false)
+  const [showShare, setShowShare] = useState(false)
 
   const meta = useMemo(() => {
     const items: { icon: React.ReactNode; label: string }[] = []
@@ -80,6 +94,16 @@ export function WorkspaceView({
             <Logo />
           </Link>
           <div className="flex items-center gap-2">
+            {onShareConfigChanged && (
+              <button
+                type="button"
+                onClick={() => setShowShare(true)}
+                title="Share this workspace"
+                className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-leaf-500/40 hover:bg-leaf-500/10 hover:text-leaf-400"
+              >
+                <Link2 className="size-4" aria-hidden />
+              </button>
+            )}
             {onDeleteWorkspace && (
               <button
                 type="button"
@@ -99,6 +123,8 @@ export function WorkspaceView({
           </div>
         </header>
 
+        {banner && <div className="mb-8">{banner}</div>}
+
         <div className="fade-up">
           <div className="mb-3 flex items-center gap-2">
             <Badge className="border-leaf-500/30 bg-leaf-500/10 text-leaf-500">
@@ -113,6 +139,7 @@ export function WorkspaceView({
             onSave={onRenameTitle}
             placeholder={minutes.title}
             error={renameError}
+            readOnly={readOnly}
           />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -140,6 +167,7 @@ export function WorkspaceView({
                   <EditableSpeakerName
                     name={speakerDisplayName(p.label, job.speakerNames, p.name)}
                     onSave={(name) => onRenameSpeaker(p.label, name)}
+                    readOnly={readOnly}
                   />
                   <span className="text-xs text-desk-500">{p.label}</span>
                 </span>
@@ -189,9 +217,10 @@ export function WorkspaceView({
               minutes={minutes}
               speakerNames={job.speakerNames}
               onGoToTranscript={goToTranscript}
-              aiEnabled={aiEnabled}
+              aiEnabled={aiEnabled && !readOnly}
               aiTemplates={aiTemplates}
               jobId={job.id}
+              shareToken={shareToken}
               structuredMinutesStale={structuredMinutesStale}
               structuredMinutesLoading={structuredMinutesLoading}
               structuredMinutesError={structuredMinutesError}
@@ -207,6 +236,7 @@ export function WorkspaceView({
               downloadTitle={job.title ?? minutes.title}
               speakerNames={job.speakerNames}
               onRenameSpeaker={onRenameSpeaker}
+              readOnly={readOnly}
             />
           </div>
         )}
@@ -222,6 +252,15 @@ export function WorkspaceView({
             onDeleteWorkspace()
           }}
           onClose={() => setShowConfirmDelete(false)}
+        />
+      )}
+
+      {onShareConfigChanged && (
+        <ShareModal
+          isOpen={showShare}
+          job={job}
+          onClose={() => setShowShare(false)}
+          onChanged={onShareConfigChanged}
         />
       )}
     </div>

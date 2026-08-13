@@ -228,3 +228,140 @@ export async function fetchStructuredMinutes(
   if (!res.ok) await readError(res)
   return (await res.json()) as MeetingMinutes
 }
+
+/* ── Shared workspace (link-based read / password-gated editing) ─────── */
+
+const SHARE_PASSWORD_KEY = 'openminutes-share-password'
+
+/** The share password for a link, kept for the session only. */
+export function getSharePassword(shareToken: string): string | null {
+  try {
+    return sessionStorage.getItem(`${SHARE_PASSWORD_KEY}:${shareToken}`)
+  } catch {
+    return null
+  }
+}
+
+export function setSharePassword(shareToken: string, password: string): void {
+  try {
+    sessionStorage.setItem(`${SHARE_PASSWORD_KEY}:${shareToken}`, password)
+  } catch {
+    // Storage unavailable — editing just won't unlock until a refresh.
+  }
+}
+
+function shareHeaders(shareToken: string): Record<string, string> {
+  const password = getSharePassword(shareToken)
+  return password ? { 'x-share-password': password } : {}
+}
+
+export type SharedJobResponse = {
+  job: Job
+  requiresPassword: boolean
+}
+
+/** Public read of a workspace via its share link. */
+export async function getSharedJob(shareToken: string): Promise<SharedJobResponse> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`)
+  if (!res.ok) await readError(res)
+  return (await res.json()) as SharedJobResponse
+}
+
+/** Confirms a share password and remembers it for the session. */
+export async function verifySharePassword(
+  shareToken: string,
+  password: string,
+): Promise<void> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  if (!res.ok) await readError(res)
+  setSharePassword(shareToken, password)
+}
+
+export async function saveTranscriptShared(
+  shareToken: string,
+  transcript: Transcript,
+): Promise<Job> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
+    body: JSON.stringify({ transcript }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function renameJobShared(shareToken: string, title: string): Promise<Job> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
+    body: JSON.stringify({ title }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function saveSpeakerNamesShared(
+  shareToken: string,
+  speakerNames: Record<string, string>,
+): Promise<Job> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
+    body: JSON.stringify({ speakerNames }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as Job
+}
+
+export async function generateAiMinutesShared(
+  shareToken: string,
+  template: string,
+): Promise<GeneratedMinutes> {
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
+    body: JSON.stringify({ template }),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as GeneratedMinutes
+}
+
+export async function fetchStructuredMinutesShared(
+  shareToken: string,
+  options: { regenerate?: boolean } = {},
+): Promise<MeetingMinutes> {
+  const res = await fetch(
+    `/api/share/${encodeURIComponent(shareToken)}/structured-minutes`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
+      body: JSON.stringify({ regenerate: options.regenerate ?? false }),
+    },
+  )
+  if (!res.ok) await readError(res)
+  return (await res.json()) as MeetingMinutes
+}
+
+export type ShareConfigResult = {
+  shareToken: string | null
+  shareEnabled: boolean
+  shareRequiresPassword: boolean
+}
+
+/** Owner-only: enable/disable sharing and set the share password. */
+export async function setShareConfig(
+  jobId: string,
+  opts: { enabled: boolean; password: string | null },
+): Promise<ShareConfigResult> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(opts),
+  })
+  if (!res.ok) await readError(res)
+  return (await res.json()) as ShareConfigResult
+}

@@ -1,7 +1,11 @@
 import { useState } from "react";
 
 import type { MeetingMinutes } from "~/shared/types";
-import { generateAiMinutes, type GeneratedMinutes } from "~/client/lib/api";
+import {
+  generateAiMinutes,
+  generateAiMinutesShared,
+  type GeneratedMinutes,
+} from "~/client/lib/api";
 import { buildMarkdownDocxBlob } from "~/client/lib/minutesDocx";
 import { minutesExportName } from "~/client/lib/minutesExport";
 
@@ -15,6 +19,7 @@ export function useAiMinutes(
   aiTemplates: string[],
   jobId: string | undefined,
   minutes: MeetingMinutes,
+  shareToken?: string,
 ) {
   const [aiState, setAiState] = useState<Record<string, AiTemplateState>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -28,13 +33,15 @@ export function useAiMinutes(
   const hasAnyResult = generatedTemplates.length > 0;
 
   const generateAi = async (template: string) => {
-    if (!jobId) return;
+    if (!jobId && !shareToken) return;
     setAiState((s) => ({
       ...s,
       [template]: { loading: true, result: null, error: null },
     }));
     try {
-      const result = await generateAiMinutes(jobId, template);
+      const result = shareToken
+        ? await generateAiMinutesShared(shareToken, template)
+        : await generateAiMinutes(jobId!, template);
       setAiState((s) => ({
         ...s,
         [template]: { loading: false, result, error: null },

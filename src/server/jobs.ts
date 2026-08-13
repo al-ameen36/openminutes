@@ -1,4 +1,9 @@
-import { randomUUID } from 'node:crypto'
+import {
+  randomUUID,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { extname } from 'node:path'
 
@@ -17,7 +22,7 @@ import {
   sweepOrphans,
 } from './store'
 
-type StoredJob = Job & { audio: AudioMeta & { filePath: string } }
+export type StoredJob = Job & { audio: AudioMeta & { filePath: string } }
 
 const jobs = new Map<string, StoredJob>()
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000
@@ -44,6 +49,10 @@ for (const restored of loadJobsOnBoot()) {
   if (restored.structuredMinutes === undefined) {
     restored.structuredMinutes = null
     restored.structuredMinutesStale = false
+  }
+  if (restored.shareToken === undefined || restored.sharePasswordHash === undefined) {
+    restored.shareToken = null
+    restored.sharePasswordHash = null
   }
   jobs.set(restored.id, restored)
 }
@@ -102,6 +111,8 @@ export function createJob(input: {
     status: 'queued',
     structuredMinutes: null,
     structuredMinutesStale: false,
+    shareToken: null,
+    sharePasswordHash: null,
     audio: {
       ...input,
       durationMs: null,
@@ -119,6 +130,65 @@ export function createJob(input: {
 
 export function getJob(id: string): StoredJob | null {
   return jobs.get(id) ?? null
+}
+
+/** Looks a job up by its share token, or null when no job shares that token. */
+export function getJobByShareToken(token: string): StoredJob | null {
+  if (!token) return null
+  const provided = Buffer.from(token)
+  for (const job of jobs.values()) {
+    if (!job.shareToken) continue
+    const expected = Buffer.from(job.shareToken)
+    if (
+      expected.length === provided.length &&
+      timingSafeEqual(expected, provided)
+    ) {
+      return job
+    }
+  }
+  return null
+}
+
+/** Enables/disables link sharing and updates the share password (null = none). */
+export function setShareConfig(
+  id: string,
+  opts: { enabled: boolean; password: string | null },
+): { shareToken: string | null } | null {
+  const job = jobs.get(id)
+  if (!job) return null
+  if (!opts.enabled) {
+    job.shareToken = null
+    job.sharePasswordHash = null
+  } else {
+    if (!job.shareToken) job.shareToken = randomBytes(24).toString('hex')
+    job.sharePasswordHash = opts.password
+      ? hashSharePassword(opts.password)
+      : null
+  }
+  job.updatedAt = new Date().toISOString()
+  queueSave(jobsSnapshot)
+  return { shareToken: job.shareToken }
+}
+
+function hashSharePassword(password: string): string {
+  const salt = randomBytes(16).toString('hex')
+  const hash = scryptSync(password, salt, 32).toString('hex')
+  return `${salt}:${hash}`
+}
+
+/** Constant-time check of a candidate password against a stored share hash. */
+export function sharePasswordMatches(
+  stored: string,
+  password: string,
+): boolean {
+  const separator = stored.indexOf(':')
+  if (separator === -1) return false
+  const salt = stored.slice(0, separator)
+  const expected = Buffer.from(stored.slice(separator + 1), 'hex')
+  const candidate = scryptSync(password, salt, 32)
+  return (
+    expected.length === candidate.length && timingSafeEqual(expected, candidate)
+  )
 }
 
 /** Deletes a job and unlinks its audio file if present. */
@@ -307,16 +377,34 @@ export async function retryJob(id: string): Promise<boolean> {
   return true
 }
 
-export type PublicJob = Omit<Job, 'audio'> & {
+export type PublicJob = Omit<Job, 'audio' | 'sharePasswordHash'> & {
   audio: AudioMeta
+  /** True when link sharing is enabled for this job. */
+  shareEnabled: boolean
+  /** True when the share link is gated behind a password. */
+  shareRequiresPassword: boolean
 }
 
 export function toPublicJob(job: StoredJob): PublicJob {
-  const audio: AudioMeta = {
-    filename: job.audio.filename,
-    size: job.audio.size,
-    mimeType: job.audio.mimeType,
-    durationMs: job.audio.durationMs,
+  return {
+    id: job.id,
+    title: job.title,
+    status: job.status,
+    speakerNames: job.speakerNames,
+    transcript: job.transcript,
+    structuredMinutes: job.structuredMinutes,
+    structuredMinutesStale: job.structuredMinutesStale,
+    shareToken: job.shareToken,
+    error: job.error,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    audio: {
+      filename: job.audio.filename,
+      size: job.audio.size,
+      mimeType: job.audio.mimeType,
+      durationMs: job.audio.durationMs,
+    },
+    shareEnabled: job.shareToken !== null,
+    shareRequiresPassword: job.sharePasswordHash !== null,
   }
-  return { ...job, audio }
 }

@@ -24,6 +24,7 @@ export function MinutesView({
   aiEnabled = false,
   aiTemplates = [],
   jobId,
+  shareToken,
   structuredMinutesStale = false,
   structuredMinutesLoading = false,
   structuredMinutesError = null,
@@ -35,12 +36,14 @@ export function MinutesView({
   aiEnabled?: boolean;
   aiTemplates?: string[];
   jobId?: string;
+  /** When present, AI minutes are generated through the shared-workspace API. */
+  shareToken?: string;
   structuredMinutesStale?: boolean;
   structuredMinutesLoading?: boolean;
   structuredMinutesError?: string | null;
   onGenerateStructured?: () => void;
 }) {
-  const ai = useAiMinutes(aiTemplates, jobId, minutes);
+  const ai = useAiMinutes(aiTemplates, jobId, minutes, shareToken);
 
   const nameOf = (label: string | null) => {
     if (!label) return "Speaker";

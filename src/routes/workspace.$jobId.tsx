@@ -198,6 +198,9 @@ function WorkspacePage() {
         structuredMinutesLoading={generateMinutes.isPending}
         structuredMinutesError={generateMinutes.error?.message ?? null}
         onGenerateStructured={handleGenerateStructured}
+        onShareConfigChanged={() =>
+          queryClient.invalidateQueries({ queryKey: ['job', jobId] })
+        }
       />
     )
   }
