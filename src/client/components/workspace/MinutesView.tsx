@@ -4,7 +4,7 @@ import {
   SquareCheck,
 } from "lucide-react";
 
-import type { MeetingMinutes } from "~/client/minutes/types";
+import type { MeetingMinutes } from "~/shared/types";
 import { speakerDisplayName } from "~/client/lib/format";
 
 import { useAiMinutes } from "./minutes/useAiMinutes";

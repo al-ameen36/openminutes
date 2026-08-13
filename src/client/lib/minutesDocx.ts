@@ -7,7 +7,7 @@ import {
   type MinutesDocument,
   type MinutesTemplateId,
 } from './minutesTemplates'
-import type { MeetingMinutes } from '~/client/minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 import { parseMarkdown, type MarkdownBlock, type MarkdownRun } from './markdown'
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'

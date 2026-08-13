@@ -89,3 +89,36 @@ export const SUPPORTED_AUDIO_LABEL = ALLOWED_AUDIO_EXTENSIONS.map((e) =>
 export const SUPPORTED_AUDIO_UPPER = ALLOWED_AUDIO_EXTENSIONS.map((e) =>
   e.slice(1).toUpperCase(),
 ).join(' · ')
+
+export type SpeakerInfo = {
+  label: string
+  name: string | null
+}
+
+export type Point = {
+  id: string
+  text: string
+  speaker: string | null
+  /** Paragraph id in the transcript this point was drawn from, if any. */
+  refId: number | null
+}
+
+export type ActionItem = {
+  id: string
+  task: string
+  owner: string | null
+  speaker: string | null
+  refId: number | null
+}
+
+export type MeetingMinutes = {
+  title: string
+  date: { text: string; certainty: 'exact' | 'approximate' } | null
+  durationMs: number | null
+  language: string | null
+  participants: SpeakerInfo[]
+  discussionPoints: Point[]
+  decisions: Point[]
+  actionItems: ActionItem[]
+  conclusions: Point[]
+}

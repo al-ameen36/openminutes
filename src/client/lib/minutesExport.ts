@@ -1,6 +1,6 @@
 import { buildMinutesHtml, minutesFilename, type MinutesTemplateId } from './minutesTemplates'
 import { buildMinutesDocxBlob } from './minutesDocx'
-import type { MeetingMinutes } from '~/client/minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 
 export type ExportFormatId = 'html' | 'docx'
 

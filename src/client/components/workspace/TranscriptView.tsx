@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
 
 import type { Transcript } from '~/shared/types'
-import { toParagraphs, type ParagraphWord } from '~/client/lib/transcriptModel'
+import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel'
 import { cn, formatMs, speakerDisplayName } from '~/client/lib/format'
 import { Badge } from '~/client/components/ui/Badge'
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'

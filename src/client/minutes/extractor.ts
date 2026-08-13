@@ -1,12 +1,12 @@
-import type { Paragraph } from '~/client/lib/transcriptModel'
-import { toParagraphs } from '~/client/lib/transcriptModel'
-import type { TranscriptSegment } from '~/shared/types'
+import type { Paragraph } from '~/shared/transcriptModel'
+import { toParagraphs } from '~/shared/transcriptModel'
 import type {
   ActionItem,
   MeetingMinutes,
   Point,
   SpeakerInfo,
-} from './types'
+  TranscriptSegment,
+} from '~/shared/types'
 
 const MONTHS =
   'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'

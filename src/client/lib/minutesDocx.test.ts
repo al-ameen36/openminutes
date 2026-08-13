@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
 
 import { buildMarkdownDocxBlob, buildMinutesDocxBlob } from './minutesDocx'
-import type { MeetingMinutes } from '~/client/minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 
 function minutes(partial: Partial<MeetingMinutes> = {}): MeetingMinutes {
   return {

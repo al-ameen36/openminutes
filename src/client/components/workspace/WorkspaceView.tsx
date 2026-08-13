@@ -3,7 +3,7 @@ import { AudioLines, CheckCircle2, Clock, FileAudio, Trash2, Users } from 'lucid
 import { Link } from '@tanstack/react-router'
 
 import type { Job, Transcript } from '~/shared/types'
-import type { MeetingMinutes } from '~/client/minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'

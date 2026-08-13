@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { MeetingMinutes } from "~/client/minutes/types";
+import type { MeetingMinutes } from "~/shared/types";
 import { generateAiMinutes, type GeneratedMinutes } from "~/client/lib/api";
 import { buildMarkdownDocxBlob } from "~/client/lib/minutesDocx";
 import { minutesExportName } from "~/client/lib/minutesExport";

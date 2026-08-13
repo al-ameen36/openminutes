@@ -1,4 +1,4 @@
-import type { MeetingMinutes, Point } from '~/client/minutes/types'
+import type { MeetingMinutes, Point } from '~/shared/types'
 import { formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
 
 export type MinutesTemplateId = 'compact' | 'formal'

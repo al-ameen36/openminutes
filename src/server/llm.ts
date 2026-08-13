@@ -2,9 +2,13 @@ import OpenAI from 'openai'
 
 import { config } from './config'
 import { getAiTemplate } from './templates'
-import type { Transcript } from '~/shared/types'
-import type { ActionItem, MeetingMinutes, Point } from '~/client/minutes/types'
-import { toParagraphs, type Paragraph } from '~/client/lib/transcriptModel'
+import type {
+  ActionItem,
+  MeetingMinutes,
+  Point,
+  Transcript,
+} from '~/shared/types'
+import { toParagraphs, type Paragraph } from '~/shared/transcriptModel'
 
 /** Raised when the OpenAI-compatible API is not configured. */
 export class AiUnconfiguredError extends Error {
@@ -209,12 +213,19 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
   } catch (err) {
     // Fallback for providers that don't support the response_format param.
     if (err instanceof OpenAI.APIError && err.status === 400) {
-      const completion = await getOpenAI().chat.completions.create({
-        model: config.openai.model,
-        temperature: 0.2,
-        messages,
-      })
-      content = completion.choices[0]?.message?.content ?? undefined
+      try {
+        const completion = await getOpenAI().chat.completions.create({
+          model: config.openai.model,
+          temperature: 0.2,
+          messages,
+        })
+        content = completion.choices[0]?.message?.content ?? undefined
+      } catch (fallbackErr) {
+        throw toLlmError(
+          fallbackErr,
+          'LLM structured minutes generation failed',
+        )
+      }
     } else {
       throw toLlmError(err, 'LLM structured minutes generation failed')
     }

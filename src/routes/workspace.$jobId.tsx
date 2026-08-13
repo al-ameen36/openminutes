@@ -3,8 +3,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
-import type { MeetingMinutes } from '~/client/minutes/types'
-import type { Transcript } from '~/shared/types'
+import type { MeetingMinutes, Transcript } from '~/shared/types'
 import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { fetchStructuredMinutes } from '~/client/lib/api'
 import { titleFromFilename } from '~/client/lib/format'
@@ -31,7 +30,6 @@ function WorkspacePage() {
   const saveSpeakers = useSaveSpeakerNames(jobId)
   const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
-  const [minState, setMinState] = useState<MeetingMinutes | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
 
   const job = jobQuery.data ?? null
@@ -53,13 +51,9 @@ function WorkspacePage() {
   const { data: structuredMinutesData } = useQuery({
     queryKey: ['job', jobId, 'structured-minutes'],
     queryFn: () => fetchStructuredMinutes(jobId),
-    enabled: !!appConfig.aiEnabled && !!transcript && !minState,
+    enabled: !!appConfig.aiEnabled && !!transcript,
+    staleTime: Infinity,
   })
-  const minutes = structuredMinutesData ?? minState
-
-  useEffect(() => {
-    if (structuredMinutesData) setMinState(structuredMinutesData)
-  }, [structuredMinutesData])
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
@@ -67,8 +61,8 @@ function WorkspacePage() {
   )
 
   const activeMinutes = useMemo(
-    () => minutes ?? emptyMinutes(displayTitle),
-    [minutes, displayTitle],
+    () => structuredMinutesData ?? emptyMinutes(displayTitle),
+    [structuredMinutesData, displayTitle],
   )
 
   const correctWords = useCallback(

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildMinutesHtml, minutesFilename } from './minutesTemplates'
 import { formatMs } from './format'
-import type { MeetingMinutes } from '../minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 
 function minutes(partial: Partial<MeetingMinutes> = {}): MeetingMinutes {
   return {

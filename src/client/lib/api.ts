@@ -1,5 +1,5 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types'
-import type { MeetingMinutes } from '~/client/minutes/types'
+import type { MeetingMinutes } from '~/shared/types'
 
 const TOKEN_KEY = 'openminutes-token'
 
