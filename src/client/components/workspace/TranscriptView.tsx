@@ -246,7 +246,7 @@ export function TranscriptView({
           </button>
         </div>
         {!readOnly && (
-          <p className="mt-2 pl-2 text-xs text-desk-500">
+          <p data-tour="transcript-edit" className="mt-2 pl-2 text-xs text-desk-500">
             Select any text to correct it in place — corrections appear in{' '}
             <span className="font-medium text-leaf-500">green</span>.
           </p>
@@ -272,7 +272,7 @@ export function TranscriptView({
               id={`para-${p.id}`}
               className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
             >
-              <div className="mb-1.5 flex items-center gap-3">
+              <div data-tour="transcript-speaker" className="mb-1.5 flex items-center gap-3">
                 <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>
                 <Badge>
                   {p.speaker ? (

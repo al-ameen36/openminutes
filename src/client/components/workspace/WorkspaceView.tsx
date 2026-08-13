@@ -15,7 +15,7 @@ import { TranscriptView } from '~/client/components/workspace/TranscriptView';
 import { ShareModal } from '~/client/components/workspace/ShareModal';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 
-type Tab = 'minutes' | 'transcript';
+export type Tab = 'minutes' | 'transcript';
 
 export function WorkspaceView({
   job,
@@ -35,6 +35,8 @@ export function WorkspaceView({
   onGenerateStructured,
   readOnly = false,
   shareToken,
+  tab: controlledTab,
+  onTabChange,
   onShareConfigChanged,
   banner,
   onReplayTour,
@@ -58,6 +60,9 @@ export function WorkspaceView({
   readOnly?: boolean;
   /** When present, AI minutes are generated through the shared-workspace API. */
   shareToken?: string;
+  /** Controlled active tab; defaults to internal state when omitted. */
+  tab?: Tab;
+  onTabChange?: (tab: Tab) => void;
   /** Owner-only: called after share settings change so the job can be refetched. */
   onShareConfigChanged?: () => void;
   /** Optional strip rendered between the header and the workspace content. */
@@ -65,7 +70,9 @@ export function WorkspaceView({
   /** Shows the "?" replay button in the header when provided. */
   onReplayTour?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('minutes');
+  const [internalTab, setInternalTab] = useState<Tab>('minutes');
+  const tab = controlledTab ?? internalTab;
+  const setTab = onTabChange ?? setInternalTab;
   const [focusRefId, setFocusRefId] = useState<number | null>(null);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [showShare, setShowShare] = useState(false);

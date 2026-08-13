@@ -7,6 +7,8 @@ export type TourStep = {
   body: string;
   /** When false the step is skipped (target not present / not applicable). */
   show?: boolean;
+  /** Switches the workspace to this tab before the step is shown. */
+  tab?: 'minutes' | 'transcript';
 };
 
 export type TourScript = {
@@ -44,7 +46,9 @@ export function homeTour(hasRecordings: boolean): TourScript {
 
 /**
  * Workspace tour: what a finished workspace contains and what the owner can
- * do. AI and sharing steps drop out when those features are unavailable.
+ * do. Steps are ordered so each tab is visited once — the minutes-tab steps
+ * first, then a single switch to the transcript tab for the editing steps.
+ * AI and sharing steps drop out when those features are unavailable.
  */
 export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): TourScript {
   return {
@@ -52,25 +56,41 @@ export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): 
     steps: [
       {
         target: 'workspace-tabs',
+        tab: 'minutes',
         title: 'Minutes and transcript',
-        body: 'Switch between the meeting minutes — decisions, action items and discussion points — and the full word-for-word transcript.',
+        body: 'Switch between the meeting minutes — decisions, action items and discussion points — and the full word-for-word transcript, where you can fix mistakes.',
       },
       {
         target: 'workspace-title',
+        tab: 'minutes',
         title: 'Rename and personalize',
-        body: 'Edit the title, and click a speaker chip to give that person a name throughout the transcript and minutes.',
+        body: 'Click the title to edit it in place — no menu needed. Click a speaker chip below to give that person a name across the minutes and transcript.',
       },
       {
         target: 'workspace-ai',
+        tab: 'minutes',
         title: 'AI insights',
         body: 'Generate or regenerate the structured insights, and use the templates to produce an email, summary or formal minutes in one click.',
         show: opts.aiEnabled,
       },
       {
         target: 'workspace-share',
+        tab: 'minutes',
         title: 'Share the workspace',
         body: 'Share a link to the minutes. Add a password so only people who know it can edit.',
         show: opts.canShare,
+      },
+      {
+        target: 'transcript-edit',
+        tab: 'transcript',
+        title: 'Correct the transcript',
+        body: 'Select any words you want to fix and choose Edit. Your corrections save instantly and appear in green.',
+      },
+      {
+        target: 'transcript-speaker',
+        tab: 'transcript',
+        title: 'Name the speakers',
+        body: 'Click a speaker name on any line and type who it is. The name updates everywhere that speaker appears.',
       },
     ],
   };

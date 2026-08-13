@@ -12,6 +12,9 @@ const TOOLTIP_MARGIN = 8;
 const TOOLTIP_GAP = 14;
 const SPOTLIGHT_PAD = 8;
 const SETTLE_DELAY_MS = 400;
+/** How long we wait for a step's target to appear before skipping it. */
+const TARGET_RETRY_MS = 100;
+const TARGET_RETRY_LIMIT = 10;
 
 /**
  * A lightweight coach-marks overlay. Highlights one `[data-tour="…"]` element
@@ -24,11 +27,14 @@ export function CoachMarks({
   stage,
   accountKey,
   onFinish,
+  onStepChange,
 }: {
   steps: TourStep[];
   stage: TourStage;
   accountKey: string;
   onFinish: () => void;
+  /** Fired when a step becomes active, so pages can surface its target. */
+  onStepChange?: (step: TourStep) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -55,24 +61,37 @@ export function CoachMarks({
     if (!step) finish();
   }, [step, finish]);
 
-  // Measure the target when the step changes (after the page settles).
+  // Measure the target when the step changes (after the page settles). The
+  // page is told about the step first so it can reveal the target (e.g. switch
+  // tabs); a bounded retry covers the render that follows.
   useEffect(() => {
     if (!step) return;
+    onStepChange?.(step);
     let cancelled = false;
-    const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-    if (!target) {
-      setIndex((i) => i + 1);
-      return;
-    }
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    const measure = () => {
+    let attempt = 0;
+    let timer: number | undefined;
+    const find = () => {
       if (cancelled) return;
-      setRect(target.getBoundingClientRect());
+      const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
+      if (!target) {
+        if (attempt < TARGET_RETRY_LIMIT) {
+          attempt += 1;
+          timer = window.setTimeout(find, TARGET_RETRY_MS);
+        } else {
+          setIndex((i) => i + 1);
+        }
+        return;
+      }
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        setRect(target.getBoundingClientRect());
+      }, SETTLE_DELAY_MS);
     };
-    const timer = window.setTimeout(measure, SETTLE_DELAY_MS);
+    find();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [step]);
 

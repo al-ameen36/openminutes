@@ -20,9 +20,9 @@ import { Button } from '~/client/components/ui/Button';
 import { Logo } from '~/client/components/ui/Logo';
 import { JobProgress } from '~/client/components/processing/JobProgress';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
-import { WorkspaceView } from '~/client/components/workspace/WorkspaceView';
+import { WorkspaceView, type Tab } from '~/client/components/workspace/WorkspaceView';
 import { CoachMarks } from '~/client/tour/CoachMarks';
-import { activeSteps, workspaceTour } from '~/client/tour/steps';
+import { activeSteps, workspaceTour, type TourStep } from '~/client/tour/steps';
 import { isTourDone, resetTour } from '~/client/tour/storage';
 
 export const Route = createFileRoute('/workspace/$jobId')({
@@ -44,6 +44,7 @@ function WorkspacePage() {
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('minutes');
   const auth = useRequireAuth();
 
   const job = jobQuery.data ?? null;
@@ -63,6 +64,12 @@ function WorkspacePage() {
     resetTour('workspace', accountKey);
     setTourOpen(true);
   };
+
+  // The tour highlights elements on the transcript tab, so surface them by
+  // switching tabs before those steps are shown.
+  const handleTourStep = useCallback((step: TourStep) => {
+    if (step.tab) setTab(step.tab);
+  }, []);
 
   const handleDeleteWorkspace = useCallback(() => {
     deleteJobMutation.mutate(jobId, {
@@ -226,6 +233,8 @@ function WorkspacePage() {
           structuredMinutesLoading={generateMinutes.isPending}
           structuredMinutesError={generateMinutes.error?.message ?? null}
           onGenerateStructured={handleGenerateStructured}
+          tab={tab}
+          onTabChange={setTab}
           onShareConfigChanged={() => queryClient.invalidateQueries({ queryKey: ['job', jobId] })}
           onReplayTour={replayTour}
         />
@@ -239,6 +248,7 @@ function WorkspacePage() {
             )}
             stage="workspace"
             accountKey={accountKey}
+            onStepChange={handleTourStep}
             onFinish={() => setTourOpen(false)}
           />
         )}
