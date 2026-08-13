@@ -1,6 +1,6 @@
-import type { MeetingMinutes, Transcript } from '~/shared/types'
-import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm'
-import { listAiTemplates } from './templates'
+import type { MeetingMinutes, Transcript } from '~/shared/types';
+import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
+import { listAiTemplates } from './templates';
 import {
   toPublicJob,
   updateJobTitle,
@@ -9,29 +9,27 @@ import {
   updateStructuredMinutes,
   type PublicJob,
   type StoredJob,
-} from './jobs'
+} from './jobs';
 
-export type ActionResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; response: Response }
+export type ActionResult<T> = { ok: true; value: T } | { ok: false; response: Response };
 
 function errResponse(code: string, message: string, status: number): Response {
-  return Response.json({ error: { code, message } }, { status })
+  return Response.json({ error: { code, message } }, { status });
 }
 
 /** Body accepted by the owner and shared PATCH handlers. */
 type PatchBody = {
-  transcript?: Transcript
-  title?: string
-  speakerNames?: Record<string, string>
-}
+  transcript?: Transcript;
+  title?: string;
+  speakerNames?: Record<string, string>;
+};
 
 /** Normalized fields after validation (title trimmed, only valid keys kept). */
 export type PatchChanges = {
-  title?: string
-  speakerNames?: Record<string, string>
-  transcript?: Transcript
-}
+  title?: string;
+  speakerNames?: Record<string, string>;
+  transcript?: Transcript;
+};
 
 /**
  * Validates a patch body without touching storage, so owner routes and the
@@ -40,28 +38,21 @@ export type PatchChanges = {
 export function validatePatch(
   body: PatchBody,
 ): { ok: true; value: PatchChanges } | { ok: false; response: Response } {
-  const changes: PatchChanges = {}
+  const changes: PatchChanges = {};
 
   if (typeof body.title === 'string') {
-    const trimmed = body.title.trim()
+    const trimmed = body.title.trim();
     if (!trimmed || trimmed.length > 120) {
       return {
         ok: false,
-        response: errResponse(
-          'invalid_body',
-          'Title must be 1–120 characters.',
-          400,
-        ),
-      }
+        response: errResponse('invalid_body', 'Title must be 1–120 characters.', 400),
+      };
     }
-    changes.title = trimmed
+    changes.title = trimmed;
   }
 
   if (body.speakerNames != null) {
-    if (
-      typeof body.speakerNames !== 'object' ||
-      Array.isArray(body.speakerNames)
-    ) {
+    if (typeof body.speakerNames !== 'object' || Array.isArray(body.speakerNames)) {
       return {
         ok: false,
         response: errResponse(
@@ -69,7 +60,7 @@ export function validatePatch(
           'speakerNames must be an object of label to name.',
           400,
         ),
-      }
+      };
     }
     for (const [label, name] of Object.entries(body.speakerNames)) {
       if (typeof label !== 'string' || typeof name !== 'string') {
@@ -80,10 +71,10 @@ export function validatePatch(
             'speakerNames must map labels to name strings.',
             400,
           ),
-        }
+        };
       }
     }
-    changes.speakerNames = body.speakerNames
+    changes.speakerNames = body.speakerNames;
   }
 
   if (body.transcript != null) {
@@ -95,12 +86,12 @@ export function validatePatch(
           'The request must include a transcript with segments.',
           400,
         ),
-      }
+      };
     }
-    changes.transcript = body.transcript
+    changes.transcript = body.transcript;
   }
 
-  return { ok: true, value: changes }
+  return { ok: true, value: changes };
 }
 
 /**
@@ -109,51 +100,41 @@ export function validatePatch(
  * a partially-applied state.
  */
 export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJob> {
-  const validated = validatePatch(body)
-  if (!validated.ok) return validated
+  const validated = validatePatch(body);
+  if (!validated.ok) return validated;
 
   if (validated.value.transcript != null && job.status !== 'completed') {
     return {
       ok: false,
-      response: errResponse(
-        'not_transcribed',
-        'This job has not finished transcribing yet.',
-        409,
-      ),
-    }
+      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+    };
   }
 
-  const { title, speakerNames, transcript } = validated.value
-  let updated = false
-  if (title !== undefined && updateJobTitle(job.id, title)) updated = true
+  const { title, speakerNames, transcript } = validated.value;
+  let updated = false;
+  if (title !== undefined && updateJobTitle(job.id, title)) updated = true;
   if (speakerNames !== undefined) {
-    if (updateSpeakerNames(job.id, speakerNames)) updated = true
+    if (updateSpeakerNames(job.id, speakerNames)) updated = true;
   }
   if (transcript !== undefined && updateJobTranscript(job.id, transcript)) {
-    updated = true
+    updated = true;
   }
 
   if (!updated) {
     return {
       ok: false,
-      response: errResponse(
-        'invalid_body',
-        'No valid fields provided (title or transcript).',
-        400,
-      ),
-    }
+      response: errResponse('invalid_body', 'No valid fields provided (title or transcript).', 400),
+    };
   }
 
-  return { ok: true, value: toPublicJob(job) }
+  return { ok: true, value: toPublicJob(job) };
 }
 
 /** Generates template-based AI minutes for a completed job. */
 export async function generateTemplateMinutes(
   job: StoredJob,
   templateId: string,
-): Promise<
-  ActionResult<{ template: string; content: string; model: string }>
-> {
+): Promise<ActionResult<{ template: string; content: string; model: string }>> {
   if (!listAiTemplates().some((t) => t.id === templateId)) {
     return {
       ok: false,
@@ -162,18 +143,14 @@ export async function generateTemplateMinutes(
         `No template named "${templateId}" is available for LLM minutes.`,
         404,
       ),
-    }
+    };
   }
 
   if (job.status !== 'completed' || !job.transcript) {
     return {
       ok: false,
-      response: errResponse(
-        'not_transcribed',
-        'This job has not finished transcribing yet.',
-        409,
-      ),
-    }
+      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+    };
   }
 
   try {
@@ -182,7 +159,7 @@ export async function generateTemplateMinutes(
       title: job.title ?? job.audio.filename,
       transcript: job.transcript,
       speakerNames: job.speakerNames,
-    })
+    });
     if (!result) {
       return {
         ok: false,
@@ -191,9 +168,9 @@ export async function generateTemplateMinutes(
           `No template named "${templateId}" is available for LLM minutes.`,
           404,
         ),
-      }
+      };
     }
-    return { ok: true, value: { template: templateId, ...result } }
+    return { ok: true, value: { template: templateId, ...result } };
   } catch (err) {
     if (err instanceof AiUnconfiguredError) {
       return {
@@ -203,15 +180,15 @@ export async function generateTemplateMinutes(
           'LLM minutes are not configured. Set OPENAI_API_KEY on the server to enable them.',
           503,
         ),
-      }
+      };
     }
     if (err instanceof Error) {
       return {
         ok: false,
         response: errResponse('ai_failed', err.message, 502),
-      }
+      };
     }
-    throw err
+    throw err;
   }
 }
 
@@ -222,22 +199,18 @@ export async function structuredMinutesForJob(
   job: StoredJob,
   regenerate: boolean,
   persist: (minutes: MeetingMinutes) => Promise<void> | void = (minutes) => {
-    updateStructuredMinutes(job.id, minutes)
+    updateStructuredMinutes(job.id, minutes);
   },
 ): Promise<ActionResult<MeetingMinutes>> {
   if (job.status !== 'completed' || !job.transcript) {
     return {
       ok: false,
-      response: errResponse(
-        'not_transcribed',
-        'This job has not finished transcribing yet.',
-        409,
-      ),
-    }
+      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+    };
   }
 
   if (job.structuredMinutes && !regenerate) {
-    return { ok: true, value: job.structuredMinutes }
+    return { ok: true, value: job.structuredMinutes };
   }
 
   try {
@@ -245,17 +218,17 @@ export async function structuredMinutesForJob(
       title: job.title ?? job.audio.filename,
       transcript: job.transcript,
       speakerNames: job.speakerNames,
-    })
-    await persist(minutes)
-    return { ok: true, value: minutes }
+    });
+    await persist(minutes);
+    return { ok: true, value: minutes };
   } catch (err) {
     if (err instanceof Error) {
-      console.error('[structured-minutes] generation failed:', err)
+      console.error('[structured-minutes] generation failed:', err);
       return {
         ok: false,
         response: errResponse('ai_failed', err.message, 502),
-      }
+      };
     }
-    throw err
+    throw err;
   }
 }

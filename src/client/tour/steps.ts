@@ -1,22 +1,22 @@
-import type { TourStage } from './storage'
+import type { TourStage } from './storage';
 
 export type TourStep = {
   /** Matches a `data-tour` attribute on the element to highlight. */
-  target: string
-  title: string
-  body: string
+  target: string;
+  title: string;
+  body: string;
   /** When false the step is skipped (target not present / not applicable). */
-  show?: boolean
-}
+  show?: boolean;
+};
 
 export type TourScript = {
-  stage: TourStage
-  steps: TourStep[]
-}
+  stage: TourStage;
+  steps: TourStep[];
+};
 
 /** Filters out conditional steps whose predicate resolved to false. */
 export function activeSteps(script: TourScript): TourStep[] {
-  return script.steps.filter((step) => step.show !== false)
+  return script.steps.filter((step) => step.show !== false);
 }
 
 /**
@@ -39,17 +39,14 @@ export function homeTour(hasRecordings: boolean): TourScript {
         show: hasRecordings,
       },
     ],
-  }
+  };
 }
 
 /**
  * Workspace tour: what a finished workspace contains and what the owner can
  * do. AI and sharing steps drop out when those features are unavailable.
  */
-export function workspaceTour(opts: {
-  aiEnabled: boolean
-  canShare: boolean
-}): TourScript {
+export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): TourScript {
   return {
     stage: 'workspace',
     steps: [
@@ -76,5 +73,5 @@ export function workspaceTour(opts: {
         show: opts.canShare,
       },
     ],
-  }
+  };
 }

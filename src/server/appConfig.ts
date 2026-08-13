@@ -1,7 +1,7 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start';
 
-import { config } from './config'
-import { listAiTemplates } from './templates'
+import { config } from './config';
+import { listAiTemplates } from './templates';
 
 export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
   maxUploadBytes: config.uploads.maxBytes,
@@ -17,4 +17,4 @@ export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
         publishableKey: config.supabase.publishableKey,
       }
     : { enabled: false },
-}))
+}));

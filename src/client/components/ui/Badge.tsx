@@ -1,12 +1,6 @@
-import { cn } from '~/client/lib/format'
+import { cn } from '~/client/lib/format';
 
-export function Badge({
-  className,
-  children,
-}: {
-  className?: string
-  children: React.ReactNode
-}) {
+export function Badge({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <span
       className={cn(
@@ -17,5 +11,5 @@ export function Badge({
     >
       {children}
     </span>
-  )
+  );
 }

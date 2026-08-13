@@ -1,12 +1,12 @@
-import { useEffect, useRef } from "react";
-import { AlertTriangle, Trash2 } from "lucide-react";
-import { Button } from "./Button";
+import { useEffect, useRef } from 'react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
+import { Button } from './Button';
 
 export function ConfirmModal({
   isOpen,
-  title = "Delete workspace?",
-  description = "This action cannot be undone. All transcript data and generated minutes for this recording will be permanently deleted.",
-  confirmLabel = "Delete",
+  title = 'Delete workspace?',
+  description = 'This action cannot be undone. All transcript data and generated minutes for this recording will be permanently deleted.',
+  confirmLabel = 'Delete',
   isLoading = false,
   onConfirm,
   onClose,
@@ -25,17 +25,17 @@ export function ConfirmModal({
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isLoading) {
+      if (e.key === 'Escape' && !isLoading) {
         onClose();
       }
     };
 
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, isLoading, onClose]);
 
@@ -63,25 +63,15 @@ export function ConfirmModal({
             <AlertTriangle className="size-5" aria-hidden />
           </div>
           <div className="space-y-1.5">
-            <h3
-              id="confirm-modal-title"
-              className="font-display text-lg font-medium text-white"
-            >
+            <h3 id="confirm-modal-title" className="font-display text-lg font-medium text-white">
               {title}
             </h3>
-            <p className="text-sm leading-relaxed text-desk-400">
-              {description}
-            </p>
+            <p className="text-sm leading-relaxed text-desk-400">{description}</p>
           </div>
         </div>
 
         <div className="mt-6 flex items-center justify-end gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={isLoading}
-            onClick={onClose}
-          >
+          <Button type="button" variant="ghost" disabled={isLoading} onClick={onClose}>
             Cancel
           </Button>
           <Button

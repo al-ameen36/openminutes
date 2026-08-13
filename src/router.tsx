@@ -1,5 +1,5 @@
-import { createRouter } from '@tanstack/react-router'
-import { routeTree } from './routeTree.gen'
+import { createRouter } from '@tanstack/react-router';
+import { routeTree } from './routeTree.gen';
 
 function NotFound() {
   return (
@@ -17,7 +17,7 @@ function NotFound() {
         </a>
       </div>
     </div>
-  )
+  );
 }
 
 export function getRouter() {
@@ -26,6 +26,6 @@ export function getRouter() {
     defaultPreload: 'intent',
     scrollRestoration: true,
     defaultNotFoundComponent: NotFound,
-  })
-  return router
+  });
+  return router;
 }

@@ -1,61 +1,55 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
-import { createFileRoute, Link, useLocation } from '@tanstack/react-router'
-import { CheckCircle2 } from 'lucide-react'
+import { useEffect, useState } from 'react';
+import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react';
+import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
+import { CheckCircle2 } from 'lucide-react';
 
-import {
-  getSupabase,
-  useAuth,
-} from '~/client/auth/session'
-import { Button } from '~/client/components/ui/Button'
-import { Logo } from '~/client/components/ui/Logo'
-import { cn } from '~/client/lib/format'
+import { getSupabase, useAuth } from '~/client/auth/session';
+import { Button } from '~/client/components/ui/Button';
+import { Logo } from '~/client/components/ui/Logo';
+import { cn } from '~/client/lib/format';
 
 export const Route = createFileRoute('/sign-in')({
   component: SignInPage,
-})
+});
 
 function SignInPage() {
   // Read `next` straight from the URL: a validateSearch-based schema makes
   // TanStack "canonicalize" the search on the server (redirecting /sign-in to
   // /sign-in?next=null), which we don't want for an optional query param.
-  const location = useLocation()
-  const search = location.search as Record<string, unknown>
-  const next = typeof search.next === 'string' ? search.next : null
-  const auth = useAuth()
-  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [status, setStatus] = useState<'idle' | 'working' | 'email-sent'>('idle')
-  const [error, setError] = useState<string | null>(null)
+  const location = useLocation();
+  const search = location.search as Record<string, unknown>;
+  const next = typeof search.next === 'string' ? search.next : null;
+  const auth = useAuth();
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [status, setStatus] = useState<'idle' | 'working' | 'email-sent'>('idle');
+  const [error, setError] = useState<string | null>(null);
 
   // Once booted (or a Google redirect exchanges the code), head to the
   // originally requested page — but never bounce back into the sign-in page,
   // which would just reload it forever.
   useEffect(() => {
     if (auth.status === 'signed-in') {
-      const target =
-        next && next.startsWith('/') && !next.startsWith('/sign-in')
-          ? next
-          : '/'
-      window.location.assign(target)
+      const target = next && next.startsWith('/') && !next.startsWith('/sign-in') ? next : '/';
+      window.location.assign(target);
     }
-  }, [auth.status, next])
+  }, [auth.status, next]);
 
   if (auth.status === 'loading') {
     return (
       <Shell>
         <p className="text-sm text-desk-400">Checking your session…</p>
       </Shell>
-    )
+    );
   }
 
   if (auth.status === 'disabled') {
     return (
       <Shell>
         <p className="max-w-sm text-center text-sm leading-relaxed text-desk-400">
-          Account auth isn&apos;t configured on this server, so sign-in is
-          disabled. Set <code className="text-desk-200">SUPABASE_URL</code> and{' '}
+          Account auth isn&apos;t configured on this server, so sign-in is disabled. Set{' '}
+          <code className="text-desk-200">SUPABASE_URL</code> and{' '}
           <code className="text-desk-200">SUPABASE_PUBLISHABLE_KEY</code> to enable it.
         </p>
         <Link
@@ -65,54 +59,54 @@ function SignInPage() {
           Back to OpenMinutes
         </Link>
       </Shell>
-    )
+    );
   }
 
-  const supabase = getSupabase()
+  const supabase = getSupabase();
 
   const handleGoogle = async () => {
-    if (!supabase) return
-    setError(null)
+    if (!supabase) return;
+    setError(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin },
-    })
-    if (error) setError(error.message)
-  }
+    });
+    if (error) setError(error.message);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!supabase) return
-    setError(null)
+    e.preventDefault();
+    if (!supabase) return;
+    setError(null);
     if (!email.trim() || !password) {
-      setError('Enter both an email and a password.')
-      return
+      setError('Enter both an email and a password.');
+      return;
     }
-    setStatus('working')
+    setStatus('working');
     if (mode === 'sign-in') {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
-      })
+      });
       if (error) {
-        setError(friendlyAuthError(error))
-        setStatus('idle')
+        setError(friendlyAuthError(error));
+        setStatus('idle');
       }
     } else {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: { emailRedirectTo: window.location.origin },
-      })
+      });
       if (error) {
-        setError(friendlyAuthError(error))
-        setStatus('idle')
+        setError(friendlyAuthError(error));
+        setStatus('idle');
       } else if (!data.session) {
-        setStatus('email-sent')
+        setStatus('email-sent');
       }
       // With a session (confirmation disabled) the signed-in redirect takes over.
     }
-  }
+  };
 
   if (status === 'email-sent') {
     return (
@@ -121,19 +115,17 @@ function SignInPage() {
           <CheckCircle2 className="size-6" aria-hidden />
         </span>
         <div className="text-center">
-          <h1 className="font-display text-2xl font-medium tracking-tight">
-            Check your inbox
-          </h1>
+          <h1 className="font-display text-2xl font-medium tracking-tight">Check your inbox</h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-desk-400">
-            We sent a confirmation link to <strong>{email.trim()}</strong>.
-            Open it to activate your account, then come back and sign in.
+            We sent a confirmation link to <strong>{email.trim()}</strong>. Open it to activate your
+            account, then come back and sign in.
           </p>
         </div>
         <Button variant="secondary" onClick={() => setStatus('idle')}>
           Back
         </Button>
       </Shell>
-    )
+    );
   }
 
   return (
@@ -172,14 +164,12 @@ function SignInPage() {
                 key={m}
                 type="button"
                 onClick={() => {
-                  setMode(m)
-                  setError(null)
+                  setMode(m);
+                  setError(null);
                 }}
                 className={cn(
                   'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  mode === m
-                    ? 'bg-white/[0.07] text-white'
-                    : 'text-desk-500 hover:text-desk-300',
+                  mode === m ? 'bg-white/[0.07] text-white' : 'text-desk-500 hover:text-desk-300',
                 )}
               >
                 {m === 'sign-in' ? 'Sign in' : 'Sign up'}
@@ -222,12 +212,7 @@ function SignInPage() {
               </p>
             )}
 
-            <Button
-              type="submit"
-              size="lg"
-              loading={status === 'working'}
-              className="w-full"
-            >
+            <Button type="submit" size="lg" loading={status === 'working'} className="w-full">
               {mode === 'sign-in' ? 'Sign in' : 'Create account'}
             </Button>
           </form>
@@ -238,7 +223,7 @@ function SignInPage() {
         </p>
       </div>
     </Shell>
-  )
+  );
 }
 
 function Shell({ children }: { children: ReactNode }) {
@@ -263,24 +248,24 @@ function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
     </div>
-  )
+  );
 }
 
 function friendlyAuthError(error: { status?: number; message: string }): string {
   if (error.status === 429) {
-    return 'Too many attempts from this connection. Wait a few minutes and try again.'
+    return 'Too many attempts from this connection. Wait a few minutes and try again.';
   }
   if (error.message === 'Invalid login credentials') {
-    return 'That email and password combination did not match.'
+    return 'That email and password combination did not match.';
   }
   if (error.message === 'User already registered') {
-    return 'An account with that email already exists — try signing in.'
+    return 'An account with that email already exists — try signing in.';
   }
-  return error.message
+  return error.message;
 }
 
 function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  const { className, ...rest } = props
+  const { className, ...rest } = props;
   return (
     <input
       {...rest}
@@ -290,7 +275,7 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
         className,
       )}
     />
-  )
+  );
 }
 
 function GoogleMark() {
@@ -313,5 +298,5 @@ function GoogleMark() {
         d="M9 3.58c1.32 0 2.51.45 3.44 1.35L15.1 2.3A9 9 0 0 0 .95 4.98l3 2.32C4.65 5.17 6.65 3.58 9 3.58Z"
       />
     </svg>
-  )
+  );
 }

@@ -1,37 +1,37 @@
-import { useEffect, useRef, useState } from 'react'
-import { LogOut } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react';
+import { LogOut } from 'lucide-react';
 
-import { signOut } from '~/client/auth/session'
+import { signOut } from '~/client/auth/session';
 
 type UserMenuProps = {
-  email: string | null
-  avatarUrl: string | null
-}
+  email: string | null;
+  avatarUrl: string | null;
+};
 
 /** Avatar with a dropdown menu (email + sign out) for the nav header. */
 export function UserMenu({ email, avatarUrl }: UserMenuProps) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return
+    if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false)
+        setOpen(false);
       }
-    }
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
-  const initial = (email ?? '?').charAt(0).toUpperCase()
+  const initial = (email ?? '?').charAt(0).toUpperCase();
 
   return (
     <div ref={rootRef} className="relative">
@@ -82,5 +82,5 @@ export function UserMenu({ email, avatarUrl }: UserMenuProps) {
         </div>
       )}
     </div>
-  )
+  );
 }

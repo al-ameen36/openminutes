@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Link2, Shield, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Link2, Shield, X } from 'lucide-react';
 
-import type { Job } from '~/shared/types'
-import { setShareConfig } from '~/client/lib/api'
-import { cn } from '~/client/lib/format'
-import { Button } from '~/client/components/ui/Button'
+import type { Job } from '~/shared/types';
+import { setShareConfig } from '~/client/lib/api';
+import { cn } from '~/client/lib/format';
+import { Button } from '~/client/components/ui/Button';
 
 export function ShareModal({
   isOpen,
@@ -12,86 +12,86 @@ export function ShareModal({
   onClose,
   onChanged,
 }: {
-  isOpen: boolean
-  job: Job
-  onClose: () => void
+  isOpen: boolean;
+  job: Job;
+  onClose: () => void;
   /** Fired after a successful share-settings change so the job can be refetched. */
-  onChanged: () => void
+  onChanged: () => void;
 }) {
-  const shareToken = job.shareToken ?? null
-  const sharing = job.shareEnabled && shareToken !== null
-  const hasPassword = job.shareRequiresPassword
+  const shareToken = job.shareToken ?? null;
+  const sharing = job.shareEnabled && shareToken !== null;
+  const hasPassword = job.shareRequiresPassword;
 
-  const [enabled, setEnabled] = useState(sharing)
-  const [password, setPassword] = useState('')
-  const [copied, setCopied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!isOpen) return
-    setEnabled(sharing)
-    setPassword('')
-    setCopied(false)
-    setError(null)
-  }, [isOpen, sharing])
+  const [enabled, setEnabled] = useState(sharing);
+  const [password, setPassword] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) return;
+    setEnabled(sharing);
+    setPassword('');
+    setCopied(false);
+    setError(null);
+  }, [isOpen, sharing]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose()
-    }
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKey)
+      if (e.key === 'Escape' && !saving) onClose();
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = ''
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [isOpen, saving, onClose])
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, saving, onClose]);
 
   const shareUrl = useMemo(
-    () => shareToken ? `${window.location.origin}/share/${shareToken}` : null,
+    () => (shareToken ? `${window.location.origin}/share/${shareToken}` : null),
     [shareToken],
-  )
+  );
 
-  if (!isOpen) return null
+  if (!isOpen) return null;
 
   const save = async (nextEnabled: boolean, nextPassword: string | null) => {
-    setSaving(true)
-    setError(null)
+    setSaving(true);
+    setError(null);
     try {
       const result = await setShareConfig(job.id, {
         enabled: nextEnabled,
         password: nextPassword,
-      })
-      setEnabled(result.shareEnabled)
-      setPassword('')
-      onChanged()
+      });
+      setEnabled(result.shareEnabled);
+      setPassword('');
+      onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update sharing settings.')
+      setError(err instanceof Error ? err.message : 'Could not update sharing settings.');
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
-  }
+  };
 
   const toggleSharing = () => {
     if (enabled) {
-      void save(false, null)
+      void save(false, null);
     } else {
-      void save(true, password.trim() ? password.trim() : null)
+      void save(true, password.trim() ? password.trim() : null);
     }
-  }
+  };
 
   const applyPassword = () => {
-    void save(true, password.trim() === '' ? null : password.trim())
-  }
+    void save(true, password.trim() === '' ? null : password.trim());
+  };
 
   const copyLink = () => {
-    if (!shareUrl) return
-    void navigator.clipboard?.writeText(shareUrl)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
+    if (!shareUrl) return;
+    void navigator.clipboard?.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -116,8 +116,8 @@ export function ShareModal({
                 Share this workspace
               </h3>
               <p className="text-sm leading-relaxed text-desk-400">
-                Anyone with the link can view the minutes. Add a password so only
-                people who know it can edit.
+                Anyone with the link can view the minutes. Add a password so only people who know it
+                can edit.
               </p>
             </div>
           </div>
@@ -176,7 +176,11 @@ export function ShareModal({
                   className="shrink-0"
                   onClick={copyLink}
                 >
-                  {copied ? <Check className="size-4 text-leaf-400" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+                  {copied ? (
+                    <Check className="size-4 text-leaf-400" aria-hidden />
+                  ) : (
+                    <Copy className="size-4" aria-hidden />
+                  )}
                   {copied ? 'Copied' : 'Copy'}
                 </Button>
               </div>
@@ -229,7 +233,10 @@ export function ShareModal({
           )}
 
           {error && (
-            <p className="rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-2 text-xs text-berry-400" role="alert">
+            <p
+              className="rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-2 text-xs text-berry-400"
+              role="alert"
+            >
               {error}
             </p>
           )}
@@ -242,5 +249,5 @@ export function ShareModal({
         </div>
       </div>
     </div>
-  )
+  );
 }

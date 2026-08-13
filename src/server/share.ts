@@ -1,18 +1,18 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { config } from './config'
-import { tryAuthenticate } from './auth'
-import { sharePasswordMatches, type StoredJob } from './jobs'
-import { verifySharePassword } from './supabaseStore'
+import { config } from './config';
+import { tryAuthenticate } from './auth';
+import { sharePasswordMatches, type StoredJob } from './jobs';
+import { verifySharePassword } from './supabaseStore';
 
-const supabaseMode = config.storage.mode === 'supabase'
+const supabaseMode = config.storage.mode === 'supabase';
 
 function shareError(code: string, message: string): Response {
-  return Response.json({ error: { code, message } }, { status: 401 })
+  return Response.json({ error: { code, message } }, { status: 401 });
 }
 
 function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest()
+  return createHash('sha256').update(value).digest();
 }
 
 /**
@@ -34,55 +34,46 @@ export async function requireShareWrite(
 ): Promise<Response | null> {
   // Signed-in owner of the workspace can always edit it (local mode).
   if (!supabaseMode && job.ownerId) {
-    const user = await tryAuthenticate(request)
-    if (user && user.id === job.ownerId) return null
+    const user = await tryAuthenticate(request);
+    if (user && user.id === job.ownerId) return null;
   }
 
   // Legacy shared-secret owner bypass (local mode only).
   if (!supabaseMode && config.security.token) {
-    const provided = request.headers.get('x-openminutes-token')
-    if (
-      provided &&
-      timingSafeEqual(digest(provided), digest(config.security.token))
-    ) {
-      return null
+    const provided = request.headers.get('x-openminutes-token');
+    if (provided && timingSafeEqual(digest(provided), digest(config.security.token))) {
+      return null;
     }
   }
 
   // Supabase mode: the password (if any) is checked against the DB row.
   if (supabaseMode) {
-    const provided = request.headers.get('x-share-password')
+    const provided = request.headers.get('x-share-password');
     if (job.shareRequiresPassword) {
       if (!provided) {
         return shareError(
           'share_password_required',
           'This workspace requires a password to edit. Send it in the x-share-password header.',
-        )
+        );
       }
       if (!(await verifySharePassword(shareToken, provided))) {
-        return shareError(
-          'share_password_invalid',
-          'The share password was rejected.',
-        )
+        return shareError('share_password_invalid', 'The share password was rejected.');
       }
     }
-    return null
+    return null;
   }
 
-  if (!job.sharePasswordHash) return null
+  if (!job.sharePasswordHash) return null;
 
-  const provided = request.headers.get('x-share-password')
+  const provided = request.headers.get('x-share-password');
   if (!provided) {
     return shareError(
       'share_password_required',
       'This workspace requires a password to edit. Send it in the x-share-password header.',
-    )
+    );
   }
   if (!sharePasswordMatches(job.sharePasswordHash, provided)) {
-    return shareError(
-      'share_password_invalid',
-      'The share password was rejected.',
-    )
+    return shareError('share_password_invalid', 'The share password was rejected.');
   }
-  return null
+  return null;
 }

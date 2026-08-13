@@ -1,53 +1,47 @@
-import OpenAI from 'openai'
+import OpenAI from 'openai';
 
-import { config } from './config'
-import { getAiTemplate } from './templates'
-import type {
-  ActionItem,
-  MeetingMinutes,
-  Point,
-  Transcript,
-} from '~/shared/types'
-import { toParagraphs, type Paragraph } from '~/shared/transcriptModel'
+import { config } from './config';
+import { getAiTemplate } from './templates';
+import type { ActionItem, MeetingMinutes, Point, Transcript } from '~/shared/types';
+import { toParagraphs, type Paragraph } from '~/shared/transcriptModel';
 
 /** Raised when the OpenAI-compatible API is not configured. */
 export class AiUnconfiguredError extends Error {
   constructor() {
-    super('LLM minutes generation is not configured on this server.')
-    this.name = 'AiUnconfiguredError'
+    super('LLM minutes generation is not configured on this server.');
+    this.name = 'AiUnconfiguredError';
   }
 }
 
-let client: OpenAI | null = null
+let client: OpenAI | null = null;
 
 function getOpenAI(): OpenAI {
-  if (!config.openai.apiKey) throw new AiUnconfiguredError()
+  if (!config.openai.apiKey) throw new AiUnconfiguredError();
   if (!client) {
     client = new OpenAI({
       apiKey: config.openai.apiKey,
       baseURL: config.openai.baseUrl.replace(/\/+$/, ''),
-    })
+    });
   }
-  return client
+  return client;
 }
 
 /** Normalizes SDK/network errors into a readable message for the 502 response. */
 function toLlmError(err: unknown, context: string): Error {
   if (err instanceof OpenAI.APIConnectionError) {
-    const cause =
-      err.cause instanceof Error ? err.cause.message : String(err.cause)
+    const cause = err.cause instanceof Error ? err.cause.message : String(err.cause);
     return new Error(
       `Could not reach the LLM endpoint at ${config.openai.baseUrl.replace(/\/+$/, '')}/chat/completions: ${cause}`,
-    )
+    );
   }
   if (err instanceof OpenAI.APIError) {
-    return new Error(`LLM request failed (${err.status}): ${err.message}`)
+    return new Error(`LLM request failed (${err.status}): ${err.message}`);
   }
-  if (err instanceof Error) return err
-  return new Error(`${context}: ${String(err)}`)
+  if (err instanceof Error) return err;
+  return new Error(`${context}: ${String(err)}`);
 }
 
-type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam
+type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
 /**
  * Renders a transcript as plain text with resolved speaker labels, e.g.
@@ -62,17 +56,17 @@ export function transcriptToText(
       const name =
         segment.speaker && speakerNames[segment.speaker]
           ? speakerNames[segment.speaker]
-          : (segment.speaker ?? 'speaker')
-      return `${name}: ${segment.text}`
+          : (segment.speaker ?? 'speaker');
+      return `${name}: ${segment.text}`;
     })
-    .join('\n')
+    .join('\n');
 }
 
 /** Message pair handed to the chat model: the template as system + content. */
 export function buildMessages(input: {
-  template: string
-  title: string
-  transcriptText: string
+  template: string;
+  title: string;
+  transcriptText: string;
 }): { role: 'system' | 'user'; content: string }[] {
   return [
     {
@@ -83,7 +77,7 @@ export function buildMessages(input: {
       role: 'user',
       content: `Meeting title: ${input.title}\n\nTranscript:\n${input.transcriptText}`,
     },
-  ]
+  ];
 }
 
 /**
@@ -92,15 +86,15 @@ export function buildMessages(input: {
  * a deterministic structure only if the API key is missing.
  */
 export async function generateMinutes(input: {
-  templateId: string
-  title: string
-  transcript: Transcript
-  speakerNames: Record<string, string>
+  templateId: string;
+  title: string;
+  transcript: Transcript;
+  speakerNames: Record<string, string>;
 }): Promise<{ content: string; model: string } | null> {
-  if (!config.openai.apiKey) throw new AiUnconfiguredError()
+  if (!config.openai.apiKey) throw new AiUnconfiguredError();
 
-  const template = getAiTemplate(input.templateId)
-  if (!template) return null
+  const template = getAiTemplate(input.templateId);
+  if (!template) return null;
 
   try {
     const completion = await getOpenAI().chat.completions.create({
@@ -111,14 +105,14 @@ export async function generateMinutes(input: {
         title: input.title,
         transcriptText: transcriptToText(input.transcript, input.speakerNames),
       }) as ChatMessage[],
-    })
-    const content = completion.choices[0]?.message?.content
+    });
+    const content = completion.choices[0]?.message?.content;
     if (!content) {
-      throw new Error('The LLM returned no content for the minutes.')
+      throw new Error('The LLM returned no content for the minutes.');
     }
-    return { content, model: completion.model ?? config.openai.model }
+    return { content, model: completion.model ?? config.openai.model };
   } catch (err) {
-    throw toLlmError(err, 'LLM minutes generation failed')
+    throw toLlmError(err, 'LLM minutes generation failed');
   }
 }
 
@@ -127,34 +121,34 @@ function findParagraphRefId(
   text: string,
   paragraphs: Paragraph[],
 ): number | null {
-  const target = (quote || text || '').toLowerCase().trim()
-  if (!target) return null
+  const target = (quote || text || '').toLowerCase().trim();
+  if (!target) return null;
 
   for (const p of paragraphs) {
     if (p.text.toLowerCase().includes(target)) {
-      return p.id
+      return p.id;
     }
   }
 
-  const targetWords = target.split(/\s+/).filter((w) => w.length > 3)
-  if (targetWords.length === 0) return null
+  const targetWords = target.split(/\s+/).filter((w) => w.length > 3);
+  if (targetWords.length === 0) return null;
 
-  let bestMatchId: number | null = null
-  let maxScore = 0
+  let bestMatchId: number | null = null;
+  let maxScore = 0;
 
   for (const p of paragraphs) {
-    const pText = p.text.toLowerCase()
-    let score = 0
+    const pText = p.text.toLowerCase();
+    let score = 0;
     for (const w of targetWords) {
-      if (pText.includes(w)) score++
+      if (pText.includes(w)) score++;
     }
     if (score > maxScore && score >= Math.min(2, targetWords.length)) {
-      maxScore = score
-      bestMatchId = p.id
+      maxScore = score;
+      bestMatchId = p.id;
     }
   }
 
-  return bestMatchId
+  return bestMatchId;
 }
 
 /**
@@ -162,14 +156,14 @@ function findParagraphRefId(
  * action items, conclusions, participants, date) from a transcript.
  */
 export async function generateStructuredMinutes(input: {
-  title: string
-  transcript: Transcript
-  speakerNames: Record<string, string>
+  title: string;
+  transcript: Transcript;
+  speakerNames: Record<string, string>;
 }): Promise<MeetingMinutes> {
-  if (!config.openai.apiKey) throw new AiUnconfiguredError()
+  if (!config.openai.apiKey) throw new AiUnconfiguredError();
 
-  const paragraphs = toParagraphs(input.transcript.segments)
-  const transcriptText = transcriptToText(input.transcript, input.speakerNames)
+  const paragraphs = toParagraphs(input.transcript.segments);
+  const transcriptText = transcriptToText(input.transcript, input.speakerNames);
 
   const systemPrompt = `You are an executive meeting secretary. Analyze the transcript below and extract structured meeting minutes.
 Identify key discussion points, decisions made, action items (with responsible owner), and overall conclusions.
@@ -192,24 +186,24 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
   "conclusions": [
     { "text": "Conclusion or wrap-up statement", "speaker": "S1", "quote": "exact phrase from transcript" }
   ]
-}`
+}`;
 
-  const userPrompt = `Meeting Title: ${input.title}\n\nTranscript:\n${transcriptText}`
+  const userPrompt = `Meeting Title: ${input.title}\n\nTranscript:\n${transcriptText}`;
 
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt },
-  ]
+  ];
 
-  let content: string | undefined
+  let content: string | undefined;
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: config.openai.model,
       temperature: 0.2,
       response_format: { type: 'json_object' },
       messages,
-    })
-    content = completion.choices[0]?.message?.content ?? undefined
+    });
+    content = completion.choices[0]?.message?.content ?? undefined;
   } catch (err) {
     // Fallback for providers that don't support the response_format param.
     if (err instanceof OpenAI.APIError && err.status === 400) {
@@ -218,79 +212,75 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
           model: config.openai.model,
           temperature: 0.2,
           messages,
-        })
-        content = completion.choices[0]?.message?.content ?? undefined
+        });
+        content = completion.choices[0]?.message?.content ?? undefined;
       } catch (fallbackErr) {
-        throw toLlmError(
-          fallbackErr,
-          'LLM structured minutes generation failed',
-        )
+        throw toLlmError(fallbackErr, 'LLM structured minutes generation failed');
       }
     } else {
-      throw toLlmError(err, 'LLM structured minutes generation failed')
+      throw toLlmError(err, 'LLM structured minutes generation failed');
     }
   }
 
-  if (!content) throw new Error('The LLM returned no content.')
+  if (!content) throw new Error('The LLM returned no content.');
 
   const cleaned = content
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/, '')
-    .trim()
+    .trim();
 
-  const start = cleaned.indexOf('{')
-  const end = cleaned.lastIndexOf('}')
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
   const jsonText =
-    start !== -1 && end !== -1 && end > start
-      ? cleaned.slice(start, end + 1)
-      : cleaned
+    start !== -1 && end !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
 
   const rawParsed: {
-    date?: { text: string; certainty?: 'exact' | 'approximate' } | null
-    participants?: { label: string; name?: string | null }[]
-    discussionPoints?: { text: string; speaker?: string | null; quote?: string }[]
-    decisions?: { text: string; speaker?: string | null; quote?: string }[]
-    actionItems?: { task: string; owner?: string | null; speaker?: string | null; quote?: string }[]
-    conclusions?: { text: string; speaker?: string | null; quote?: string }[]
-  } = JSON.parse(jsonText)
+    date?: { text: string; certainty?: 'exact' | 'approximate' } | null;
+    participants?: { label: string; name?: string | null }[];
+    discussionPoints?: { text: string; speaker?: string | null; quote?: string }[];
+    decisions?: { text: string; speaker?: string | null; quote?: string }[];
+    actionItems?: {
+      task: string;
+      owner?: string | null;
+      speaker?: string | null;
+      quote?: string;
+    }[];
+    conclusions?: { text: string; speaker?: string | null; quote?: string }[];
+  } = JSON.parse(jsonText);
 
-  const discussionPoints: Point[] = (rawParsed.discussionPoints ?? []).map(
-    (item, i) => ({
-      id: `point-${i}`,
-      text: item.text,
-      speaker: item.speaker ?? null,
-      refId: findParagraphRefId(item.quote, item.text, paragraphs),
-    }),
-  )
+  const discussionPoints: Point[] = (rawParsed.discussionPoints ?? []).map((item, i) => ({
+    id: `point-${i}`,
+    text: item.text,
+    speaker: item.speaker ?? null,
+    refId: findParagraphRefId(item.quote, item.text, paragraphs),
+  }));
 
   const decisions: Point[] = (rawParsed.decisions ?? []).map((item, i) => ({
     id: `dec-${i}`,
     text: item.text,
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.text, paragraphs),
-  }))
+  }));
 
-  const actionItems: ActionItem[] = (rawParsed.actionItems ?? []).map(
-    (item, i) => ({
-      id: `action-${i}`,
-      task: item.task,
-      owner: item.owner ?? null,
-      speaker: item.speaker ?? null,
-      refId: findParagraphRefId(item.quote, item.task, paragraphs),
-    }),
-  )
+  const actionItems: ActionItem[] = (rawParsed.actionItems ?? []).map((item, i) => ({
+    id: `action-${i}`,
+    task: item.task,
+    owner: item.owner ?? null,
+    speaker: item.speaker ?? null,
+    refId: findParagraphRefId(item.quote, item.task, paragraphs),
+  }));
 
   const conclusions: Point[] = (rawParsed.conclusions ?? []).map((item, i) => ({
     id: `conc-${i}`,
     text: item.text,
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.text, paragraphs),
-  }))
+  }));
 
   const participants = (rawParsed.participants ?? []).map((p) => ({
     label: p.label || 'S1',
     name: p.name ?? null,
-  }))
+  }));
 
   return {
     title: input.title,
@@ -307,5 +297,5 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
     decisions,
     actionItems,
     conclusions,
-  }
+  };
 }

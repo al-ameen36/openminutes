@@ -1,18 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  Copy,
-  FileDown,
-  FileText,
-  RefreshCcw,
-} from "lucide-react";
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Copy, FileDown, FileText, RefreshCcw } from 'lucide-react';
 
-import { cn } from "~/client/lib/format";
-import { MINUTES_TEMPLATES } from "~/client/lib/minutesTemplates";
-import { markdownToHtml } from "~/client/lib/markdown";
+import { cn } from '~/client/lib/format';
+import { MINUTES_TEMPLATES } from '~/client/lib/minutesTemplates';
+import { markdownToHtml } from '~/client/lib/markdown';
 
-import type { AiTemplateState } from "./useAiMinutes";
+import type { AiTemplateState } from './useAiMinutes';
 
 /* ── CopyMenu (multi-template copy picker) ───────────────────────── */
 
@@ -33,17 +26,16 @@ function CopyMenu({
   useEffect(() => {
     if (!open) return;
     const dismiss = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === 'Escape') setOpen(false);
     };
-    document.addEventListener("mousedown", dismiss);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener('mousedown', dismiss);
+    document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener("mousedown", dismiss);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener('mousedown', dismiss);
+      document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
@@ -89,9 +81,7 @@ function CopyMenu({
                   <Copy className="size-4" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-white">
-                    {tpl?.label ?? id}
-                  </span>
+                  <span className="block text-sm font-medium text-white">{tpl?.label ?? id}</span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-desk-400">
                     Copy as markdown
                   </span>
@@ -132,13 +122,13 @@ export function CopyDownloadActions({
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDlOpen(false);
+      if (e.key === 'Escape') setDlOpen(false);
     };
-    document.addEventListener("mousedown", dismiss);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener('mousedown', dismiss);
+    document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener("mousedown", dismiss);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener('mousedown', dismiss);
+      document.removeEventListener('keydown', onKey);
     };
   }, [dlOpen]);
 
@@ -148,9 +138,7 @@ export function CopyDownloadActions({
       {generatedTemplates.length <= 1 ? (
         <button
           type="button"
-          onClick={() =>
-            generatedTemplates[0] && onCopy(generatedTemplates[0])
-          }
+          onClick={() => generatedTemplates[0] && onCopy(generatedTemplates[0])}
           title="Copy as markdown"
           disabled={!hasAnyResult}
           className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -182,7 +170,7 @@ export function CopyDownloadActions({
             }
           }}
           title="Download as .docx"
-          aria-haspopup={generatedTemplates.length > 1 ? "menu" : undefined}
+          aria-haspopup={generatedTemplates.length > 1 ? 'menu' : undefined}
           aria-expanded={generatedTemplates.length > 1 ? dlOpen : undefined}
           disabled={!hasAnyResult}
           className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -212,9 +200,7 @@ export function CopyDownloadActions({
                     <FileDown className="size-4" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-white">
-                      {tpl?.label ?? id}
-                    </span>
+                    <span className="block text-sm font-medium text-white">{tpl?.label ?? id}</span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-desk-400">
                       Download {tpl?.label ?? id}
                     </span>
@@ -254,13 +240,13 @@ export function TemplateMenu({
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTplOpen(false);
+      if (e.key === 'Escape') setTplOpen(false);
     };
-    document.addEventListener("mousedown", dismiss);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener('mousedown', dismiss);
+    document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener("mousedown", dismiss);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener('mousedown', dismiss);
+      document.removeEventListener('keydown', onKey);
     };
   }, [tplOpen]);
 
@@ -285,10 +271,7 @@ export function TemplateMenu({
             <FileText className="size-4" aria-hidden />
             Use template
             <ChevronDown
-              className={cn(
-                "size-3.5 transition-transform",
-                tplOpen && "rotate-180",
-              )}
+              className={cn('size-3.5 transition-transform', tplOpen && 'rotate-180')}
               aria-hidden
             />
           </>
@@ -318,10 +301,10 @@ export function TemplateMenu({
               >
                 <span
                   className={cn(
-                    "grid size-7 shrink-0 place-items-center rounded-lg border text-desk-400",
+                    'grid size-7 shrink-0 place-items-center rounded-lg border text-desk-400',
                     alreadyGenerated
-                      ? "border-leaf-500/40 bg-leaf-500/10 text-leaf-500"
-                      : "border-desk-line",
+                      ? 'border-leaf-500/40 bg-leaf-500/10 text-leaf-500'
+                      : 'border-desk-line',
                   )}
                 >
                   {alreadyGenerated ? (
@@ -331,16 +314,10 @@ export function TemplateMenu({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-white">
-                    {tpl?.label ?? id}
-                  </span>
+                  <span className="block text-sm font-medium text-white">{tpl?.label ?? id}</span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-desk-400">
                     {tpl?.description}
-                    {alreadyGenerated && (
-                      <span className="ml-1 text-leaf-500">
-                        · Re-generate
-                      </span>
-                    )}
+                    {alreadyGenerated && <span className="ml-1 text-leaf-500">· Re-generate</span>}
                   </span>
                 </span>
               </button>
@@ -373,17 +350,14 @@ export function AiDraftsSection({
       {aiTemplates.map((template) => {
         const state = aiState[template];
         if (!state?.result && !state?.error) return null;
-        const label =
-          MINUTES_TEMPLATES.find((t) => t.id === template)?.label ?? template;
+        const label = MINUTES_TEMPLATES.find((t) => t.id === template)?.label ?? template;
         return (
           <div
             key={template}
             className="overflow-hidden rounded-2xl border border-desk-line bg-white/[0.03]"
           >
             <div className="flex items-center justify-between border-b border-desk-line px-4 py-2.5">
-              <span className="text-xs font-medium text-desk-400">
-                AI draft · {label}
-              </span>
+              <span className="text-xs font-medium text-desk-400">AI draft · {label}</span>
               <div className="flex items-center gap-2">
                 {state.result && (
                   <>
@@ -410,9 +384,7 @@ export function AiDraftsSection({
                   </>
                 )}
                 {state.result && (
-                  <span className="text-[11px] text-desk-500">
-                    model: {state.result.model}
-                  </span>
+                  <span className="text-[11px] text-desk-500">model: {state.result.model}</span>
                 )}
               </div>
             </div>

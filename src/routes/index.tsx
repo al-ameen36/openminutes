@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useState } from 'react';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import {
   AlertTriangle,
   AudioLines,
@@ -8,55 +8,55 @@ import {
   FileAudio,
   ShieldCheck,
   Trash2,
-} from 'lucide-react'
+} from 'lucide-react';
 
-import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
-import type { JobSummary } from '~/shared/types'
-import { getAppConfig } from '~/server/appConfig'
-import { isReady, useRequireAuth } from '~/client/auth/session'
-import { Dropzone } from '~/client/components/upload/Dropzone'
-import { Logo } from '~/client/components/ui/Logo'
-import { Badge } from '~/client/components/ui/Badge'
-import { ConfirmModal } from '~/client/components/ui/ConfirmModal'
-import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
-import { UserMenu } from '~/client/components/ui/UserMenu'
-import { useDeleteJob, useJobs } from '~/client/hooks/useJob'
-import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
-import { CoachMarks } from '~/client/tour/CoachMarks'
-import { TourReplayButton } from '~/client/tour/TourReplayButton'
-import { activeSteps, homeTour } from '~/client/tour/steps'
-import { isTourDone, resetTour } from '~/client/tour/storage'
+import { SUPPORTED_AUDIO_UPPER } from '~/shared/types';
+import type { JobSummary } from '~/shared/types';
+import { getAppConfig } from '~/server/appConfig';
+import { isReady, useRequireAuth } from '~/client/auth/session';
+import { Dropzone } from '~/client/components/upload/Dropzone';
+import { Logo } from '~/client/components/ui/Logo';
+import { Badge } from '~/client/components/ui/Badge';
+import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
+import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
+import { UserMenu } from '~/client/components/ui/UserMenu';
+import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
+import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
+import { CoachMarks } from '~/client/tour/CoachMarks';
+import { TourReplayButton } from '~/client/tour/TourReplayButton';
+import { activeSteps, homeTour } from '~/client/tour/steps';
+import { isTourDone, resetTour } from '~/client/tour/storage';
 
 export const Route = createFileRoute('/')({
   loader: () => getAppConfig(),
   component: LandingPage,
-})
+});
 
 function LandingPage() {
-  const navigate = useNavigate()
-  const { maxUploadBytes } = Route.useLoaderData()
-  const auth = useRequireAuth()
-  const jobsQuery = useJobs()
-  const [tourOpen, setTourOpen] = useState(false)
+  const navigate = useNavigate();
+  const { maxUploadBytes } = Route.useLoaderData();
+  const auth = useRequireAuth();
+  const jobsQuery = useJobs();
+  const [tourOpen, setTourOpen] = useState(false);
 
-  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest'
-  const hasRecordings = (jobsQuery.data?.length ?? 0) > 0
+  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
+  const hasRecordings = (jobsQuery.data?.length ?? 0) > 0;
 
   useEffect(() => {
-    if (!isReady(auth)) return
-    if (isTourDone('home', accountKey)) return
+    if (!isReady(auth)) return;
+    if (isTourDone('home', accountKey)) return;
     // Let the fade-up entrance animations settle before pointing at elements.
-    const timer = window.setTimeout(() => setTourOpen(true), 650)
-    return () => window.clearTimeout(timer)
-  }, [auth, accountKey])
+    const timer = window.setTimeout(() => setTourOpen(true), 650);
+    return () => window.clearTimeout(timer);
+  }, [auth, accountKey]);
 
   const replayTour = () => {
-    resetTour('home', accountKey)
-    setTourOpen(true)
-  }
+    resetTour('home', accountKey);
+    setTourOpen(true);
+  };
 
   if (!isReady(auth)) {
-    return <AuthSkeleton />
+    return <AuthSkeleton />;
   }
 
   return (
@@ -98,28 +98,22 @@ function LandingPage() {
             className="fade-up max-w-xl font-display text-[2.6rem] font-medium leading-[1.05] tracking-tight sm:text-6xl"
             style={{ animationDelay: '120ms' }}
           >
-            Turn meeting recordings into{' '}
-            <span className="highlight-sweep">useful minutes.</span>
+            Turn meeting recordings into <span className="highlight-sweep">useful minutes.</span>
           </h1>
 
           <p
             className="fade-up mt-6 max-w-lg text-[15px] leading-relaxed text-desk-400 sm:text-base"
             style={{ animationDelay: '200ms' }}
           >
-            Upload a recording and get the minutes written for you — decisions,
-            action items and key discussion points, with a clean transcript to
-            match. Ready to share when the meeting ends.
+            Upload a recording and get the minutes written for you — decisions, action items and key
+            discussion points, with a clean transcript to match. Ready to share when the meeting
+            ends.
           </p>
 
-          <div
-            className="fade-up mt-10"
-            style={{ animationDelay: '280ms' }}
-          >
+          <div className="fade-up mt-10" style={{ animationDelay: '280ms' }}>
             <Dropzone
               maxBytes={maxUploadBytes}
-              onJobCreated={(jobId) =>
-                navigate({ to: '/workspace/$jobId', params: { jobId } })
-              }
+              onJobCreated={(jobId) => navigate({ to: '/workspace/$jobId', params: { jobId } })}
               tourTarget="dropzone"
             />
           </div>
@@ -145,7 +139,10 @@ function LandingPage() {
           </section>
         )}
 
-        <footer className="fade-up flex items-center justify-between text-xs text-desk-500" style={{ animationDelay: '360ms' }}>
+        <footer
+          className="fade-up flex items-center justify-between text-xs text-desk-500"
+          style={{ animationDelay: '360ms' }}
+        >
           <span>{SUPPORTED_AUDIO_UPPER}</span>
           <span>Powered by Speechmatics</span>
         </footer>
@@ -160,19 +157,19 @@ function LandingPage() {
         />
       )}
     </div>
-  )
+  );
 }
 
 function RecordingItem({ job }: { job: JobSummary }) {
-  const [showConfirm, setShowConfirm] = useState(false)
-  const deleteJobMutation = useDeleteJob()
-  const title = job.title ?? titleFromFilename(job.filename)
+  const [showConfirm, setShowConfirm] = useState(false);
+  const deleteJobMutation = useDeleteJob();
+  const title = job.title ?? titleFromFilename(job.filename);
 
   const handleDelete = () => {
     deleteJobMutation.mutate(job.id, {
       onSuccess: () => setShowConfirm(false),
-    })
-  }
+    });
+  };
 
   return (
     <>
@@ -208,9 +205,9 @@ function RecordingItem({ job }: { job: JobSummary }) {
           <button
             type="button"
             onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              setShowConfirm(true)
+              e.preventDefault();
+              e.stopPropagation();
+              setShowConfirm(true);
             }}
             title="Delete recording"
             className="grid size-8 place-items-center rounded-xl border border-transparent text-desk-500 transition-colors hover:border-berry-500/30 hover:bg-berry-500/10 hover:text-berry-400"
@@ -229,7 +226,7 @@ function RecordingItem({ job }: { job: JobSummary }) {
         onClose={() => setShowConfirm(false)}
       />
     </>
-  )
+  );
 }
 
 function StatusIcon({ status }: { status: JobSummary['status'] }) {
@@ -237,32 +234,26 @@ function StatusIcon({ status }: { status: JobSummary['status'] }) {
     'text-leaf-500': status === 'completed',
     'text-berry-500': status === 'failed',
     'text-honey-400': status === 'queued' || status === 'transcribing',
-  })
-  if (status === 'completed') return <CheckCircle2 className={className} aria-hidden />
-  if (status === 'failed') return <AlertTriangle className={className} aria-hidden />
-  return <AudioLines className={cn(className, 'animate-pulse')} aria-hidden />
+  });
+  if (status === 'completed') return <CheckCircle2 className={className} aria-hidden />;
+  if (status === 'failed') return <AlertTriangle className={className} aria-hidden />;
+  return <AudioLines className={cn(className, 'animate-pulse')} aria-hidden />;
 }
 
 function StatusBadge({ status }: { status: JobSummary['status'] }) {
   const label =
-    status === 'completed'
-      ? 'Completed'
-      : status === 'failed'
-        ? 'Failed'
-        : 'Processing'
+    status === 'completed' ? 'Completed' : status === 'failed' ? 'Failed' : 'Processing';
   return (
     <Badge
       className={cn(
         'shrink-0',
-        status === 'completed' &&
-          'border-leaf-500/30 bg-leaf-500/10 text-leaf-500',
-        status === 'failed' &&
-          'border-berry-500/30 bg-berry-500/10 text-berry-500',
+        status === 'completed' && 'border-leaf-500/30 bg-leaf-500/10 text-leaf-500',
+        status === 'failed' && 'border-berry-500/30 bg-berry-500/10 text-berry-500',
         (status === 'queued' || status === 'transcribing') &&
           'border-honey-400/30 bg-honey-400/10 text-honey-400',
       )}
     >
       {label}
     </Badge>
-  )
+  );
 }

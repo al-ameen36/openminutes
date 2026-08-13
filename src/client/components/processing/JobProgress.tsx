@@ -1,26 +1,26 @@
-import { useEffect, useState } from 'react'
-import { Check, Clock, FileAudio } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react';
+import { Check, Clock, FileAudio } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
 
-import type { Job } from '~/shared/types'
-import { formatBytes, formatMs } from '~/client/lib/format'
-import { cn } from '~/client/lib/format'
-import { Logo } from '~/client/components/ui/Logo'
+import type { Job } from '~/shared/types';
+import { formatBytes, formatMs } from '~/client/lib/format';
+import { cn } from '~/client/lib/format';
+import { Logo } from '~/client/components/ui/Logo';
 
 export function JobProgress({ job }: { job: Job }) {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(interval)
-  }, [])
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
 
-  const startedAt = Date.parse(job.createdAt)
-  const elapsedMs = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0
+  const startedAt = Date.parse(job.createdAt);
+  const elapsedMs = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0;
 
-  const transcribing = job.status === 'queued' || job.status === 'transcribing'
-  const done = job.status === 'completed'
-  const minutesActive = done
+  const transcribing = job.status === 'queued' || job.status === 'transcribing';
+  const done = job.status === 'completed';
+  const minutesActive = done;
 
   const steps = [
     { label: 'Upload', state: 'done' as const },
@@ -30,19 +30,20 @@ export function JobProgress({ job }: { job: Job }) {
     },
     {
       label: 'Generate minutes',
-      state: done ? (minutesActive ? ('active' as const) : ('done' as const)) : ('pending' as const),
+      state: done
+        ? minutesActive
+          ? ('active' as const)
+          : ('done' as const)
+        : ('pending' as const),
     },
-  ]
+  ];
 
   return (
     <div className="min-h-dvh bg-desk-900 text-white">
       <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
         <header className="flex items-center justify-between">
           <Logo />
-          <Link
-            to="/"
-            className="text-sm text-desk-400 transition-colors hover:text-white"
-          >
+          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
             Start over
           </Link>
         </header>
@@ -68,12 +69,10 @@ export function JobProgress({ job }: { job: Job }) {
                   <span
                     className={cn(
                       'grid size-8 shrink-0 place-items-center rounded-full border text-sm',
-                      step.state === 'done' &&
-                        'border-honey-400 bg-honey-400 text-desk-950',
+                      step.state === 'done' && 'border-honey-400 bg-honey-400 text-desk-950',
                       step.state === 'active' &&
                         'border-honey-400/60 bg-transparent text-honey-300',
-                      step.state === 'pending' &&
-                        'border-desk-line text-desk-500',
+                      step.state === 'pending' && 'border-desk-line text-desk-500',
                     )}
                   >
                     {step.state === 'done' ? (
@@ -130,5 +129,5 @@ export function JobProgress({ job }: { job: Job }) {
         </div>
       </div>
     </div>
-  )
+  );
 }

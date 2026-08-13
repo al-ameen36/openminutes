@@ -8,10 +8,13 @@
   },
   "scripts": {
     "dev": "vite dev",
+    "prebuild": "biome format --write .",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "preview": "vite preview",
     "start": "node .output/server/index.mjs"
   },
@@ -33,6 +36,7 @@
     "undici": "^8.10.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.5.8",
     "@tailwindcss/vite": "^4.2.2",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.8",

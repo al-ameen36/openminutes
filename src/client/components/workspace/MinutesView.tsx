@@ -1,21 +1,12 @@
-import {
-  AlertTriangle,
-  CornerDownRight,
-  RefreshCcw,
-  SquareCheck,
-} from "lucide-react";
+import { AlertTriangle, CornerDownRight, RefreshCcw, SquareCheck } from 'lucide-react';
 
-import type { MeetingMinutes } from "~/shared/types";
-import { cn, speakerDisplayName } from "~/client/lib/format";
+import type { MeetingMinutes } from '~/shared/types';
+import { cn, speakerDisplayName } from '~/client/lib/format';
 
-import { useAiMinutes } from "./minutes/useAiMinutes";
-import {
-  AiDraftsSection,
-  CopyDownloadActions,
-  TemplateMenu,
-} from "./minutes/AiDraftsSection";
-import type { AiTemplateState } from "./minutes/useAiMinutes";
-import { Section, PointRow } from "./minutes/Section";
+import { useAiMinutes } from './minutes/useAiMinutes';
+import { AiDraftsSection, CopyDownloadActions, TemplateMenu } from './minutes/AiDraftsSection';
+import type { AiTemplateState } from './minutes/useAiMinutes';
+import { Section, PointRow } from './minutes/Section';
 
 export function MinutesView({
   minutes,
@@ -46,7 +37,7 @@ export function MinutesView({
   const ai = useAiMinutes(aiTemplates, jobId, minutes, shareToken);
 
   const nameOf = (label: string | null) => {
-    if (!label) return "Speaker";
+    if (!label) return 'Speaker';
     const found = minutes.participants.find((p) => p.label === label);
     return speakerDisplayName(label, speakerNames, found?.name);
   };
@@ -100,11 +91,7 @@ export function MinutesView({
                     key={point.id}
                     speaker={nameOf(point.speaker)}
                     text={point.text}
-                    onJump={
-                      point.refId != null
-                        ? () => onGoToTranscript(point.refId!)
-                        : undefined
-                    }
+                    onJump={point.refId != null ? () => onGoToTranscript(point.refId!) : undefined}
                   />
                 ))}
               </ul>
@@ -120,11 +107,7 @@ export function MinutesView({
                     speaker={nameOf(d.speaker)}
                     text={d.text}
                     marker="decided"
-                    onJump={
-                      d.refId != null
-                        ? () => onGoToTranscript(d.refId!)
-                        : undefined
-                    }
+                    onJump={d.refId != null ? () => onGoToTranscript(d.refId!) : undefined}
                   />
                 ))}
               </ul>
@@ -135,21 +118,16 @@ export function MinutesView({
             <Section eyebrow="Action items">
               <ul className="divide-y divide-desk-line rounded-2xl border border-desk-line bg-white/[0.03]">
                 {minutes.actionItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="group flex items-start gap-3 px-5 py-4"
-                  >
+                  <li key={item.id} className="group flex items-start gap-3 px-5 py-4">
                     <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-honey-400/50 text-honey-300">
                       <SquareCheck className="size-3.5" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] leading-relaxed text-white">
-                        {item.task}
-                      </p>
+                      <p className="text-[15px] leading-relaxed text-white">{item.task}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-0.5 text-xs text-desk-400">
                           <CornerDownRight className="size-3" aria-hidden />
-                          {item.owner ?? "No owner identified"}
+                          {item.owner ?? 'No owner identified'}
                         </span>
                         {item.refId != null && (
                           <button
@@ -177,11 +155,7 @@ export function MinutesView({
                     speaker={nameOf(c.speaker)}
                     text={c.text}
                     marker="summary"
-                    onJump={
-                      c.refId != null
-                        ? () => onGoToTranscript(c.refId!)
-                        : undefined
-                    }
+                    onJump={c.refId != null ? () => onGoToTranscript(c.refId!) : undefined}
                   />
                 ))}
               </ul>
@@ -192,13 +166,10 @@ export function MinutesView({
 
       {!anyContent && !aiEnabled && (
         <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
-          <p className="font-display text-xl font-medium text-white">
-            No structured content found
-          </p>
+          <p className="font-display text-xl font-medium text-white">No structured content found</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
-            This recording didn't contain anything we could confidently turn
-            into decisions, action items or discussion points. The full
-            transcript is still available below.
+            This recording didn't contain anything we could confidently turn into decisions, action
+            items or discussion points. The full transcript is still available below.
           </p>
         </div>
       )}
@@ -238,10 +209,10 @@ function InsightsBar({
   onDownload: (template: string) => void;
 }) {
   const buttonLabel = loading
-    ? "Generating…"
+    ? 'Generating…'
     : hasContent
-      ? "Regenerate insights"
-      : "Generate insights";
+      ? 'Regenerate insights'
+      : 'Generate insights';
 
   return (
     <section className="space-y-3">
@@ -254,10 +225,7 @@ function InsightsBar({
               disabled={loading}
               className="inline-flex items-center gap-2 rounded-full border border-honey-400/40 bg-honey-400/10 px-4 py-2 text-sm font-medium text-honey-300 transition-colors hover:bg-honey-400/20 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RefreshCcw
-                className={cn("size-4", loading && "animate-spin")}
-                aria-hidden
-              />
+              <RefreshCcw className={cn('size-4', loading && 'animate-spin')} aria-hidden />
               {buttonLabel}
             </button>
           )}

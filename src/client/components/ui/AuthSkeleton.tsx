@@ -1,4 +1,4 @@
-import { Logo } from '~/client/components/ui/Logo'
+import { Logo } from '~/client/components/ui/Logo';
 
 /** Full-screen placeholder shown while the session is being resolved. */
 export function AuthSkeleton() {
@@ -9,5 +9,5 @@ export function AuthSkeleton() {
         <p className="text-sm text-desk-400">Checking your session…</p>
       </div>
     </div>
-  )
+  );
 }

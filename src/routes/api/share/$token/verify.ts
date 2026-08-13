@@ -1,16 +1,16 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router';
 
-import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs'
-import { config } from '~/server/config'
-import { verifySharePassword } from '~/server/supabaseStore'
+import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs';
+import { config } from '~/server/config';
+import { verifySharePassword } from '~/server/supabaseStore';
 
-const supabaseMode = config.storage.mode === 'supabase'
+const supabaseMode = config.storage.mode === 'supabase';
 
 export const Route = createFileRoute('/api/share/$token/verify')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const job = await getJobByShareToken(params.token)
+        const job = await getJobByShareToken(params.token);
         if (!job) {
           return Response.json(
             {
@@ -21,27 +21,27 @@ export const Route = createFileRoute('/api/share/$token/verify')({
               },
             },
             { status: 404 },
-          )
+          );
         }
 
-        let password = ''
+        let password = '';
         try {
-          const body = (await request.json()) as { password?: string }
-          password = body?.password ?? ''
+          const body = (await request.json()) as { password?: string };
+          password = body?.password ?? '';
         } catch {
           // treat as empty
         }
 
         const locked = supabaseMode
           ? Boolean(job.shareRequiresPassword)
-          : job.sharePasswordHash !== null
+          : job.sharePasswordHash !== null;
         if (!locked) {
-          return Response.json({ ok: true })
+          return Response.json({ ok: true });
         }
 
         const ok = supabaseMode
           ? await verifySharePassword(params.token, password)
-          : sharePasswordMatches(job.sharePasswordHash!, password)
+          : sharePasswordMatches(job.sharePasswordHash!, password);
         if (!ok) {
           return Response.json(
             {
@@ -51,10 +51,10 @@ export const Route = createFileRoute('/api/share/$token/verify')({
               },
             },
             { status: 403 },
-          )
+          );
         }
-        return Response.json({ ok: true })
+        return Response.json({ ok: true });
       },
     },
   },
-})
+});

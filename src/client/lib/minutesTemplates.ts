@@ -1,12 +1,12 @@
-import type { MeetingMinutes, Point } from '~/shared/types'
-import { formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
+import type { MeetingMinutes, Point } from '~/shared/types';
+import { formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format';
 
-export type MinutesTemplateId = 'compact' | 'formal'
+export type MinutesTemplateId = 'compact' | 'formal';
 
 export const MINUTES_TEMPLATES: {
-  id: MinutesTemplateId
-  label: string
-  description: string
+  id: MinutesTemplateId;
+  label: string;
+  description: string;
 }[] = [
   {
     id: 'compact',
@@ -18,10 +18,10 @@ export const MINUTES_TEMPLATES: {
     label: 'Formal site meeting',
     description: 'An agenda-style document with numbered sections and an attendance table.',
   },
-]
+];
 
 /** Marker used wherever the transcript did not yield a value the template needs. */
-export const PLACEHOLDER = '[to be confirmed]'
+export const PLACEHOLDER = '[to be confirmed]';
 
 export const esc = (value: string): string =>
   value
@@ -29,33 +29,33 @@ export const esc = (value: string): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+    .replace(/'/g, '&#39;');
 
 /** Resolved participant + meta info shared by all export renderers. */
 export type MinutesDocument = {
-  title: string
-  metaLines: string[]
-  participants: { label: string; name: string }[]
-  sections: { heading: string; items: { text: string; attribution: string | null }[] }[]
-  empty: boolean
-}
+  title: string;
+  metaLines: string[];
+  participants: { label: string; name: string }[];
+  sections: { heading: string; items: { text: string; attribution: string | null }[] }[];
+  empty: boolean;
+};
 
 export function buildMinutesDocument(
   minutes: MeetingMinutes,
   speakerNames: Record<string, string>,
 ): MinutesDocument {
-  const resolved: Record<string, string> = {}
+  const resolved: Record<string, string> = {};
   const resolveName = (label: string, detected: string | null) => {
     if (!(label in resolved)) {
-      resolved[label] = speakerDisplayName(label, speakerNames, detected)
+      resolved[label] = speakerDisplayName(label, speakerNames, detected);
     }
-    return resolved[label]
-  }
+    return resolved[label];
+  };
 
   const participants = minutes.participants.map((p) => ({
     ...p,
     name: resolveName(p.label, p.name),
-  }))
+  }));
 
   const metaLines = [
     minutes.date
@@ -63,19 +63,22 @@ export function buildMinutesDocument(
       : null,
     minutes.durationMs != null ? formatMs(minutes.durationMs) : null,
     languageLabel(minutes.language),
-  ].filter(Boolean) as string[]
+  ].filter(Boolean) as string[];
 
   const pointItems = (points: Point[]) =>
     points.map((p) => ({
       text: p.text,
       attribution: p.speaker ? resolveName(p.speaker, null) : null,
-    }))
+    }));
 
-  const sections: MinutesDocument['sections'] = []
+  const sections: MinutesDocument['sections'] = [];
   if (minutes.discussionPoints.length > 0)
-    sections.push({ heading: 'Discussion and comments', items: pointItems(minutes.discussionPoints) })
+    sections.push({
+      heading: 'Discussion and comments',
+      items: pointItems(minutes.discussionPoints),
+    });
   if (minutes.decisions.length > 0)
-    sections.push({ heading: 'Decisions', items: pointItems(minutes.decisions) })
+    sections.push({ heading: 'Decisions', items: pointItems(minutes.decisions) });
   if (minutes.actionItems.length > 0)
     sections.push({
       heading: 'Action items',
@@ -83,17 +86,17 @@ export function buildMinutesDocument(
         text: a.task,
         attribution: a.owner,
       })),
-    })
+    });
   if (minutes.conclusions.length > 0)
-    sections.push({ heading: 'Conclusion', items: pointItems(minutes.conclusions) })
+    sections.push({ heading: 'Conclusion', items: pointItems(minutes.conclusions) });
 
   const empty =
     minutes.discussionPoints.length === 0 &&
     minutes.decisions.length === 0 &&
     minutes.actionItems.length === 0 &&
-    minutes.conclusions.length === 0
+    minutes.conclusions.length === 0;
 
-  return { title: minutes.title, metaLines, participants, sections, empty }
+  return { title: minutes.title, metaLines, participants, sections, empty };
 }
 
 /** "Team Sync" -> "team-sync.html" */
@@ -101,38 +104,38 @@ export function minutesFilename(minutes: MeetingMinutes): string {
   const slug = minutes.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  return `${slug || 'minutes'}.html`
+    .replace(/^-+|-+$/g, '');
+  return `${slug || 'minutes'}.html`;
 }
 
 /** A formal-section item rendered as an uppercase-lettered point (A., B., C.). */
 export type FormalItem = {
-  letter: string
-  text: string
-  attribution: string | null
-}
+  letter: string;
+  text: string;
+  attribution: string | null;
+};
 
 /** A single major section in the formal template (decimal numbering, e.g. 2.0). */
 export type FormalSection = {
-  number: string
-  heading: string
-  paragraphNumber: string
-  attendance?: { no: string; name: string; phone: string; designation: string }[]
-  items?: FormalItem[]
-  footnote?: string
-}
+  number: string;
+  heading: string;
+  paragraphNumber: string;
+  attendance?: { no: string; name: string; phone: string; designation: string }[];
+  items?: FormalItem[];
+  footnote?: string;
+};
 
 /** Fully resolved, framework-agnostic representation of the formal template. */
 export type FormalMinutes = {
-  title: string
-  date: string
-  time: string
-  location: string
-  sections: FormalSection[]
-  closing: { mover: string; seconded: string; time: string; nextMeeting: string }
-}
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  sections: FormalSection[];
+  closing: { mover: string; seconded: string; time: string; nextMeeting: string };
+};
 
-const letterFor = (i: number): string => String.fromCharCode(65 + i)
+const letterFor = (i: number): string => String.fromCharCode(65 + i);
 
 /**
  * Resolves the flat extracted content into the hierarchical formal structure:
@@ -145,42 +148,42 @@ export function buildFormalMinutes(
   speakerNames: Record<string, string>,
 ): FormalMinutes {
   const resolve = (label: string, detected: string | null) =>
-    speakerDisplayName(label, speakerNames, detected)
+    speakerDisplayName(label, speakerNames, detected);
 
-  const title = minutes.title.toUpperCase()
+  const title = minutes.title.toUpperCase();
   const date = minutes.date
     ? `${minutes.date.text}${minutes.date.certainty === 'approximate' ? ' (approx.)' : ''}`
-    : PLACEHOLDER
+    : PLACEHOLDER;
 
   const attendance = minutes.participants.map((p, i) => ({
     no: String(i + 1),
     name: resolve(p.label, p.name),
     phone: PLACEHOLDER,
     designation: PLACEHOLDER,
-  }))
+  }));
 
   const pointItems = (points: Point[]): { text: string; attribution: string | null }[] =>
     points.map((p) => ({
       text: p.text,
       attribution: p.speaker ? resolve(p.speaker, null) : null,
-    }))
+    }));
 
-  const sections: FormalSection[] = []
-  let n = 0
+  const sections: FormalSection[] = [];
+  let n = 0;
   const add = (
     heading: string,
     block: {
-      attendance?: FormalSection['attendance']
-      items?: { text: string; attribution: string | null }[]
-      footnote?: string
+      attendance?: FormalSection['attendance'];
+      items?: { text: string; attribution: string | null }[];
+      footnote?: string;
     },
   ) => {
     const hasContent =
       (block.attendance && block.attendance.length > 0) ||
       (block.items && block.items.length > 0) ||
-      block.footnote
-    if (!hasContent) return
-    n += 1
+      block.footnote;
+    if (!hasContent) return;
+    n += 1;
     sections.push({
       number: `${n}.0`,
       heading: heading.toUpperCase(),
@@ -188,18 +191,18 @@ export function buildFormalMinutes(
       attendance: block.attendance,
       items: block.items?.map((it, i) => ({ letter: letterFor(i), ...it })),
       footnote: block.footnote,
-    })
-  }
+    });
+  };
 
-  add('Attendance', { attendance })
-  add('Discussion and Comments', { items: pointItems(minutes.discussionPoints) })
-  add('Decisions', { items: pointItems(minutes.decisions) })
+  add('Attendance', { attendance });
+  add('Discussion and Comments', { items: pointItems(minutes.discussionPoints) });
+  add('Decisions', { items: pointItems(minutes.decisions) });
   add('Action Items', {
     items: minutes.actionItems.map((a) => ({ text: a.task, attribution: a.owner })),
     footnote:
       'Responsible parties are shown where identified. Deadlines were not captured from the recording and require confirmation.',
-  })
-  add('Conclusion and Adjournment', { items: pointItems(minutes.conclusions) })
+  });
+  add('Conclusion and Adjournment', { items: pointItems(minutes.conclusions) });
 
   return {
     title,
@@ -213,7 +216,7 @@ export function buildFormalMinutes(
       time: PLACEHOLDER,
       nextMeeting: PLACEHOLDER,
     },
-  }
+  };
 }
 
 /**
@@ -221,32 +224,39 @@ export function buildFormalMinutes(
  * Everything is inline (CSS, fonts via system stack) so it renders anywhere.
  */
 export function buildMinutesHtml(input: {
-  template: MinutesTemplateId
-  minutes: MeetingMinutes
-  speakerNames: Record<string, string>
+  template: MinutesTemplateId;
+  minutes: MeetingMinutes;
+  speakerNames: Record<string, string>;
 }): string {
-  const { template, minutes, speakerNames } = input
+  const { template, minutes, speakerNames } = input;
 
   if (template === 'compact') {
-    const doc = buildMinutesDocument(minutes, speakerNames)
-    return page(doc.title, compactBody(doc, speakerNames))
+    const doc = buildMinutesDocument(minutes, speakerNames);
+    return page(doc.title, compactBody(doc, speakerNames));
   }
 
-  return page(minutes.title.toUpperCase(), formalBodyHtml(buildFormalMinutes(minutes, speakerNames)))
+  return page(
+    minutes.title.toUpperCase(),
+    formalBodyHtml(buildFormalMinutes(minutes, speakerNames)),
+  );
 }
 
 function compactBody(doc: MinutesDocument, speakerNames: Record<string, string>): string {
-  const metaLine = doc.metaLines.join(' · ')
+  const metaLine = doc.metaLines.join(' · ');
 
   const body = `
 <h1>${esc(doc.title)}</h1>
 ${metaLine ? `<p class="muted">${metaLine}</p>` : ''}
 
-${doc.participants.length ? `
+${
+  doc.participants.length
+    ? `
 <section class="no-break">
   <h2>Participants</h2>
   <p>${doc.participants.map((p) => esc(p.name ?? speakerDisplayName(p.label, speakerNames, null))).join(' · ')}</p>
-</section>` : ''}
+</section>`
+    : ''
+}
 
 ${doc.sections
   .map(
@@ -255,7 +265,8 @@ ${doc.sections
   <ol>
     ${s.items
       .map(
-        (item) => `<li>${esc(item.text)}${item.attribution ? ` <span class="muted">— ${esc(item.attribution)}</span>` : ''}</li>`,
+        (item) =>
+          `<li>${esc(item.text)}${item.attribution ? ` <span class="muted">— ${esc(item.attribution)}</span>` : ''}</li>`,
       )
       .join('\n    ')}
   </ol>
@@ -263,15 +274,15 @@ ${doc.sections
   )
   .join('\n\n')}
 
-${emptyFallback(doc)}`
-  return body
+${emptyFallback(doc)}`;
+  return body;
 }
 
 function formalBodyHtml(f: FormalMinutes): string {
   const meta = `
 <p class="meta"><strong>DATE:</strong> ${esc(f.date)}</p>
 <p class="meta"><strong>TIME:</strong> ${esc(f.time)}</p>
-<p class="meta"><strong>LOCATION:</strong> ${esc(f.location)}</p>`
+<p class="meta"><strong>LOCATION:</strong> ${esc(f.location)}</p>`;
 
   const sections = f.sections
     .map((s) => {
@@ -285,7 +296,7 @@ function formalBodyHtml(f: FormalMinutes): string {
   <td>${esc(r.designation)}</td>
 </tr>`,
           )
-          .join('\n')
+          .join('\n');
         return `<section class="no-break">
   <h2>${esc(s.number)} ${esc(s.heading)}</h2>
   <table class="attend">
@@ -294,7 +305,7 @@ function formalBodyHtml(f: FormalMinutes): string {
 ${rows}
     </tbody>
   </table>
-</section>`
+</section>`;
       }
 
       const items = (s.items ?? [])
@@ -302,7 +313,7 @@ ${rows}
           (it) =>
             `<li>${esc(it.letter)}. ${esc(it.text)}${it.attribution ? ` <span class="muted">— ${esc(it.attribution)}</span>` : ''}</li>`,
         )
-        .join('\n')
+        .join('\n');
       return `<section class="no-break">
   <h2>${esc(s.number)} ${esc(s.heading)}</h2>
   <p class="pnum">${esc(s.paragraphNumber)}</p>
@@ -310,9 +321,9 @@ ${rows}
 ${items}
   </ul>
   ${s.footnote ? `<p class="muted">${esc(s.footnote)}</p>` : ''}
-</section>`
+</section>`;
     })
-    .join('\n\n')
+    .join('\n\n');
 
   const closing = `
 <section class="no-break">
@@ -320,19 +331,19 @@ ${items}
   <p><strong>Seconded by:</strong> ${esc(f.closing.seconded)}</p>
   <p><strong>Time:</strong> ${esc(f.closing.time)}</p>
   <p><strong>Next meeting:</strong> ${esc(f.closing.nextMeeting)}</p>
-</section>`
+</section>`;
 
   const signoff = `
 <div class="no-break signoff">
   <p>SIGNED: ______________________&nbsp;&nbsp;DATE: ______________________</p>
   <p class="muted">Meeting minutes generated by OpenMinutes</p>
-</div>`
+</div>`;
 
   return `<h1>${esc(f.title)}</h1>
 ${meta}
 ${sections}
 ${closing}
-${signoff}`
+${signoff}`;
 }
 
 function page(title: string, body: string) {
@@ -383,10 +394,10 @@ function page(title: string, body: string) {
 <body>
 ${body}
 </body>
-</html>`
+</html>`;
 }
 
 function emptyFallback(doc: MinutesDocument): string {
-  if (!doc.empty) return ''
-  return '<p class="muted">No discussion points, decisions or action items could be reliably identified in this recording.</p>'
+  if (!doc.empty) return '';
+  return '<p class="muted">No discussion points, decisions or action items could be reliably identified in this recording.</p>';
 }

@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useState } from 'react';
 
-import type { MeetingMinutes } from "~/shared/types";
+import type { MeetingMinutes } from '~/shared/types';
 import {
   generateAiMinutes,
   generateAiMinutesShared,
   type GeneratedMinutes,
-} from "~/client/lib/api";
-import { buildMarkdownDocxBlob } from "~/client/lib/minutesDocx";
-import { minutesExportName } from "~/client/lib/minutesExport";
+} from '~/client/lib/api';
+import { buildMarkdownDocxBlob } from '~/client/lib/minutesDocx';
+import { minutesExportName } from '~/client/lib/minutesExport';
 
 export type AiTemplateState = {
   loading: boolean;
@@ -26,9 +26,7 @@ export function useAiMinutes(
 
   const anyLoading = aiTemplates.some((t) => aiState[t]?.loading);
 
-  const generatedTemplates = aiTemplates.filter(
-    (template) => aiState[template]?.result,
-  );
+  const generatedTemplates = aiTemplates.filter((template) => aiState[template]?.result);
 
   const hasAnyResult = generatedTemplates.length > 0;
 
@@ -52,8 +50,7 @@ export function useAiMinutes(
         [template]: {
           loading: false,
           result: null,
-          error:
-            err instanceof Error ? err.message : "Could not generate minutes.",
+          error: err instanceof Error ? err.message : 'Could not generate minutes.',
         },
       }));
     }
@@ -64,10 +61,7 @@ export function useAiMinutes(
     if (!content) return;
     void navigator.clipboard?.writeText(content);
     setCopiedId(template);
-    setTimeout(
-      () => setCopiedId((cur) => (cur === template ? null : cur)),
-      1500,
-    );
+    setTimeout(() => setCopiedId((cur) => (cur === template ? null : cur)), 1500);
   };
 
   const downloadAi = async (template: string) => {
@@ -75,9 +69,9 @@ export function useAiMinutes(
     if (!content) return;
     const blob = await buildMarkdownDocxBlob(content);
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
+    const a = document.createElement('a');
     a.href = url;
-    a.download = minutesExportName(minutes, "docx");
+    a.download = minutesExportName(minutes, 'docx');
     a.click();
     URL.revokeObjectURL(url);
   };

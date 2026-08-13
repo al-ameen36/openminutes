@@ -1,18 +1,15 @@
-import { forwardRef, type ButtonHTMLAttributes } from 'react'
-import { Loader2 } from 'lucide-react'
-import { cn } from '~/client/lib/format'
+import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import { Loader2 } from 'lucide-react';
+import { cn } from '~/client/lib/format';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost'
-  size?: 'sm' | 'md' | 'lg'
-  loading?: boolean
-}
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'sm' | 'md' | 'lg';
+  loading?: boolean;
+};
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    { className, variant = 'primary', size = 'md', loading, disabled, children, ...props },
-    ref,
-  ) => (
+  ({ className, variant = 'primary', size = 'md', loading, disabled, children, ...props }, ref) => (
     <button
       ref={ref}
       disabled={disabled || loading}
@@ -27,8 +24,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           'bg-honey-400 text-ink-950 hover:bg-honey-300 active:scale-[0.98] shadow-glow',
         variant === 'secondary' &&
           'border border-desk-line bg-white/5 text-white hover:bg-white/10 active:scale-[0.98]',
-        variant === 'ghost' &&
-          'text-ink-500 hover:bg-ink-950/5 hover:text-ink-950',
+        variant === 'ghost' && 'text-ink-500 hover:bg-ink-950/5 hover:text-ink-950',
         className,
       )}
       {...props}
@@ -37,5 +33,5 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       {children}
     </button>
   ),
-)
-Button.displayName = 'Button'
+);
+Button.displayName = 'Button';

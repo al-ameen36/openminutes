@@ -1,7 +1,7 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-import type { StoredJob } from './jobs'
-import { config } from './config'
+import type { StoredJob } from './jobs';
+import { config } from './config';
 
 /**
  * Server-side data access to the `jobs` Supabase table. Only ever used from
@@ -16,31 +16,31 @@ import { config } from './config'
  */
 
 type JobRow = {
-  id: string
-  owner_id: string | null
-  share_token: string | null
-  share_password_hash: string | null
-  data: Record<string, unknown>
-  created_at: string
-  updated_at: string
-}
+  id: string;
+  owner_id: string | null;
+  share_token: string | null;
+  share_password_hash: string | null;
+  data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
 
 // Current access token per owner, recorded whenever the account authenticates.
 // Owner writes (including the background transcription run) use this to carry
 // the right RLS identity.
-const MAX_TOKENS = 256
-const ownerTokens = new Map<string, string>()
+const MAX_TOKENS = 256;
+const ownerTokens = new Map<string, string>();
 
 export function rememberOwnerToken(ownerId: string, token: string): void {
-  ownerTokens.set(ownerId, token)
+  ownerTokens.set(ownerId, token);
   if (ownerTokens.size > MAX_TOKENS) {
-    const oldest = ownerTokens.keys().next().value
-    if (oldest !== undefined) ownerTokens.delete(oldest)
+    const oldest = ownerTokens.keys().next().value;
+    if (oldest !== undefined) ownerTokens.delete(oldest);
   }
 }
 
 function ownerToken(ownerId: string): string | null {
-  return ownerTokens.get(ownerId) ?? null
+  return ownerTokens.get(ownerId) ?? null;
 }
 
 function client(token: string | null): SupabaseClient {
@@ -50,10 +50,8 @@ function client(token: string | null): SupabaseClient {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
-    global: token
-      ? { headers: { Authorization: `Bearer ${token}` } }
-      : undefined,
-  })
+    global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+  });
 }
 
 /** Serializes a job to its `jobs` row. Owner id and share fields become real
@@ -69,11 +67,11 @@ export function jobToRow(job: StoredJob): JobRow {
     shareEnabled,
     shareRequiresPassword,
     ...data
-  } = job
-  void shareEnabled
-  void shareRequiresPassword
-  const { filePath, ...audioData } = audio
-  void filePath
+  } = job;
+  void shareEnabled;
+  void shareRequiresPassword;
+  const { filePath, ...audioData } = audio;
+  void filePath;
   return {
     id,
     owner_id: ownerId,
@@ -82,7 +80,7 @@ export function jobToRow(job: StoredJob): JobRow {
     data: { ...data, id, audio: audioData },
     created_at: job.createdAt,
     updated_at: job.updatedAt,
-  }
+  };
 }
 
 /** Rebuilds a job from a row. The staging file path is never persisted, so it
@@ -91,109 +89,88 @@ export function rowToJob(row: JobRow): StoredJob {
   const { audio, ...rest } = row.data as unknown as Omit<
     StoredJob,
     'ownerId' | 'shareToken' | 'sharePasswordHash' | 'audio'
-  > & { audio: Omit<StoredJob['audio'], 'filePath'> }
+  > & { audio: Omit<StoredJob['audio'], 'filePath'> };
   return {
     ...rest,
     ownerId: row.owner_id,
     shareToken: row.share_token,
     sharePasswordHash: row.share_password_hash,
     audio: { ...audio, filePath: '' },
-  } as StoredJob
+  } as StoredJob;
 }
 
 /** Inserts or replaces the row for an owner-owned job, scoped by RLS. */
 export async function upsertOwnedJob(job: StoredJob): Promise<void> {
-  const token = job.ownerId ? ownerToken(job.ownerId) : null
-  if (!token) return
-  const { error } = await client(token)
-    .from('jobs')
-    .upsert(jobToRow(job), { onConflict: 'id' })
+  const token = job.ownerId ? ownerToken(job.ownerId) : null;
+  if (!token) return;
+  const { error } = await client(token).from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
   if (error) {
-    console.error(`[supabase] upsert job ${job.id} failed:`, error.message)
+    console.error(`[supabase] upsert job ${job.id} failed:`, error.message);
   }
 }
 
 /** Deletes expired rows for an owner and returns the surviving jobs. */
 export async function listOwnedJobs(ownerId: string): Promise<StoredJob[]> {
-  const token = ownerToken(ownerId)
-  if (!token) return []
-  const db = client(token)
-  const ttlCutoff = new Date(Date.now() - config.jobs.ttlMs).toISOString()
-  await db
-    .from('jobs')
-    .delete()
-    .eq('owner_id', ownerId)
-    .lt('updated_at', ttlCutoff)
+  const token = ownerToken(ownerId);
+  if (!token) return [];
+  const db = client(token);
+  const ttlCutoff = new Date(Date.now() - config.jobs.ttlMs).toISOString();
+  await db.from('jobs').delete().eq('owner_id', ownerId).lt('updated_at', ttlCutoff);
   const { data, error } = await db
     .from('jobs')
     .select('id,owner_id,share_token,share_password_hash,data,created_at,updated_at')
-    .eq('owner_id', ownerId)
+    .eq('owner_id', ownerId);
   if (error) {
-    console.error('[supabase] list jobs failed:', error.message)
-    return []
+    console.error('[supabase] list jobs failed:', error.message);
+    return [];
   }
-  return (data as unknown as JobRow[]).map(rowToJob)
+  return (data as unknown as JobRow[]).map(rowToJob);
 }
 
 /** Reads a single owner-owned job, or null when it doesn't exist (RLS-scoped). */
-export async function getOwnedJob(
-  ownerId: string,
-  id: string,
-): Promise<StoredJob | null> {
-  const token = ownerToken(ownerId)
-  if (!token) return null
+export async function getOwnedJob(ownerId: string, id: string): Promise<StoredJob | null> {
+  const token = ownerToken(ownerId);
+  if (!token) return null;
   const { data, error } = await client(token)
     .from('jobs')
     .select('id,owner_id,share_token,share_password_hash,data,created_at,updated_at')
     .eq('id', id)
     .eq('owner_id', ownerId)
-    .maybeSingle()
+    .maybeSingle();
   if (error) {
-    console.error(`[supabase] get job ${id} failed:`, error.message)
-    return null
+    console.error(`[supabase] get job ${id} failed:`, error.message);
+    return null;
   }
-  return data ? rowToJob(data as unknown as JobRow) : null
+  return data ? rowToJob(data as unknown as JobRow) : null;
 }
 
 /** Deletes an owner-owned job (RLS-scoped). */
-export async function deleteOwnedJob(
-  ownerId: string,
-  id: string,
-): Promise<boolean> {
-  const token = ownerToken(ownerId)
-  if (!token) return false
-  const { error } = await client(token)
-    .from('jobs')
-    .delete()
-    .eq('id', id)
-    .eq('owner_id', ownerId)
-  return !error
+export async function deleteOwnedJob(ownerId: string, id: string): Promise<boolean> {
+  const token = ownerToken(ownerId);
+  if (!token) return false;
+  const { error } = await client(token).from('jobs').delete().eq('id', id).eq('owner_id', ownerId);
+  return !error;
 }
 
 /** Public job for a share token, or null when no job shares it. */
-export async function getSharedJob(
-  token: string,
-): Promise<Record<string, unknown> | null> {
+export async function getSharedJob(token: string): Promise<Record<string, unknown> | null> {
   const { data, error } = await client(null).rpc('get_shared_job', {
     p_token: token,
-  })
+  });
   if (error) {
-    console.error('[supabase] get_shared_job:', error.message)
-    return null
+    console.error('[supabase] get_shared_job:', error.message);
+    return null;
   }
-  return (data as Record<string, unknown> | null) ?? null
+  return (data as Record<string, unknown> | null) ?? null;
 }
 
 /** Share-password check against the row's bcrypt hash, in SQL. */
-export async function verifySharePassword(
-  token: string,
-  password: string,
-): Promise<boolean> {
+export async function verifySharePassword(token: string, password: string): Promise<boolean> {
   const { data, error } = await client(null).rpc('verify_share_password', {
     p_token: token,
     p_password: password,
-  })
-  return !error && data === true
+  });
+  return !error && data === true;
 }
 
 /**
@@ -210,27 +187,23 @@ export async function writeSharedJob(
     p_token: token,
     p_password: password,
     p_changes: changes,
-  })
+  });
   if (error) {
-    console.error('[supabase] write_shared_job:', error.message)
-    return null
+    console.error('[supabase] write_shared_job:', error.message);
+    return null;
   }
-  return (data as Record<string, unknown> | null) ?? null
+  return (data as Record<string, unknown> | null) ?? null;
 }
 
 /** The public share shape from a shared-job RPC result. */
-export function sharedJobFromRpc(
-  value: Record<string, unknown>,
-): StoredJob | null {
-  const audio = value.audio as
-    | (Omit<StoredJob['audio'], 'filePath'> & object)
-    | undefined
-  if (!audio) return null
+export function sharedJobFromRpc(value: Record<string, unknown>): StoredJob | null {
+  const audio = value.audio as (Omit<StoredJob['audio'], 'filePath'> & object) | undefined;
+  if (!audio) return null;
   return {
     ...(value as object),
     ownerId: null,
     shareToken: null,
     sharePasswordHash: null,
     audio: { ...audio, filePath: '' },
-  } as unknown as StoredJob
+  } as unknown as StoredJob;
 }

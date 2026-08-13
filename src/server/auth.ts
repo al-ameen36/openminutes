@@ -1,27 +1,27 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-import { config } from './config'
-import { rememberOwnerToken } from './supabaseStore'
+import { config } from './config';
+import { rememberOwnerToken } from './supabaseStore';
 
 function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest()
+  return createHash('sha256').update(value).digest();
 }
 
 function authError(code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status: 401 })
+  return Response.json({ error: { code, message } }, { status: 401 });
 }
 
 /** The signed-in account (or guest/system identity when Supabase is off). */
 export type AuthUser = {
   /** Supabase user id, or null for guest/system mode. */
-  id: string | null
-  email: string | null
+  id: string | null;
+  email: string | null;
   /** Verified Supabase access token; null in legacy/guest mode. Recorded so
    * Supabase-mode writes can act as this account under RLS. */
-  token: string | null
-}
+  token: string | null;
+};
 
 /**
  * Supabase client used to verify bearer/JWT access tokens server-side. The
@@ -33,54 +33,53 @@ const supabase: SupabaseClient | null = config.supabase.enabled
   ? createClient(config.supabase.url, config.supabase.publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
-  : null
+  : null;
 
 // Throttle verification: the same token hitting many API calls shouldn't hit
 // the Auth server once a call. Cache is keyed on the token and short-lived.
-const MAX_VERIFY_ENTRIES = 200
-const VERIFY_TTL_MS = 60 * 1000
-const verifyCache = new Map<string, { user: AuthUser; expiresAt: number }>()
+const MAX_VERIFY_ENTRIES = 200;
+const VERIFY_TTL_MS = 60 * 1000;
+const verifyCache = new Map<string, { user: AuthUser; expiresAt: number }>();
 
 function jwtExpiry(token: string): number | null {
   try {
-    const payload = token.split('.')[1]
-    const json = Buffer.from(
-      payload.replace(/-/g, '+').replace(/_/g, '/'),
-      'base64',
-    ).toString('utf8')
-    const exp = (JSON.parse(json) as { exp?: number }).exp
-    return Number.isFinite(exp) ? (exp as number) * 1000 : null
+    const payload = token.split('.')[1];
+    const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(
+      'utf8',
+    );
+    const exp = (JSON.parse(json) as { exp?: number }).exp;
+    return Number.isFinite(exp) ? (exp as number) * 1000 : null;
   } catch {
-    return null
+    return null;
   }
 }
 
-const SYSTEM_USER: AuthUser = { id: null, email: null, token: null }
+const SYSTEM_USER: AuthUser = { id: null, email: null, token: null };
 
 async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
-  const cached = verifyCache.get(token)
-  if (cached && cached.expiresAt > Date.now()) return cached.user
-  if (!supabase) return null
+  const cached = verifyCache.get(token);
+  if (cached && cached.expiresAt > Date.now()) return cached.user;
+  if (!supabase) return null;
 
-  const { data, error } = await supabase.auth.getUser(token)
-  if (error || !data.user) return null
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user) return null;
 
-  const expiry = jwtExpiry(token)
-  const expiresAt = expiry ?? Date.now() + VERIFY_TTL_MS
+  const expiry = jwtExpiry(token);
+  const expiresAt = expiry ?? Date.now() + VERIFY_TTL_MS;
   const verified: AuthUser = {
     id: data.user.id,
     email: data.user.email ?? null,
     token,
-  }
+  };
   verifyCache.set(token, {
     user: verified,
     expiresAt: Math.min(expiresAt, Date.now() + VERIFY_TTL_MS),
-  })
+  });
   if (verifyCache.size > MAX_VERIFY_ENTRIES) {
-    const oldest = verifyCache.keys().next().value
-    if (oldest !== undefined) verifyCache.delete(oldest)
+    const oldest = verifyCache.keys().next().value;
+    if (oldest !== undefined) verifyCache.delete(oldest);
   }
-  return verified
+  return verified;
 }
 
 /**
@@ -93,38 +92,36 @@ async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
  * Legacy mode (no Supabase): the optional OPENMINUTES_TOKEN shared secret is
  * checked as before; when it is empty any caller passes as guest/system.
  */
-export async function authenticate(
-  request: Request,
-): Promise<AuthUser | Response> {
+export async function authenticate(request: Request): Promise<AuthUser | Response> {
   if (supabase) {
-    const header = request.headers.get('authorization')
-    const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : ''
+    const header = request.headers.get('authorization');
+    const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) {
-      return authError('auth_required', 'Please sign in to continue.')
+      return authError('auth_required', 'Please sign in to continue.');
     }
-    const user = await verifySupabaseUser(token)
+    const user = await verifySupabaseUser(token);
     if (!user) {
-      return authError('auth_invalid', 'Your session is invalid or expired.')
+      return authError('auth_invalid', 'Your session is invalid or expired.');
     }
     // Record the account's access token so Supabase-mode jobs writes (owner
     // routes and the background transcription run) keep the RLS identity.
-    if (user.id) rememberOwnerToken(user.id, user.token ?? token)
-    return user
+    if (user.id) rememberOwnerToken(user.id, user.token ?? token);
+    return user;
   }
 
-  const provided = request.headers.get('x-openminutes-token')
+  const provided = request.headers.get('x-openminutes-token');
   if (config.security.token) {
     if (!provided) {
       return authError(
         'auth_required',
         'This server requires an access token. Send it in the x-openminutes-token header.',
-      )
+      );
     }
     if (!timingSafeEqual(digest(provided), digest(config.security.token))) {
-      return authError('auth_invalid', 'The access token was rejected.')
+      return authError('auth_invalid', 'The access token was rejected.');
     }
   }
-  return SYSTEM_USER
+  return SYSTEM_USER;
 }
 
 /**
@@ -134,7 +131,5 @@ export async function authenticate(
  * password-protected share without retyping the password).
  */
 export function tryAuthenticate(request: Request): Promise<AuthUser | null> {
-  return authenticate(request).then((result) =>
-    result instanceof Response ? null : result,
-  )
+  return authenticate(request).then((result) => (result instanceof Response ? null : result));
 }

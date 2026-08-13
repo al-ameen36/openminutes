@@ -1,180 +1,180 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQueryClient, useMutation } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, RefreshCcw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient, useMutation } from '@tanstack/react-query';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import { AlertTriangle, RefreshCcw } from 'lucide-react';
 
-import type { Job, MeetingMinutes, Transcript } from '~/shared/types'
-import { isReady, useRequireAuth } from '~/client/auth/session'
-import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
-import { fetchStructuredMinutes } from '~/client/lib/api'
-import { titleFromFilename } from '~/client/lib/format'
-import { getAppConfig } from '~/server/appConfig'
-import { Button } from '~/client/components/ui/Button'
-import { Logo } from '~/client/components/ui/Logo'
-import { JobProgress } from '~/client/components/processing/JobProgress'
-import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
-import { WorkspaceView } from '~/client/components/workspace/WorkspaceView'
-import { CoachMarks } from '~/client/tour/CoachMarks'
-import { activeSteps, workspaceTour } from '~/client/tour/steps'
-import { isTourDone, resetTour } from '~/client/tour/storage'
+import type { Job, MeetingMinutes, Transcript } from '~/shared/types';
+import { isReady, useRequireAuth } from '~/client/auth/session';
+import {
+  useDeleteJob,
+  useJob,
+  useRenameJob,
+  useRetryJob,
+  useSaveSpeakerNames,
+  useSaveTranscript,
+} from '~/client/hooks/useJob';
+import { fetchStructuredMinutes } from '~/client/lib/api';
+import { titleFromFilename } from '~/client/lib/format';
+import { getAppConfig } from '~/server/appConfig';
+import { Button } from '~/client/components/ui/Button';
+import { Logo } from '~/client/components/ui/Logo';
+import { JobProgress } from '~/client/components/processing/JobProgress';
+import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
+import { WorkspaceView } from '~/client/components/workspace/WorkspaceView';
+import { CoachMarks } from '~/client/tour/CoachMarks';
+import { activeSteps, workspaceTour } from '~/client/tour/steps';
+import { isTourDone, resetTour } from '~/client/tour/storage';
 
 export const Route = createFileRoute('/workspace/$jobId')({
   loader: () => getAppConfig(),
   component: WorkspacePage,
-})
+});
 
 function WorkspacePage() {
-  const { jobId } = Route.useParams()
-  const appConfig = Route.useLoaderData()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const jobQuery = useJob(jobId)
-  const retry = useRetryJob(jobId)
-  const save = useSaveTranscript(jobId)
-  const rename = useRenameJob(jobId)
-  const saveSpeakers = useSaveSpeakerNames(jobId)
-  const deleteJobMutation = useDeleteJob()
-  const [transcript, setTranscript] = useState<Transcript | null>(null)
-  const [renameError, setRenameError] = useState<string | null>(null)
-  const [tourOpen, setTourOpen] = useState(false)
-  const auth = useRequireAuth()
+  const { jobId } = Route.useParams();
+  const appConfig = Route.useLoaderData();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const jobQuery = useJob(jobId);
+  const retry = useRetryJob(jobId);
+  const save = useSaveTranscript(jobId);
+  const rename = useRenameJob(jobId);
+  const saveSpeakers = useSaveSpeakerNames(jobId);
+  const deleteJobMutation = useDeleteJob();
+  const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const auth = useRequireAuth();
 
-  const job = jobQuery.data ?? null
-  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest'
+  const job = jobQuery.data ?? null;
+  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
 
   // One-shot workspace tour, triggered once a completed workspace is on
   // screen. Replayable from the header "?" button.
   useEffect(() => {
-    if (!isReady(auth)) return
-    if (job?.status !== 'completed' || !transcript) return
-    if (isTourDone('workspace', accountKey)) return
-    const timer = window.setTimeout(() => setTourOpen(true), 650)
-    return () => window.clearTimeout(timer)
-  }, [auth, accountKey, job?.status, transcript])
+    if (!isReady(auth)) return;
+    if (job?.status !== 'completed' || !transcript) return;
+    if (isTourDone('workspace', accountKey)) return;
+    const timer = window.setTimeout(() => setTourOpen(true), 650);
+    return () => window.clearTimeout(timer);
+  }, [auth, accountKey, job?.status, transcript]);
 
   const replayTour = () => {
-    resetTour('workspace', accountKey)
-    setTourOpen(true)
-  }
+    resetTour('workspace', accountKey);
+    setTourOpen(true);
+  };
 
   const handleDeleteWorkspace = useCallback(() => {
     deleteJobMutation.mutate(jobId, {
       onSuccess: () => {
-        navigate({ to: '/' })
+        navigate({ to: '/' });
       },
-    })
-  }, [deleteJobMutation, jobId, navigate])
+    });
+  }, [deleteJobMutation, jobId, navigate]);
 
   useEffect(() => {
     if (job?.status === 'completed' && job.transcript && transcript === null) {
-      setTranscript(job.transcript)
+      setTranscript(job.transcript);
     }
-  }, [job, transcript])
+  }, [job, transcript]);
 
   // Structured minutes are persisted on the job server-side. We fetch (and
   // generate) them automatically once per job, then only on explicit request.
   const generateMinutes = useMutation({
-    mutationFn: (regenerate: boolean) =>
-      fetchStructuredMinutes(jobId, { regenerate }),
+    mutationFn: (regenerate: boolean) => fetchStructuredMinutes(jobId, { regenerate }),
     onSuccess: (minutes) => {
       queryClient.setQueryData<Job>(['job', jobId], (old) =>
-        old
-          ? { ...old, structuredMinutes: minutes, structuredMinutesStale: false }
-          : old,
-      )
+        old ? { ...old, structuredMinutes: minutes, structuredMinutesStale: false } : old,
+      );
     },
-  })
+  });
 
-  const autoStarted = useRef(false)
+  const autoStarted = useRef(false);
   useEffect(() => {
-    if (autoStarted.current) return
+    if (autoStarted.current) return;
     if (!appConfig.aiEnabled || job?.status !== 'completed' || !job.transcript) {
-      return
+      return;
     }
-    if (job.structuredMinutes) return
-    autoStarted.current = true
-    generateMinutes.mutate(false)
-  }, [appConfig.aiEnabled, job, generateMinutes])
+    if (job.structuredMinutes) return;
+    autoStarted.current = true;
+    generateMinutes.mutate(false);
+  }, [appConfig.aiEnabled, job, generateMinutes]);
 
-  const structuredMinutes = job?.structuredMinutes ?? null
-  const structuredMinutesStale = job?.structuredMinutesStale ?? false
+  const structuredMinutes = job?.structuredMinutes ?? null;
+  const structuredMinutesStale = job?.structuredMinutesStale ?? false;
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
     [job],
-  )
+  );
 
   const activeMinutes = useMemo(
     () => structuredMinutes ?? emptyMinutes(displayTitle),
     [structuredMinutes, displayTitle],
-  )
+  );
 
   const handleGenerateStructured = useCallback(() => {
-    const regenerate = Boolean(structuredMinutes)
-    generateMinutes.mutate(regenerate)
-  }, [structuredMinutes, generateMinutes])
+    const regenerate = Boolean(structuredMinutes);
+    generateMinutes.mutate(regenerate);
+  }, [structuredMinutes, generateMinutes]);
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
-      if (!transcript || covered.length === 0) return
-      const first = covered[0]
-      if (!transcript.segments[first.segment]) return
+      if (!transcript || covered.length === 0) return;
+      const first = covered[0];
+      if (!transcript.segments[first.segment]) return;
 
       const newWords = text
         .split(/\s+/)
         .filter(Boolean)
-        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }))
-      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`))
-      const affected = new Set(covered.map((c) => c.segment))
+        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }));
+      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`));
+      const affected = new Set(covered.map((c) => c.segment));
 
       const toText = (words: { text: string; punctuation?: string | null }[]) =>
-        words.map((w) => w.text + (w.punctuation ?? '')).join(' ')
+        words.map((w) => w.text + (w.punctuation ?? '')).join(' ');
 
       const segments = transcript.segments.map((s, si) => {
-        if (!affected.has(si)) return s
-        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`))
-        return { ...s, words, text: toText(words) }
-      })
-      const target = segments[first.segment]
-      target.words.splice(first.word, 0, ...newWords)
-      target.text = toText(target.words)
+        if (!affected.has(si)) return s;
+        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`));
+        return { ...s, words, text: toText(words) };
+      });
+      const target = segments[first.segment];
+      target.words.splice(first.word, 0, ...newWords);
+      target.text = toText(target.words);
 
-      const updated: Transcript = { ...transcript, segments }
-      setTranscript(updated)
-      save.mutate(updated)
+      const updated: Transcript = { ...transcript, segments };
+      setTranscript(updated);
+      save.mutate(updated);
     },
     [transcript, save],
-  )
+  );
 
   const handleRenameTitle = useCallback(
     (rawTitle: string) => {
-      setRenameError(null)
+      setRenameError(null);
       rename.mutate(rawTitle.trim(), {
         onError: (err: unknown) => {
-          setRenameError(
-            err instanceof Error
-              ? err.message
-              : 'Could not save the title.',
-          )
+          setRenameError(err instanceof Error ? err.message : 'Could not save the title.');
         },
-      })
+      });
     },
     [rename],
-  )
+  );
 
   const handleRenameSpeaker = useCallback(
     (label: string, name: string) => {
-      saveSpeakers.mutate({ [label]: name.trim() })
+      saveSpeakers.mutate({ [label]: name.trim() });
     },
     [saveSpeakers],
-  )
+  );
 
   if (!isReady(auth)) {
-    return <AuthSkeleton />
+    return <AuthSkeleton />;
   }
 
   if (jobQuery.isPending) {
-    return <FullScreenSkeleton />
+    return <FullScreenSkeleton />;
   }
 
   if (jobQuery.isError || !job) {
@@ -187,11 +187,11 @@ function WorkspacePage() {
         }
         retryLabel="Start over"
         onRetry={() => {
-          queryClient.removeQueries({ queryKey: ['job', jobId] })
-          navigate({ to: '/' })
+          queryClient.removeQueries({ queryKey: ['job', jobId] });
+          navigate({ to: '/' });
         }}
       />
-    )
+    );
   }
 
   if (job.status === 'failed') {
@@ -204,7 +204,7 @@ function WorkspacePage() {
         retrying={retry.isPending}
         retryLabel="Try again"
       />
-    )
+    );
   }
 
   if (job.status === 'completed' && transcript) {
@@ -226,9 +226,7 @@ function WorkspacePage() {
           structuredMinutesLoading={generateMinutes.isPending}
           structuredMinutesError={generateMinutes.error?.message ?? null}
           onGenerateStructured={handleGenerateStructured}
-          onShareConfigChanged={() =>
-            queryClient.invalidateQueries({ queryKey: ['job', jobId] })
-          }
+          onShareConfigChanged={() => queryClient.invalidateQueries({ queryKey: ['job', jobId] })}
           onReplayTour={replayTour}
         />
         {tourOpen && (
@@ -245,10 +243,10 @@ function WorkspacePage() {
           />
         )}
       </>
-    )
+    );
   }
 
-  return <JobProgress job={job} />
+  return <JobProgress job={job} />;
 }
 
 function FullScreenSkeleton() {
@@ -259,7 +257,7 @@ function FullScreenSkeleton() {
         <p className="text-sm text-desk-400">Loading workspace…</p>
       </div>
     </div>
-  )
+  );
 }
 
 function emptyMinutes(title: string): MeetingMinutes {
@@ -273,7 +271,7 @@ function emptyMinutes(title: string): MeetingMinutes {
     decisions: [],
     actionItems: [],
     conclusions: [],
-  }
+  };
 }
 
 function ErrorScreen({
@@ -284,12 +282,12 @@ function ErrorScreen({
   onRetry,
   retryLabel,
 }: {
-  title: string
-  message: string
-  retryable?: boolean
-  retrying?: boolean
-  onRetry: () => void
-  retryLabel: string
+  title: string;
+  message: string;
+  retryable?: boolean;
+  retrying?: boolean;
+  onRetry: () => void;
+  retryLabel: string;
 }) {
   return (
     <div className="min-h-dvh bg-desk-900 text-white">
@@ -323,5 +321,5 @@ function ErrorScreen({
         </div>
       </div>
     </div>
-  )
+  );
 }

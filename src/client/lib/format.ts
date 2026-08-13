@@ -1,66 +1,63 @@
-import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return twMerge(clsx(inputs));
 }
 
 /** 62000 -> "1:02", 3742000 -> "1:02:22" */
 export function formatMs(ms: number | null | undefined): string {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return ''
-  const total = Math.round(ms / 1000)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  const mm = h > 0 ? String(m).padStart(2, '0') : String(m)
-  const ss = String(s).padStart(2, '0')
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '';
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return ''
-  const units = ['B', 'KB', 'MB', 'GB']
-  let i = 0
-  let value = bytes
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  let value = bytes;
   while (value >= 1024 && i < units.length - 1) {
-    value /= 1024
-    i++
+    value /= 1024;
+    i++;
   }
-  const digits = value >= 100 || i === 0 ? 0 : value >= 10 ? 1 : 2
-  return `${value.toFixed(digits)} ${units[i]}`
+  const digits = value >= 100 || i === 0 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[i]}`;
 }
 
 export function stripExt(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
 }
 
 /** 1_200_000 B/s -> "1.2 MB/s" */
 export function formatSpeed(bytesPerSec: number | null | undefined): string {
   if (bytesPerSec == null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0) {
-    return ''
+    return '';
   }
-  return `${formatBytes(bytesPerSec)}/s`
+  return `${formatBytes(bytesPerSec)}/s`;
 }
 
 /** 12 -> "12s left", 142 -> "2m 22s left" */
 export function formatEta(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return ''
-  const total = Math.ceil(seconds)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return m > 0 ? `~${m}m ${s}s left` : `~${s}s left`
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
+  const total = Math.ceil(seconds);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m > 0 ? `~${m}m ${s}s left` : `~${s}s left`;
 }
 
 export function titleFromFilename(filename: string): string {
-  return stripExt(filename)
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return stripExt(filename).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function languageLabel(code: string | null): string | null {
-  if (!code) return null
+  if (!code) return null;
   const map: Record<string, string> = {
     en: 'English',
     'en-US': 'English (US)',
@@ -74,25 +71,25 @@ export function languageLabel(code: string | null): string | null {
     ja: 'Japanese',
     ko: 'Korean',
     zh: 'Chinese',
-  }
-  return map[code] ?? code.toUpperCase()
+  };
+  return map[code] ?? code.toUpperCase();
 }
 
 /** ISO timestamp -> "12 Aug 2026"; empty string for invalid input. */
 export function formatDay(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
-  })
+  });
 }
 
 /** "S1" -> "Speaker 1"; leaves non-numeric labels untouched. */
 export function speakerLabel(label: string): string {
-  const n = Number.parseInt(label.replace(/\D/g, ''), 10)
-  return Number.isFinite(n) ? `Speaker ${n}` : label
+  const n = Number.parseInt(label.replace(/\D/g, ''), 10);
+  return Number.isFinite(n) ? `Speaker ${n}` : label;
 }
 
 /**
@@ -104,7 +101,7 @@ export function speakerDisplayName(
   overrides: Record<string, string>,
   detectedName: string | null | undefined,
 ): string {
-  if (overrides[label]) return overrides[label]
-  if (detectedName) return detectedName
-  return speakerLabel(label)
+  if (overrides[label]) return overrides[label];
+  if (detectedName) return detectedName;
+  return speakerLabel(label);
 }

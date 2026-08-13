@@ -1,4 +1,4 @@
-import { cn } from '~/client/lib/format'
+import { cn } from '~/client/lib/format';
 
 /** Wordmark with the serif, highlighted "Minutes". */
 export function Logo({ onDark = true, className }: { onDark?: boolean; className?: string }) {
@@ -20,5 +20,5 @@ export function Logo({ onDark = true, className }: { onDark?: boolean; className
         minutes
       </span>
     </span>
-  )
+  );
 }

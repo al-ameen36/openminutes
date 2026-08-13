@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AudioLines, Check, FileAudio, UploadCloud } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AudioLines, Check, FileAudio, UploadCloud } from 'lucide-react';
 
-import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL, SUPPORTED_AUDIO_UPPER } from '~/shared/types'
-import { createTranscription, type UploadProgress, ApiError } from '~/client/lib/api'
-import { formatBytes, formatEta, formatMs, formatSpeed, stripExt } from '~/client/lib/format'
-import { Button } from '~/client/components/ui/Button'
-import { cn } from '~/client/lib/format'
+import {
+  ALLOWED_AUDIO_EXTENSIONS,
+  SUPPORTED_AUDIO_LABEL,
+  SUPPORTED_AUDIO_UPPER,
+} from '~/shared/types';
+import { createTranscription, type UploadProgress, ApiError } from '~/client/lib/api';
+import { formatBytes, formatEta, formatMs, formatSpeed, stripExt } from '~/client/lib/format';
+import { Button } from '~/client/components/ui/Button';
+import { cn } from '~/client/lib/format';
 
 export function Dropzone({
   maxBytes,
@@ -13,99 +17,106 @@ export function Dropzone({
   tourTarget,
 }: {
   /** Server-configured upload limit, provided by the home route loader. */
-  maxBytes: number
-  onJobCreated: (jobId: string) => void
+  maxBytes: number;
+  onJobCreated: (jobId: string) => void;
   /** Optional `data-tour` hook so the onboarding overlay can highlight this. */
-  tourTarget?: string
+  tourTarget?: string;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const [durationMs, setDurationMs] = useState<number | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [progress, setProgress] = useState<{ loaded: number; total: number | null; speed: number }>({
-    loaded: 0,
-    total: null,
-    speed: 0,
-  })
-  const speedRef = useRef<{ time: number; loaded: number } | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [durationMs, setDurationMs] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ loaded: number; total: number | null; speed: number }>(
+    {
+      loaded: 0,
+      total: null,
+      speed: 0,
+    },
+  );
+  const speedRef = useRef<{ time: number; loaded: number } | null>(null);
 
   useEffect(() => {
-    if (!uploading) speedRef.current = null
-  }, [uploading])
+    if (!uploading) speedRef.current = null;
+  }, [uploading]);
 
   const onProgress = useCallback(({ loaded, total }: UploadProgress) => {
-    const now = performance.now()
-    const last = speedRef.current
-    speedRef.current = { time: now, loaded }
+    const now = performance.now();
+    const last = speedRef.current;
+    speedRef.current = { time: now, loaded };
     setProgress((p) => {
-      let speed = p.speed
+      let speed = p.speed;
       if (last) {
-        const dt = (now - last.time) / 1000
-        const delta = loaded - last.loaded
+        const dt = (now - last.time) / 1000;
+        const delta = loaded - last.loaded;
         if (dt > 0 && delta >= 0) {
-          const instant = delta / dt
+          const instant = delta / dt;
           // Exponential smoothing keeps the number stable from event to event.
-          speed = p.speed > 0 ? p.speed * 0.7 + instant * 0.3 : instant
+          speed = p.speed > 0 ? p.speed * 0.7 + instant * 0.3 : instant;
         }
       }
-      return { loaded, total, speed }
-    })
-  }, [])
+      return { loaded, total, speed };
+    });
+  }, []);
 
-  const pickFile = useCallback((candidate: File | null | undefined) => {
-    if (!candidate) return
-    setError(null)
-    const ext = candidate.name.slice(candidate.name.lastIndexOf('.')).toLowerCase()
-    if (!(ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext)) {
-      setError(
-        `"${stripExt(candidate.name)}" is not a supported audio format. Use ${SUPPORTED_AUDIO_LABEL}.`,
-      )
-      setFile(null)
-      return
-    }
-    if (candidate.size > maxBytes) {
-      setError(`That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(maxBytes)}.`)
-      setFile(null)
-      return
-    }
-    setFile(candidate)
-    setDurationMs(null)
-    speedRef.current = null
-    setProgress({ loaded: 0, total: null, speed: 0 })
-    void readDuration(candidate).then((ms) => setDurationMs(ms))
-  }, [maxBytes])
+  const pickFile = useCallback(
+    (candidate: File | null | undefined) => {
+      if (!candidate) return;
+      setError(null);
+      const ext = candidate.name.slice(candidate.name.lastIndexOf('.')).toLowerCase();
+      if (!(ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext)) {
+        setError(
+          `"${stripExt(candidate.name)}" is not a supported audio format. Use ${SUPPORTED_AUDIO_LABEL}.`,
+        );
+        setFile(null);
+        return;
+      }
+      if (candidate.size > maxBytes) {
+        setError(
+          `That file is ${formatBytes(candidate.size)} — the limit is ${formatBytes(maxBytes)}.`,
+        );
+        setFile(null);
+        return;
+      }
+      setFile(candidate);
+      setDurationMs(null);
+      speedRef.current = null;
+      setProgress({ loaded: 0, total: null, speed: 0 });
+      void readDuration(candidate).then((ms) => setDurationMs(ms));
+    },
+    [maxBytes],
+  );
 
   const start = useCallback(async () => {
-    if (!file || uploading) return
-    setError(null)
-    setUploading(true)
-    setProgress({ loaded: 0, total: file.size, speed: 0 })
+    if (!file || uploading) return;
+    setError(null);
+    setUploading(true);
+    setProgress({ loaded: 0, total: file.size, speed: 0 });
     try {
-      const { jobId } = await createTranscription(file, onProgress)
-      onJobCreated(jobId)
+      const { jobId } = await createTranscription(file, onProgress);
+      onJobCreated(jobId);
     } catch (err) {
       const message =
         err instanceof ApiError
           ? err.message
-          : 'The upload failed. Check your connection and try again.'
-      setError(message)
-      setUploading(false)
+          : 'The upload failed. Check your connection and try again.';
+      setError(message);
+      setUploading(false);
     }
-  }, [file, uploading, onProgress, onJobCreated])
+  }, [file, uploading, onProgress, onJobCreated]);
 
-  const isActive = uploading
+  const isActive = uploading;
 
   const percent =
     progress.total != null && progress.total > 0
       ? Math.min(1, progress.loaded / progress.total)
-      : null
+      : null;
   const remaining =
     progress.total != null && progress.total > 0
       ? Math.max(0, progress.total - progress.loaded)
-      : null
-  const eta = remaining != null && progress.speed > 0 ? remaining / progress.speed : null
+      : null;
+  const eta = remaining != null && progress.speed > 0 ? remaining / progress.speed : null;
 
   return (
     <div className="w-full" data-tour={tourTarget}>
@@ -131,14 +142,14 @@ export function Dropzone({
               aria-label="Add a meeting recording"
               onClick={() => inputRef.current?.click()}
               onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
+                e.preventDefault();
+                setDragging(true);
               }}
               onDragLeave={() => setDragging(false)}
               onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                pickFile(e.dataTransfer.files?.[0])
+                e.preventDefault();
+                setDragging(false);
+                pickFile(e.dataTransfer.files?.[0]);
               }}
               className={cn(
                 'group flex w-full flex-col items-center gap-4 rounded-2xl border-2 border-dashed border-paper-300 px-6 py-14 text-center transition-colors',
@@ -181,9 +192,9 @@ export function Dropzone({
                 <button
                   type="button"
                   onClick={() => {
-                    setFile(null)
-                    setError(null)
-                    if (inputRef.current) inputRef.current.value = ''
+                    setFile(null);
+                    setError(null);
+                    if (inputRef.current) inputRef.current.value = '';
                   }}
                   disabled={isActive}
                   className="rounded-full p-2 text-ink-400 transition-colors hover:bg-paper-200 hover:text-ink-800 disabled:opacity-40"
@@ -227,9 +238,7 @@ export function Dropzone({
                     {remaining != null && remaining <= 0 ? (
                       <span className="text-ink-400">· finalizing…</span>
                     ) : (
-                      eta != null && (
-                        <span className="text-ink-400">· {formatEta(eta)}</span>
-                      )
+                      eta != null && <span className="text-ink-400">· {formatEta(eta)}</span>
                     )}
                   </p>
                 </div>
@@ -237,12 +246,7 @@ export function Dropzone({
 
               {!uploading && (
                 <div className="flex items-center gap-3">
-                  <Button
-                    size="lg"
-                    onClick={start}
-                    className="flex-1"
-                    disabled={!file}
-                  >
+                  <Button size="lg" onClick={start} className="flex-1" disabled={!file}>
                     Generate minutes
                   </Button>
                   <Button
@@ -270,23 +274,23 @@ export function Dropzone({
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 function readDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
-    if (!window.Audio) return resolve(null)
-    const url = URL.createObjectURL(file)
-    const audio = new Audio()
-    audio.preload = 'metadata'
+    if (!window.Audio) return resolve(null);
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = 'metadata';
     audio.onloadedmetadata = () => {
-      URL.revokeObjectURL(url)
-      resolve(Number.isFinite(audio.duration) ? audio.duration * 1000 : null)
-    }
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(audio.duration) ? audio.duration * 1000 : null);
+    };
     audio.onerror = () => {
-      URL.revokeObjectURL(url)
-      resolve(null)
-    }
-    audio.src = url
-  })
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    audio.src = url;
+  });
 }

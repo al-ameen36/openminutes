@@ -1,12 +1,12 @@
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp } from 'lucide-react';
 
 /** Round "?" help button that replays the current page's onboarding tour. */
 export function TourReplayButton({
   onClick,
   label = 'Replay the tour',
 }: {
-  onClick: () => void
-  label?: string
+  onClick: () => void;
+  label?: string;
 }) {
   return (
     <button
@@ -18,5 +18,5 @@ export function TourReplayButton({
     >
       <CircleHelp className="size-4" aria-hidden />
     </button>
-  )
+  );
 }

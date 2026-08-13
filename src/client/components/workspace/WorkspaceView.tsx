@@ -1,21 +1,21 @@
-import { useMemo, useState } from 'react'
-import { AudioLines, CheckCircle2, Clock, FileAudio, Link2, Trash2, Users } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react';
+import { AudioLines, CheckCircle2, Clock, FileAudio, Link2, Trash2, Users } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
 
-import type { Job, Transcript } from '~/shared/types'
-import type { MeetingMinutes } from '~/shared/types'
-import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format'
-import { Logo } from '~/client/components/ui/Logo'
-import { Badge } from '~/client/components/ui/Badge'
-import { ConfirmModal } from '~/client/components/ui/ConfirmModal'
-import { EditableTitle } from '~/client/components/ui/EditableTitle'
-import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
-import { MinutesView } from '~/client/components/workspace/MinutesView'
-import { TranscriptView } from '~/client/components/workspace/TranscriptView'
-import { ShareModal } from '~/client/components/workspace/ShareModal'
-import { TourReplayButton } from '~/client/tour/TourReplayButton'
+import type { Job, Transcript } from '~/shared/types';
+import type { MeetingMinutes } from '~/shared/types';
+import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format';
+import { Logo } from '~/client/components/ui/Logo';
+import { Badge } from '~/client/components/ui/Badge';
+import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
+import { EditableTitle } from '~/client/components/ui/EditableTitle';
+import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
+import { MinutesView } from '~/client/components/workspace/MinutesView';
+import { TranscriptView } from '~/client/components/workspace/TranscriptView';
+import { ShareModal } from '~/client/components/workspace/ShareModal';
+import { TourReplayButton } from '~/client/tour/TourReplayButton';
 
-type Tab = 'minutes' | 'transcript'
+type Tab = 'minutes' | 'transcript';
 
 export function WorkspaceView({
   job,
@@ -39,62 +39,72 @@ export function WorkspaceView({
   banner,
   onReplayTour,
 }: {
-  job: Job
-  minutes: MeetingMinutes
-  transcript: Transcript
-  onCorrectWords: (
-    covered: { segment: number; word: number }[],
-    text: string,
-  ) => void
-  onRenameTitle: (title: string) => void
-  onRenameSpeaker: (label: string, name: string) => void
-  onDeleteWorkspace?: () => void
-  isDeletingWorkspace?: boolean
-  renameError?: string | null
-  aiEnabled?: boolean
-  aiTemplates?: string[]
-  structuredMinutesStale?: boolean
-  structuredMinutesLoading?: boolean
-  structuredMinutesError?: string | null
-  onGenerateStructured?: () => void
+  job: Job;
+  minutes: MeetingMinutes;
+  transcript: Transcript;
+  onCorrectWords: (covered: { segment: number; word: number }[], text: string) => void;
+  onRenameTitle: (title: string) => void;
+  onRenameSpeaker: (label: string, name: string) => void;
+  onDeleteWorkspace?: () => void;
+  isDeletingWorkspace?: boolean;
+  renameError?: string | null;
+  aiEnabled?: boolean;
+  aiTemplates?: string[];
+  structuredMinutesStale?: boolean;
+  structuredMinutesLoading?: boolean;
+  structuredMinutesError?: string | null;
+  onGenerateStructured?: () => void;
   /** Read-only rendering (shared link without edit permission). */
-  readOnly?: boolean
+  readOnly?: boolean;
   /** When present, AI minutes are generated through the shared-workspace API. */
-  shareToken?: string
+  shareToken?: string;
   /** Owner-only: called after share settings change so the job can be refetched. */
-  onShareConfigChanged?: () => void
+  onShareConfigChanged?: () => void;
   /** Optional strip rendered between the header and the workspace content. */
-  banner?: React.ReactNode
+  banner?: React.ReactNode;
   /** Shows the "?" replay button in the header when provided. */
-  onReplayTour?: () => void
+  onReplayTour?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('minutes')
-  const [focusRefId, setFocusRefId] = useState<number | null>(null)
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
-  const [showShare, setShowShare] = useState(false)
+  const [tab, setTab] = useState<Tab>('minutes');
+  const [focusRefId, setFocusRefId] = useState<number | null>(null);
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+  const [showShare, setShowShare] = useState(false);
 
   const meta = useMemo(() => {
-    const items: { icon: React.ReactNode; label: string }[] = []
+    const items: { icon: React.ReactNode; label: string }[] = [];
     if (job.audio.durationMs != null)
-      items.push({ icon: <Clock className="size-3.5" aria-hidden />, label: formatMs(job.audio.durationMs) })
-    items.push({ icon: <FileAudio className="size-3.5" aria-hidden />, label: formatBytes(job.audio.size) })
+      items.push({
+        icon: <Clock className="size-3.5" aria-hidden />,
+        label: formatMs(job.audio.durationMs),
+      });
+    items.push({
+      icon: <FileAudio className="size-3.5" aria-hidden />,
+      label: formatBytes(job.audio.size),
+    });
     if (minutes.participants.length > 0)
-      items.push({ icon: <Users className="size-3.5" aria-hidden />, label: `${minutes.participants.length} speaker${minutes.participants.length === 1 ? '' : 's'}` })
-    const lang = languageLabel(job.transcript?.language ?? null)
-    if (lang) items.push({ icon: <AudioLines className="size-3.5" aria-hidden />, label: lang })
-    return items
-  }, [job, minutes])
+      items.push({
+        icon: <Users className="size-3.5" aria-hidden />,
+        label: `${minutes.participants.length} speaker${minutes.participants.length === 1 ? '' : 's'}`,
+      });
+    const lang = languageLabel(job.transcript?.language ?? null);
+    if (lang) items.push({ icon: <AudioLines className="size-3.5" aria-hidden />, label: lang });
+    return items;
+  }, [job, minutes]);
 
   const goToTranscript = (refId: number) => {
-    setTab('transcript')
-    setFocusRefId(refId)
-  }
+    setTab('transcript');
+    setFocusRefId(refId);
+  };
 
   return (
     <div className="min-h-dvh bg-desk-900 text-white">
       <div className="mx-auto max-w-2xl px-6 pb-24 pt-8 sm:px-8">
         <header className="mb-10 flex items-center justify-between">
-          <Link to="/" className="transition-opacity hover:opacity-80" aria-label="OpenMinutes home">
+          <Link
+            to="/"
+            className="transition-opacity hover:opacity-80"
+            aria-label="OpenMinutes home"
+          >
             <Logo />
           </Link>
           <div className="flex items-center gap-2">
@@ -188,12 +198,12 @@ export function WorkspaceView({
           role="tablist"
           aria-label="Workspace sections"
           onKeyDown={(e) => {
-            const tabs = ['minutes', 'transcript'] as const
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-            e.preventDefault()
-            const dir = e.key === 'ArrowRight' ? 1 : -1
-            const index = tabs.indexOf(tab)
-            setTab(tabs[(index + dir + tabs.length) % tabs.length])
+            const tabs = ['minutes', 'transcript'] as const;
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const dir = e.key === 'ArrowRight' ? 1 : -1;
+            const index = tabs.indexOf(tab);
+            setTab(tabs[(index + dir + tabs.length) % tabs.length]);
           }}
         >
           {(['minutes', 'transcript'] as const).map((t) => (
@@ -208,9 +218,7 @@ export function WorkspaceView({
               onClick={() => setTab(t)}
               className={cn(
                 'rounded-full px-5 py-2 text-sm font-medium transition-colors',
-                tab === t
-                  ? 'bg-white text-ink-950 shadow-sm'
-                  : 'text-desk-400 hover:text-white',
+                tab === t ? 'bg-white text-ink-950 shadow-sm' : 'text-desk-400 hover:text-white',
               )}
             >
               {t === 'minutes' ? 'Meeting minutes' : 'Transcript'}
@@ -256,7 +264,7 @@ export function WorkspaceView({
           description="This action cannot be undone. This workspace recording and transcript will be permanently deleted."
           isLoading={isDeletingWorkspace}
           onConfirm={() => {
-            onDeleteWorkspace()
+            onDeleteWorkspace();
           }}
           onClose={() => setShowConfirmDelete(false)}
         />
@@ -271,5 +279,5 @@ export function WorkspaceView({
         />
       )}
     </div>
-  )
+  );
 }

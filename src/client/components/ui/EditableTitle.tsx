@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { Check, Edit2, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, Edit2, X } from 'lucide-react';
 
 export function EditableTitle({
   title,
@@ -8,69 +8,69 @@ export function EditableTitle({
   error = null,
   readOnly = false,
 }: {
-  title: string | null
-  onSave: (title: string) => void
-  placeholder?: string
-  error?: string | null
-  readOnly?: boolean
+  title: string | null;
+  onSave: (title: string) => void;
+  placeholder?: string;
+  error?: string | null;
+  readOnly?: boolean;
 }) {
-  const [isEditing, setIsEditing] = useState(false)
-  const [value, setValue] = useState(title ?? '')
-  const inputRef = useRef<HTMLInputElement>(null)
-  const done = useRef(false)
-  const titleId = useId()
-  const errorId = useId()
+  const [isEditing, setIsEditing] = useState(false);
+  const [value, setValue] = useState(title ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const titleId = useId();
+  const errorId = useId();
 
   useEffect(() => {
     if (isEditing) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
+      inputRef.current?.focus();
+      inputRef.current?.select();
     }
-  }, [isEditing])
+  }, [isEditing]);
 
   const startEditing = () => {
-    done.current = false
+    done.current = false;
     if (title !== null) {
-      setValue(title)
+      setValue(title);
     }
-    setIsEditing(true)
-  }
+    setIsEditing(true);
+  };
 
   const commit = () => {
-    if (done.current) return
-    done.current = true
-    const trimmed = value.trim()
+    if (done.current) return;
+    done.current = true;
+    const trimmed = value.trim();
     if (trimmed) {
-      onSave(trimmed)
+      onSave(trimmed);
     }
-    setIsEditing(false)
-  }
+    setIsEditing(false);
+  };
 
   const cancel = () => {
-    if (done.current) return
-    done.current = true
-    setValue(title ?? '')
-    setIsEditing(false)
-  }
+    if (done.current) return;
+    done.current = true;
+    setValue(title ?? '');
+    setIsEditing(false);
+  };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      e.preventDefault()
-      commit()
+      e.preventDefault();
+      commit();
     } else if (e.key === 'Escape') {
-      e.preventDefault()
-      cancel()
+      e.preventDefault();
+      cancel();
     }
-  }
+  };
 
-  const displayTitle = title && title.trim() ? title : placeholder
-  const isPlaceholder = !title || !title.trim()
+  const displayTitle = title && title.trim() ? title : placeholder;
+  const isPlaceholder = !title || !title.trim();
 
   const errorMessage = error ? (
     <p id={errorId} className="mt-2 text-sm text-berry-400" role="alert">
       {error}
     </p>
-  ) : null
+  ) : null;
 
   if (isEditing) {
     return (
@@ -115,7 +115,7 @@ export function EditableTitle({
         </div>
         {errorMessage}
       </div>
-    )
+    );
   }
 
   if (readOnly) {
@@ -128,7 +128,7 @@ export function EditableTitle({
       >
         {displayTitle}
       </h1>
-    )
+    );
   }
 
   return (
@@ -141,8 +141,8 @@ export function EditableTitle({
         aria-labelledby={titleId}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            startEditing()
+            e.preventDefault();
+            startEditing();
           }
         }}
         title="Click to rename"
@@ -150,9 +150,7 @@ export function EditableTitle({
         <h1
           id={titleId}
           className={`font-display text-3xl font-medium leading-tight tracking-tight sm:text-5xl ${
-            isPlaceholder
-              ? 'text-desk-400'
-              : 'text-white'
+            isPlaceholder ? 'text-desk-400' : 'text-white'
           }`}
         >
           {displayTitle}
@@ -164,5 +162,5 @@ export function EditableTitle({
       </div>
       {errorMessage}
     </div>
-  )
+  );
 }

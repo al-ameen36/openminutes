@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { AlertTriangle, Eye, LockKeyhole, RefreshCcw, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { AlertTriangle, Eye, LockKeyhole, RefreshCcw, ShieldCheck } from 'lucide-react';
 
-import type { MeetingMinutes, Transcript } from '~/shared/types'
-import { cn, titleFromFilename } from '~/client/lib/format'
+import type { MeetingMinutes, Transcript } from '~/shared/types';
+import { cn, titleFromFilename } from '~/client/lib/format';
 import {
   useGenerateStructuredMinutesShared,
   useRenameShared,
@@ -12,130 +12,128 @@ import {
   useSharedJob,
   useUnlockShare,
   sharedCanEdit,
-} from '~/client/hooks/useShare'
-import { getAppConfig } from '~/server/appConfig'
-import { Button } from '~/client/components/ui/Button'
-import { Logo } from '~/client/components/ui/Logo'
-import { JobProgress } from '~/client/components/processing/JobProgress'
-import { WorkspaceView } from '~/client/components/workspace/WorkspaceView'
+} from '~/client/hooks/useShare';
+import { getAppConfig } from '~/server/appConfig';
+import { Button } from '~/client/components/ui/Button';
+import { Logo } from '~/client/components/ui/Logo';
+import { JobProgress } from '~/client/components/processing/JobProgress';
+import { WorkspaceView } from '~/client/components/workspace/WorkspaceView';
 
 export const Route = createFileRoute('/share/$token')({
   loader: () => getAppConfig(),
   component: SharePage,
-})
+});
 
 function SharePage() {
-  const { token } = Route.useParams()
-  const appConfig = Route.useLoaderData()
-  const shared = useSharedJob(token)
+  const { token } = Route.useParams();
+  const appConfig = Route.useLoaderData();
+  const shared = useSharedJob(token);
 
-  const unlock = useUnlockShare(token)
-  const save = useSaveTranscriptShared(token)
-  const rename = useRenameShared(token)
-  const saveSpeakers = useSaveSpeakersShared(token)
-  const generateMinutes = useGenerateStructuredMinutesShared(token)
+  const unlock = useUnlockShare(token);
+  const save = useSaveTranscriptShared(token);
+  const rename = useRenameShared(token);
+  const saveSpeakers = useSaveSpeakersShared(token);
+  const generateMinutes = useGenerateStructuredMinutesShared(token);
 
-  const job = shared.data?.job ?? null
-  const requiresPassword = shared.data?.requiresPassword ?? true
-  const canEdit = sharedCanEdit(job, requiresPassword, token)
-  const readOnly = !canEdit
+  const job = shared.data?.job ?? null;
+  const requiresPassword = shared.data?.requiresPassword ?? true;
+  const canEdit = sharedCanEdit(job, requiresPassword, token);
+  const readOnly = !canEdit;
 
-  const [transcript, setTranscript] = useState<Transcript | null>(null)
-  const [renameError, setRenameError] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   useEffect(() => {
     if (job?.status === 'completed' && job.transcript && transcript === null) {
-      setTranscript(job.transcript)
+      setTranscript(job.transcript);
     }
-  }, [job, transcript])
+  }, [job, transcript]);
 
   // Editors auto-generate persisted structured minutes once, like the owner
   // page. Read-only viewers never trigger LLM work.
-  const autoStarted = useRef(false)
+  const autoStarted = useRef(false);
   useEffect(() => {
-    if (autoStarted.current) return
-    if (!canEdit || !appConfig.aiEnabled) return
-    if (job?.status !== 'completed' || !job.transcript) return
-    if (job.structuredMinutes) return
-    autoStarted.current = true
-    generateMinutes.mutate(false)
-  }, [appConfig.aiEnabled, canEdit, job, generateMinutes])
+    if (autoStarted.current) return;
+    if (!canEdit || !appConfig.aiEnabled) return;
+    if (job?.status !== 'completed' || !job.transcript) return;
+    if (job.structuredMinutes) return;
+    autoStarted.current = true;
+    generateMinutes.mutate(false);
+  }, [appConfig.aiEnabled, canEdit, job, generateMinutes]);
 
-  const structuredMinutes = job?.structuredMinutes ?? null
-  const structuredMinutesStale = job?.structuredMinutesStale ?? false
+  const structuredMinutes = job?.structuredMinutes ?? null;
+  const structuredMinutesStale = job?.structuredMinutesStale ?? false;
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
     [job],
-  )
+  );
 
   const activeMinutes = useMemo(
     () => structuredMinutes ?? emptyMinutes(displayTitle),
     [structuredMinutes, displayTitle],
-  )
+  );
 
   const handleGenerateStructured = useCallback(() => {
-    const regenerate = Boolean(structuredMinutes)
-    generateMinutes.mutate(regenerate)
-  }, [structuredMinutes, generateMinutes])
+    const regenerate = Boolean(structuredMinutes);
+    generateMinutes.mutate(regenerate);
+  }, [structuredMinutes, generateMinutes]);
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
-      if (!transcript || covered.length === 0 || !canEdit) return
-      const first = covered[0]
-      if (!transcript.segments[first.segment]) return
+      if (!transcript || covered.length === 0 || !canEdit) return;
+      const first = covered[0];
+      if (!transcript.segments[first.segment]) return;
 
       const newWords = text
         .split(/\s+/)
         .filter(Boolean)
-        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }))
-      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`))
-      const affected = new Set(covered.map((c) => c.segment))
+        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }));
+      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`));
+      const affected = new Set(covered.map((c) => c.segment));
 
       const toText = (words: { text: string; punctuation?: string | null }[]) =>
-        words.map((w) => w.text + (w.punctuation ?? '')).join(' ')
+        words.map((w) => w.text + (w.punctuation ?? '')).join(' ');
 
       const segments = transcript.segments.map((s, si) => {
-        if (!affected.has(si)) return s
-        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`))
-        return { ...s, words, text: toText(words) }
-      })
-      const target = segments[first.segment]
-      target.words.splice(first.word, 0, ...newWords)
-      target.text = toText(target.words)
+        if (!affected.has(si)) return s;
+        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`));
+        return { ...s, words, text: toText(words) };
+      });
+      const target = segments[first.segment];
+      target.words.splice(first.word, 0, ...newWords);
+      target.text = toText(target.words);
 
-      const updated: Transcript = { ...transcript, segments }
-      setTranscript(updated)
-      save.mutate(updated)
+      const updated: Transcript = { ...transcript, segments };
+      setTranscript(updated);
+      save.mutate(updated);
     },
     [transcript, save, canEdit],
-  )
+  );
 
   const handleRenameTitle = useCallback(
     (rawTitle: string) => {
-      if (!canEdit) return
-      setRenameError(null)
+      if (!canEdit) return;
+      setRenameError(null);
       rename.mutate(rawTitle.trim(), {
         onError: (err: unknown) => {
-          setRenameError(
-            err instanceof Error ? err.message : 'Could not save the title.',
-          )
+          setRenameError(err instanceof Error ? err.message : 'Could not save the title.');
         },
-      })
+      });
     },
     [rename, canEdit],
-  )
+  );
 
   const handleRenameSpeaker = useCallback(
     (label: string, name: string) => {
-      if (!canEdit) return
-      saveSpeakers.mutate({ [label]: name.trim() })
+      if (!canEdit) return;
+      saveSpeakers.mutate({ [label]: name.trim() });
     },
     [saveSpeakers, canEdit],
-  )
+  );
 
   if (shared.isPending) {
-    return <FullScreenSkeleton />
+    return <FullScreenSkeleton />;
   }
 
   if (shared.isError || !job) {
@@ -147,7 +145,7 @@ function SharePage() {
           'The link may be invalid, or sharing was turned off for this workspace.'
         }
       />
-    )
+    );
   }
 
   if (job.status !== 'completed' || !transcript) {
@@ -155,7 +153,11 @@ function SharePage() {
       <div className="min-h-dvh bg-desk-900 text-white">
         <div className="mx-auto max-w-2xl px-6 pb-24 pt-8 sm:px-8">
           <header className="flex items-center justify-between">
-            <Link to="/" className="transition-opacity hover:opacity-80" aria-label="OpenMinutes home">
+            <Link
+              to="/"
+              className="transition-opacity hover:opacity-80"
+              aria-label="OpenMinutes home"
+            >
               <Logo />
             </Link>
             <Link
@@ -179,7 +181,7 @@ function SharePage() {
           </div>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -209,7 +211,7 @@ function SharePage() {
         />
       }
     />
-  )
+  );
 }
 
 function ShareAccessBar({
@@ -219,21 +221,19 @@ function ShareAccessBar({
   error,
   onUnlock,
 }: {
-  readOnly: boolean
-  requiresPassword: boolean
-  unlocking: boolean
-  error: string | null
-  onUnlock: (password: string) => void
+  readOnly: boolean;
+  requiresPassword: boolean;
+  unlocking: boolean;
+  error: string | null;
+  onUnlock: (password: string) => void;
 }) {
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState('');
 
   return (
     <div
       className={cn(
         'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3',
-        readOnly
-          ? 'border-desk-line bg-white/[0.03]'
-          : 'border-leaf-500/30 bg-leaf-500/10',
+        readOnly ? 'border-desk-line bg-white/[0.03]' : 'border-leaf-500/30 bg-leaf-500/10',
       )}
     >
       {readOnly ? (
@@ -253,8 +253,8 @@ function ShareAccessBar({
             <form
               className="flex items-center gap-2"
               onSubmit={(e) => {
-                e.preventDefault()
-                if (password.trim()) onUnlock(password.trim())
+                e.preventDefault();
+                if (password.trim()) onUnlock(password.trim());
               }}
             >
               <input
@@ -290,7 +290,7 @@ function ShareAccessBar({
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function FullScreenSkeleton() {
@@ -301,7 +301,7 @@ function FullScreenSkeleton() {
         <p className="text-sm text-desk-400">Loading shared workspace…</p>
       </div>
     </div>
-  )
+  );
 }
 
 function emptyMinutes(title: string): MeetingMinutes {
@@ -315,16 +315,10 @@ function emptyMinutes(title: string): MeetingMinutes {
     decisions: [],
     actionItems: [],
     conclusions: [],
-  }
+  };
 }
 
-function ErrorScreen({
-  title,
-  message,
-}: {
-  title: string
-  message: string
-}) {
+function ErrorScreen({ title, message }: { title: string; message: string }) {
   return (
     <div className="min-h-dvh bg-desk-900 text-white">
       <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
@@ -352,5 +346,5 @@ function ErrorScreen({
         </div>
       </div>
     </div>
-  )
+  );
 }

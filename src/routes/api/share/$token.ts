@@ -1,45 +1,39 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router';
 
-import type { Transcript } from '~/shared/types'
-import {
-  getJobByShareToken,
-  toPublicJob,
-  type StoredJob,
-} from '~/server/jobs'
-import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions'
-import { requireShareWrite } from '~/server/share'
-import { config } from '~/server/config'
-import { writeSharedJob } from '~/server/supabaseStore'
+import type { Transcript } from '~/shared/types';
+import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs';
+import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions';
+import { requireShareWrite } from '~/server/share';
+import { config } from '~/server/config';
+import { writeSharedJob } from '~/server/supabaseStore';
 
-const supabaseMode = config.storage.mode === 'supabase'
+const supabaseMode = config.storage.mode === 'supabase';
 
 export const Route = createFileRoute('/api/share/$token')({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const job = await getJobByShareToken(params.token)
-        if (!job) return shareNotFound()
+        const job = await getJobByShareToken(params.token);
+        if (!job) return shareNotFound();
 
         return Response.json({
           job: toPublicJob(job),
-          requiresPassword: Boolean(
-            job.shareRequiresPassword ?? job.sharePasswordHash,
-          ),
-        })
+          requiresPassword: Boolean(job.shareRequiresPassword ?? job.sharePasswordHash),
+        });
       },
       PATCH: async ({ params, request }) => {
         return handleWrite(params.token, request, async (job) => {
           let body: {
-            transcript?: Transcript
-            title?: string
-            speakerNames?: Record<string, string>
-          }
+            transcript?: Transcript;
+            title?: string;
+            speakerNames?: Record<string, string>;
+          };
           try {
             body = (await request.json()) as {
-              transcript?: Transcript
-              title?: string
-              speakerNames?: Record<string, string>
-            }
+              transcript?: Transcript;
+              title?: string;
+              speakerNames?: Record<string, string>;
+            };
           } catch {
             return Response.json(
               {
@@ -49,25 +43,22 @@ export const Route = createFileRoute('/api/share/$token')({
                 },
               },
               { status: 400 },
-            )
+            );
           }
 
           // Supabase mode: the row belongs to another account, so the patch is
           // applied in-database under the share token + password.
           if (supabaseMode) {
-            const validated = validatePatch(body)
-            if (!validated.ok) return validated.response
-            if (
-              validated.value.transcript != null &&
-              job.status !== 'completed'
-            ) {
-              return notTranscribed()
+            const validated = validatePatch(body);
+            if (!validated.ok) return validated.response;
+            if (validated.value.transcript != null && job.status !== 'completed') {
+              return notTranscribed();
             }
             const updated = await writeSharedJob(
               params.token,
               request.headers.get('x-share-password'),
               validated.value,
-            )
+            );
             if (!updated) {
               return Response.json(
                 {
@@ -77,24 +68,24 @@ export const Route = createFileRoute('/api/share/$token')({
                   },
                 },
                 { status: 500 },
-              )
+              );
             }
-            return Response.json(updated)
+            return Response.json(updated);
           }
 
-          const result = patchJob(job, body)
-          return result.ok ? Response.json(result.value) : result.response
-        })
+          const result = patchJob(job, body);
+          return result.ok ? Response.json(result.value) : result.response;
+        });
       },
       POST: async ({ params, request }) => {
         return handleWrite(params.token, request, async (job) => {
           if (job.status !== 'completed') {
-            return notTranscribed()
+            return notTranscribed();
           }
 
-          let body: { template?: string }
+          let body: { template?: string };
           try {
-            body = (await request.json()) as { template?: string }
+            body = (await request.json()) as { template?: string };
           } catch {
             return Response.json(
               {
@@ -104,19 +95,16 @@ export const Route = createFileRoute('/api/share/$token')({
                 },
               },
               { status: 400 },
-            )
+            );
           }
 
-          const result = await generateTemplateMinutes(
-            job,
-            body.template ?? 'formal',
-          )
-          return result.ok ? Response.json(result.value) : result.response
-        })
+          const result = await generateTemplateMinutes(job, body.template ?? 'formal');
+          return result.ok ? Response.json(result.value) : result.response;
+        });
       },
     },
   },
-})
+});
 
 /** Resolves the job for a share token, gates writes, and runs the handler. */
 async function handleWrite(
@@ -124,13 +112,13 @@ async function handleWrite(
   request: Request,
   run: (job: StoredJob) => Promise<Response>,
 ): Promise<Response> {
-  const job = await getJobByShareToken(token)
-  if (!job) return shareNotFound()
+  const job = await getJobByShareToken(token);
+  if (!job) return shareNotFound();
 
-  const denied = await requireShareWrite(request, job, token)
-  if (denied) return denied
+  const denied = await requireShareWrite(request, job, token);
+  if (denied) return denied;
 
-  return run(job)
+  return run(job);
 }
 
 function shareNotFound() {
@@ -138,12 +126,11 @@ function shareNotFound() {
     {
       error: {
         code: 'share_not_found',
-        message:
-          'This share link is invalid or sharing has been turned off for this workspace.',
+        message: 'This share link is invalid or sharing has been turned off for this workspace.',
       },
     },
     { status: 404 },
-  )
+  );
 }
 
 function notTranscribed() {
@@ -155,5 +142,5 @@ function notTranscribed() {
       },
     },
     { status: 409 },
-  )
+  );
 }

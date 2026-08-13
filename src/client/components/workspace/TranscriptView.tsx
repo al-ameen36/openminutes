@@ -1,30 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react';
 
-import type { Transcript } from '~/shared/types'
-import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel'
-import { cn, formatMs, speakerDisplayName } from '~/client/lib/format'
-import { Badge } from '~/client/components/ui/Badge'
-import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
+import type { Transcript } from '~/shared/types';
+import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel';
+import { cn, formatMs, speakerDisplayName } from '~/client/lib/format';
+import { Badge } from '~/client/components/ui/Badge';
+import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
 
-type Match = { paraId: number; start: number; end: number }
+type Match = { paraId: number; start: number; end: number };
 
 /** Words scored below this (0..1) are shown as uncertain. */
-const LOW_CONFIDENCE = 0.8
+const LOW_CONFIDENCE = 0.8;
 
-type CoveredWord = { segment: number; word: number }
+type CoveredWord = { segment: number; word: number };
 
 type Menu = {
-  x: number
-  y: number
-  paraId: number
-  covered: ParagraphWord[]
-}
+  x: number;
+  y: number;
+  paraId: number;
+  covered: ParagraphWord[];
+};
 
 type Editing = {
-  paraId: number
-  covered: ParagraphWord[]
-}
+  paraId: number;
+  covered: ParagraphWord[];
+};
 
 export function TranscriptView({
   transcript,
@@ -35,159 +35,155 @@ export function TranscriptView({
   onRenameSpeaker,
   readOnly = false,
 }: {
-  transcript: Transcript
-  focusRefId: number | null
-  onCorrectWords: (covered: CoveredWord[], text: string) => void
-  downloadTitle?: string
-  speakerNames: Record<string, string>
-  onRenameSpeaker: (label: string, name: string) => void
-  readOnly?: boolean
+  transcript: Transcript;
+  focusRefId: number | null;
+  onCorrectWords: (covered: CoveredWord[], text: string) => void;
+  downloadTitle?: string;
+  speakerNames: Record<string, string>;
+  onRenameSpeaker: (label: string, name: string) => void;
+  readOnly?: boolean;
 }) {
-  const paragraphs = useMemo(
-    () => toParagraphs(transcript.segments),
-    [transcript.segments],
-  )
-  const [query, setQuery] = useState('')
-  const [current, setCurrent] = useState(0)
-  const [menu, setMenu] = useState<Menu | null>(null)
-  const [editing, setEditing] = useState<Editing | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const paragraphs = useMemo(() => toParagraphs(transcript.segments), [transcript.segments]);
+  const [query, setQuery] = useState('');
+  const [current, setCurrent] = useState(0);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo<Match[]>(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return []
-    const out: Match[] = []
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const out: Match[] = [];
     paragraphs.forEach((p, pi) => {
-      const lower = p.text.toLowerCase()
-      let from = 0
+      const lower = p.text.toLowerCase();
+      let from = 0;
       for (;;) {
-        const idx = lower.indexOf(q, from)
-        if (idx === -1) break
-        out.push({ paraId: pi, start: idx, end: idx + q.length })
-        from = idx + q.length
+        const idx = lower.indexOf(q, from);
+        if (idx === -1) break;
+        out.push({ paraId: pi, start: idx, end: idx + q.length });
+        from = idx + q.length;
       }
-    })
-    return out
-  }, [query, paragraphs])
+    });
+    return out;
+  }, [query, paragraphs]);
 
   useEffect(() => {
-    setCurrent(0)
-  }, [query])
+    setCurrent(0);
+  }, [query]);
 
   useEffect(() => {
-    if (focusRefId == null) return
-    const target = document.getElementById(`para-${focusRefId}`)
+    if (focusRefId == null) return;
+    const target = document.getElementById(`para-${focusRefId}`);
     if (target) {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      target.classList.add('flash-highlight')
-      const t = setTimeout(() => target.classList.remove('flash-highlight'), 1600)
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      target.classList.add('flash-highlight');
+      const t = setTimeout(() => target.classList.remove('flash-highlight'), 1600);
       return () => {
-        clearTimeout(t)
-        target.classList.remove('flash-highlight')
-      }
+        clearTimeout(t);
+        target.classList.remove('flash-highlight');
+      };
     }
-  }, [focusRefId, paragraphs])
+  }, [focusRefId, paragraphs]);
 
   useEffect(() => {
-    if (matches.length === 0) return
-    const match = matches[Math.min(current, matches.length - 1)]
-    const para = document.getElementById(`para-${match.paraId}`)
-    para?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [current, matches])
+    if (matches.length === 0) return;
+    const match = matches[Math.min(current, matches.length - 1)];
+    const para = document.getElementById(`para-${match.paraId}`);
+    para?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [current, matches]);
 
   useEffect(() => {
     const dismiss = () => {
-      setMenu(null)
-      setEditing(null)
-    }
-    window.addEventListener('scroll', dismiss, true)
-    return () => window.removeEventListener('scroll', dismiss, true)
-  }, [])
+      setMenu(null);
+      setEditing(null);
+    };
+    window.addEventListener('scroll', dismiss, true);
+    return () => window.removeEventListener('scroll', dismiss, true);
+  }, []);
 
-  const goNext = () => setCurrent((c) => (c + 1) % Math.max(1, matches.length))
-  const goPrev = () =>
-    setCurrent((c) => (c - 1 + matches.length) % Math.max(1, matches.length))
+  const goNext = () => setCurrent((c) => (c + 1) % Math.max(1, matches.length));
+  const goPrev = () => setCurrent((c) => (c - 1 + matches.length) % Math.max(1, matches.length));
 
   const syncMenu = () => {
-    if (editing) return
-    const paraEl = paragraphElFromSelection()
+    if (editing) return;
+    const paraEl = paragraphElFromSelection();
     if (!paraEl) {
-      setMenu(null)
-      return
+      setMenu(null);
+      return;
     }
-    const offsets = selectionOffsets(paraEl)
-    const paraId = Number(paraEl.dataset.para)
-    const paragraph = paragraphs[paraId]
+    const offsets = selectionOffsets(paraEl);
+    const paraId = Number(paraEl.dataset.para);
+    const paragraph = paragraphs[paraId];
     if (!offsets || !paragraph) {
-      setMenu(null)
-      return
+      setMenu(null);
+      return;
     }
-    const indices = wordsInRange(paragraph.words, offsets.start, offsets.end)
+    const indices = wordsInRange(paragraph.words, offsets.start, offsets.end);
     if (indices.length === 0) {
-      setMenu(null)
-      return
+      setMenu(null);
+      return;
     }
-    const covered = indices.map((i) => paragraph.words[i])
-    const rect = window.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    const covered = indices.map((i) => paragraph.words[i]);
+    const rect = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
-      setMenu(null)
-      return
+      setMenu(null);
+      return;
     }
     setMenu({
       x: rect.left + rect.width / 2,
       y: rect.top,
       paraId,
       covered,
-    })
-  }
+    });
+  };
 
   const openEditor = () => {
-    if (!menu) return
-    setEditing({ paraId: menu.paraId, covered: menu.covered })
-    setMenu(null)
-  }
+    if (!menu) return;
+    setEditing({ paraId: menu.paraId, covered: menu.covered });
+    setMenu(null);
+  };
 
   const saveEdit = (text: string) => {
-    if (!editing) return
-    const value = text.trim()
+    if (!editing) return;
+    const value = text.trim();
     if (value && value !== editing.covered.map((w) => w.text).join(' ')) {
       onCorrectWords(
         editing.covered.map((w) => ({ segment: w.segmentIndex, word: w.wordIndex })),
         value,
-      )
+      );
     }
-    setEditing(null)
-  }
+    setEditing(null);
+  };
 
-  const cancelEdit = () => setEditing(null)
+  const cancelEdit = () => setEditing(null);
 
   const speakerNameOf = (speaker: string | null) =>
-    speaker ? speakerDisplayName(speaker, speakerNames, null) : 'Speaker 1'
+    speaker ? speakerDisplayName(speaker, speakerNames, null) : 'Speaker 1';
 
   const downloadTxt = () => {
     const text = paragraphs
       .map((p) => {
-        const stamp = formatMs(p.startMs)
-        const label = `${speakerNameOf(p.speaker)} `
-        return `${stamp}  ${label}${p.text}`
+        const stamp = formatMs(p.startMs);
+        const label = `${speakerNameOf(p.speaker)} `;
+        return `${stamp}  ${label}${p.text}`;
       })
-      .join('\n\n')
+      .join('\n\n');
     const blob = new Blob([`${transcriptHeader()}\n\n${text}\n`], {
       type: 'text/plain;charset=utf-8',
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${(downloadTitle ?? transcript.id ?? 'transcript').slice(0, 8)}.txt`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(downloadTitle ?? transcript.id ?? 'transcript').slice(0, 8)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   function transcriptHeader() {
     const stamp = paragraphs.length
       ? `${formatMs(paragraphs[0].startMs)} – ${formatMs(paragraphs[paragraphs.length - 1].endMs)}`
-      : ''
-    return `OpenMinutes transcript\n${stamp}\n${transcript.source}`
+      : '';
+    return `OpenMinutes transcript\n${stamp}\n${transcript.source}`;
   }
 
   return (
@@ -200,7 +196,10 @@ export function TranscriptView({
       <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-desk-500" aria-hidden />
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-desk-500"
+              aria-hidden
+            />
             <input
               type="search"
               value={query}
@@ -213,9 +212,7 @@ export function TranscriptView({
           {query && (
             <div className="flex items-center gap-1" aria-live="polite">
               <span className="px-2 text-xs tabular-nums text-desk-400">
-                {matches.length === 0
-                  ? 'No matches'
-                  : `${current + 1} / ${matches.length}`}
+                {matches.length === 0 ? 'No matches' : `${current + 1} / ${matches.length}`}
               </span>
               <button
                 type="button"
@@ -258,60 +255,42 @@ export function TranscriptView({
 
       {transcript.segments.length === 0 && (
         <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
-          <p className="font-display text-xl font-medium text-white">
-            No speech detected
-          </p>
+          <p className="font-display text-xl font-medium text-white">No speech detected</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
-            Speechmatics returned an empty transcript for this recording. The
-            audio may have contained no audible speech.
+            Speechmatics returned an empty transcript for this recording. The audio may have
+            contained no audible speech.
           </p>
         </div>
       )}
 
       <div className="space-y-8">
         {paragraphs.map((p) => {
-          const isFocused = focusRefId === p.id
+          const isFocused = focusRefId === p.id;
           return (
             <article
               key={p.id}
               id={`para-${p.id}`}
-              className={cn(
-                'rounded-2xl transition-shadow',
-                isFocused && 'shadow-glow',
-              )}
+              className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
             >
               <div className="mb-1.5 flex items-center gap-3">
-                <time className="text-xs tabular-nums text-desk-500">
-                  {formatMs(p.startMs)}
-                </time>
-<Badge>
-  {p.speaker ? (
-    <EditableSpeakerName
-      name={speakerNameOf(p.speaker)}
-      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
-      readOnly={readOnly}
-    />
-  ) : (
-    'Speaker 1'
-  )}
-</Badge>
+                <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>
+                <Badge>
+                  {p.speaker ? (
+                    <EditableSpeakerName
+                      name={speakerNameOf(p.speaker)}
+                      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
+                      readOnly={readOnly}
+                    />
+                  ) : (
+                    'Speaker 1'
+                  )}
+                </Badge>
               </div>
-              <p
-                data-para={p.id}
-                className="font-display text-[17px] leading-relaxed text-white"
-              >
-                {renderWords(
-                  p.words,
-                  p.text,
-                  query,
-                  p.id,
-                  editing,
-                  saveEdit,
-                  cancelEdit,
-                )}
+              <p data-para={p.id} className="font-display text-[17px] leading-relaxed text-white">
+                {renderWords(p.words, p.text, query, p.id, editing, saveEdit, cancelEdit)}
               </p>
             </article>
-          )
+          );
         })}
       </div>
 
@@ -334,7 +313,7 @@ export function TranscriptView({
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function InlineEditor({
@@ -342,35 +321,35 @@ function InlineEditor({
   onSave,
   onCancel,
 }: {
-  initial: string
-  onSave: (value: string) => void
-  onCancel: () => void
+  initial: string;
+  onSave: (value: string) => void;
+  onCancel: () => void;
 }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const done = useRef(false)
+  const ref = useRef<HTMLSpanElement>(null);
+  const done = useRef(false);
 
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.textContent = initial
-    el.focus()
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const sel = window.getSelection()
-    sel?.removeAllRanges()
-    sel?.addRange(range)
-  }, [initial])
+    const el = ref.current;
+    if (!el) return;
+    el.textContent = initial;
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, [initial]);
 
   const commit = () => {
-    if (done.current) return
-    done.current = true
-    onSave(ref.current?.textContent ?? '')
-  }
+    if (done.current) return;
+    done.current = true;
+    onSave(ref.current?.textContent ?? '');
+  };
   const cancel = () => {
-    if (done.current) return
-    done.current = true
-    onCancel()
-  }
+    if (done.current) return;
+    done.current = true;
+    onCancel();
+  };
 
   return (
     <span
@@ -382,17 +361,17 @@ function InlineEditor({
       spellCheck={false}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault()
-          commit()
+          e.preventDefault();
+          commit();
         } else if (e.key === 'Escape') {
-          e.preventDefault()
-          cancel()
+          e.preventDefault();
+          cancel();
         }
       }}
       onBlur={commit}
       className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-400 bg-honey-400/15 px-0.5 font-display text-[17px] leading-relaxed text-white outline-none"
     />
-  )
+  );
 }
 
 function renderWords(
@@ -404,31 +383,29 @@ function renderWords(
   onSave: (text: string) => void,
   onCancel: () => void,
 ): React.ReactNode {
-  const marked = markedRanges(text, query)
-  const nodes: React.ReactNode[] = []
-  let pos = 0
+  const marked = markedRanges(text, query);
+  const nodes: React.ReactNode[] = [];
+  let pos = 0;
 
-  const coveredHere = editing?.paraId === paraId
+  const coveredHere = editing?.paraId === paraId;
   const coveredSet = coveredHere
-    ? new Set(
-        editing!.covered.map((w) => `${w.segmentIndex}:${w.wordIndex}`),
-      )
-    : null
-  let editorAt = -1
+    ? new Set(editing!.covered.map((w) => `${w.segmentIndex}:${w.wordIndex}`))
+    : null;
+  let editorAt = -1;
   if (coveredSet) {
     words.forEach((w, i) => {
       if (coveredSet.has(`${w.segmentIndex}:${w.wordIndex}`)) {
-        if (editorAt === -1) editorAt = i
+        if (editorAt === -1) editorAt = i;
       }
-    })
+    });
   }
 
-  let needSpace = false
+  let needSpace = false;
   words.forEach((word, i) => {
-    const isCovered = coveredSet?.has(`${word.segmentIndex}:${word.wordIndex}`)
+    const isCovered = coveredSet?.has(`${word.segmentIndex}:${word.wordIndex}`);
 
     if (i === editorAt) {
-      if (needSpace) nodes.push(' ')
+      if (needSpace) nodes.push(' ');
       nodes.push(
         <InlineEditor
           key={`edit-${paraId}`}
@@ -436,21 +413,19 @@ function renderWords(
           onSave={onSave}
           onCancel={onCancel}
         />,
-      )
-      needSpace = true
+      );
+      needSpace = true;
     } else if (!isCovered) {
-      const punct = word.punctuation ?? ''
-      const low = word.confidence != null && word.confidence < LOW_CONFIDENCE
-      const corrected = Boolean(word.corrected)
-      const isMarked =
-        marked !== null &&
-        marked.slice(pos, pos + word.text.length).some(Boolean)
+      const punct = word.punctuation ?? '';
+      const low = word.confidence != null && word.confidence < LOW_CONFIDENCE;
+      const corrected = Boolean(word.corrected);
+      const isMarked = marked !== null && marked.slice(pos, pos + word.text.length).some(Boolean);
       const title = corrected
         ? 'Corrected'
         : low && word.confidence != null
           ? `Confidence ${Math.round(word.confidence * 100)}%`
-          : undefined
-      if (needSpace) nodes.push(' ')
+          : undefined;
+      if (needSpace) nodes.push(' ');
       nodes.push(
         <span
           key={`${paraId}-${i}`}
@@ -459,101 +434,89 @@ function renderWords(
             isMarked && 'bg-honey-400/30',
             low ? 'text-orange-400' : isMarked && 'text-white',
             corrected && 'text-leaf-500',
-            corrected && !isMarked &&
-              'underline decoration-leaf-500/60 underline-offset-2',
-            low && !isMarked &&
-              'underline decoration-orange-400/60 underline-offset-2',
+            corrected && !isMarked && 'underline decoration-leaf-500/60 underline-offset-2',
+            low && !isMarked && 'underline decoration-orange-400/60 underline-offset-2',
           )}
         >
           {word.text}
           {punct}
         </span>,
-      )
-      needSpace = true
+      );
+      needSpace = true;
     }
 
     if (i < words.length - 1) {
-      pos += word.text.length + (word.punctuation ?? '').length + 1
+      pos += word.text.length + (word.punctuation ?? '').length + 1;
     }
-  })
-  return nodes
+  });
+  return nodes;
 }
 
 /** The closest transcript paragraph the current selection lives in. */
 function paragraphElFromSelection(): HTMLElement | null {
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
-  const node = sel.getRangeAt(0).commonAncestorContainer
-  const el = node instanceof Element ? node : node.parentElement
-  return (el?.closest('[data-para]') as HTMLElement | null) ?? null
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const node = sel.getRangeAt(0).commonAncestorContainer;
+  const el = node instanceof Element ? node : node.parentElement;
+  return (el?.closest('[data-para]') as HTMLElement | null) ?? null;
 }
 
 /** Character offsets of the selection within the paragraph's text. */
-function selectionOffsets(
-  el: HTMLElement,
-): { start: number; end: number } | null {
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
-  const range = sel.getRangeAt(0)
+function selectionOffsets(el: HTMLElement): { start: number; end: number } | null {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
   if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) {
-    return null
+    return null;
   }
-  const start = charOffset(el, range.startContainer, range.startOffset)
-  const end = charOffset(el, range.endContainer, range.endOffset)
-  if (start == null || end == null || end <= start) return null
-  return { start, end }
+  const start = charOffset(el, range.startContainer, range.startOffset);
+  const end = charOffset(el, range.endContainer, range.endOffset);
+  if (start == null || end == null || end <= start) return null;
+  return { start, end };
 }
 
-function charOffset(
-  el: HTMLElement,
-  container: Node,
-  offset: number,
-): number | null {
-  const walker = document.createNodeIterator(el, NodeFilter.SHOW_TEXT)
-  let acc = 0
-  let node: Node | null
+function charOffset(el: HTMLElement, container: Node, offset: number): number | null {
+  const walker = document.createNodeIterator(el, NodeFilter.SHOW_TEXT);
+  let acc = 0;
+  let node: Node | null;
   while ((node = walker.nextNode())) {
     if (node === container) {
-      return acc + Math.min(offset, (node.textContent ?? '').length)
+      return acc + Math.min(offset, (node.textContent ?? '').length);
     }
-    acc += (node.textContent ?? '').length
+    acc += (node.textContent ?? '').length;
   }
-  return null
+  return null;
 }
 
 /** Indices of words whose character range overlaps [start, end). */
-function wordsInRange(
-  words: ParagraphWord[],
-  start: number,
-  end: number,
-): number[] {
-  const out: number[] = []
-  let pos = 0
+function wordsInRange(words: ParagraphWord[], start: number, end: number): number[] {
+  const out: number[] = [];
+  let pos = 0;
   words.forEach((w, i) => {
-    const wEnd = pos + w.text.length + (w.punctuation ?? '').length
-    if (wEnd > start && pos < end) out.push(i)
-    pos = wEnd + 1
-  })
-  return out
+    const wEnd = pos + w.text.length + (w.punctuation ?? '').length;
+    if (wEnd > start && pos < end) out.push(i);
+    pos = wEnd + 1;
+  });
+  return out;
 }
 
 function clampX(x: number, width = 160): number {
-  return Math.max(8, Math.min(x, window.innerWidth - width - 8))
+  return Math.max(8, Math.min(x, window.innerWidth - width - 8));
 }
 
 /** true at every character of `text` covered by a query match, or null. */
 function markedRanges(text: string, query: string): boolean[] | null {
-  const q = query.trim()
-  if (!q) return null
-  const lower = text.toLowerCase()
-  const needle = q.toLowerCase()
-  const marked = Array<boolean>(text.length).fill(false)
-  let from = 0
+  const q = query.trim();
+  if (!q) return null;
+  const lower = text.toLowerCase();
+  const needle = q.toLowerCase();
+  const marked = Array<boolean>(text.length).fill(false);
+  let from = 0;
   for (;;) {
-    const idx = lower.indexOf(needle, from)
-    if (idx === -1) break
-    for (let i = idx; i < idx + needle.length; i++) marked[i] = true
-    from = idx + needle.length
+    const idx = lower.indexOf(needle, from);
+    if (idx === -1) break;
+    for (let i = idx; i < idx + needle.length; i++) marked[i] = true;
+    from = idx + needle.length;
   }
-  return marked
+  return marked;
 }

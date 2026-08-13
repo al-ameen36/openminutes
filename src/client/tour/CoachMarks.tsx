@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { TourStep } from './steps'
-import { completeTour, type TourStage } from './storage'
-import { cn } from '~/client/lib/format'
-import { Button } from '~/client/components/ui/Button'
+import type { TourStep } from './steps';
+import { completeTour, type TourStage } from './storage';
+import { cn } from '~/client/lib/format';
+import { Button } from '~/client/components/ui/Button';
 
-type Placement = { left: number; top: number; side: 'above' | 'below' }
+type Placement = { left: number; top: number; side: 'above' | 'below' };
 
-const TOOLTIP_WIDTH = 320
-const TOOLTIP_MARGIN = 8
-const TOOLTIP_GAP = 14
-const SPOTLIGHT_PAD = 8
-const SETTLE_DELAY_MS = 400
+const TOOLTIP_WIDTH = 320;
+const TOOLTIP_MARGIN = 8;
+const TOOLTIP_GAP = 14;
+const SPOTLIGHT_PAD = 8;
+const SETTLE_DELAY_MS = 400;
 
 /**
  * A lightweight coach-marks overlay. Highlights one `[data-tour="…"]` element
@@ -25,127 +25,123 @@ export function CoachMarks({
   accountKey,
   onFinish,
 }: {
-  steps: TourStep[]
-  stage: TourStage
-  accountKey: string
-  onFinish: () => void
+  steps: TourStep[];
+  stage: TourStage;
+  accountKey: string;
+  onFinish: () => void;
 }) {
-  const [index, setIndex] = useState(0)
-  const [rect, setRect] = useState<DOMRect | null>(null)
-  const [placement, setPlacement] = useState<Placement | null>(null)
-  const tooltipRef = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(0);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
-  const step = steps[index]
+  const step = steps[index];
 
   const finish = useCallback(() => {
-    completeTour(stage, accountKey)
-    onFinish()
-  }, [stage, accountKey, onFinish])
+    completeTour(stage, accountKey);
+    onFinish();
+  }, [stage, accountKey, onFinish]);
 
   const next = useCallback(() => {
-    setIndex((i) => (i >= steps.length ? i : i + 1))
-  }, [steps.length])
+    setIndex((i) => (i >= steps.length ? i : i + 1));
+  }, [steps.length]);
 
   const back = useCallback(() => {
-    setIndex((i) => Math.max(0, i - 1))
-  }, [])
+    setIndex((i) => Math.max(0, i - 1));
+  }, []);
 
   // Advance, or wrap up once the last step is left.
   useEffect(() => {
-    if (!step) finish()
-  }, [step, finish])
+    if (!step) finish();
+  }, [step, finish]);
 
   // Measure the target when the step changes (after the page settles).
   useEffect(() => {
-    if (!step) return
-    let cancelled = false
-    const target = document.querySelector<HTMLElement>(
-      `[data-tour="${step.target}"]`,
-    )
+    if (!step) return;
+    let cancelled = false;
+    const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     if (!target) {
-      setIndex((i) => i + 1)
-      return
+      setIndex((i) => i + 1);
+      return;
     }
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     const measure = () => {
-      if (cancelled) return
-      setRect(target.getBoundingClientRect())
-    }
-    const timer = window.setTimeout(measure, SETTLE_DELAY_MS)
+      if (cancelled) return;
+      setRect(target.getBoundingClientRect());
+    };
+    const timer = window.setTimeout(measure, SETTLE_DELAY_MS);
     return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [step])
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [step]);
 
   // Keep the spotlight glued to the target while the page scrolls/resizes.
   useEffect(() => {
-    if (!step) return
-    let raf = 0
-    const target = document.querySelector<HTMLElement>(
-      `[data-tour="${step.target}"]`,
-    )
+    if (!step) return;
+    let raf = 0;
+    const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     const measure = () => {
-      raf = 0
-      if (target) setRect(target.getBoundingClientRect())
-    }
+      raf = 0;
+      if (target) setRect(target.getBoundingClientRect());
+    };
     const onScrollResize = () => {
-      if (!raf) raf = requestAnimationFrame(measure)
-    }
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
     window.addEventListener('scroll', onScrollResize, {
       capture: true,
       passive: true,
-    })
-    window.addEventListener('resize', onScrollResize)
+    });
+    window.addEventListener('resize', onScrollResize);
     return () => {
-      window.removeEventListener('scroll', onScrollResize, { capture: true })
-      window.removeEventListener('resize', onScrollResize)
-      if (raf) cancelAnimationFrame(raf)
-    }
-  }, [step])
+      window.removeEventListener('scroll', onScrollResize, { capture: true });
+      window.removeEventListener('resize', onScrollResize);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [step]);
 
   // Position the tooltip beside the spotlight.
   useLayoutEffect(() => {
     if (!rect) {
-      setPlacement(null)
-      return
+      setPlacement(null);
+      return;
     }
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    const height = tooltipRef.current?.offsetHeight ?? 190
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const height = tooltipRef.current?.offsetHeight ?? 190;
     const left = Math.min(
       Math.max(rect.left + rect.width / 2 - TOOLTIP_WIDTH / 2, TOOLTIP_MARGIN),
       vw - TOOLTIP_WIDTH - TOOLTIP_MARGIN,
-    )
-    const spaceBelow = vh - rect.bottom - TOOLTIP_GAP
-    const spaceAbove = rect.top - TOOLTIP_GAP
-    const side = spaceBelow >= height || spaceBelow >= spaceAbove ? 'below' : 'above'
+    );
+    const spaceBelow = vh - rect.bottom - TOOLTIP_GAP;
+    const spaceAbove = rect.top - TOOLTIP_GAP;
+    const side = spaceBelow >= height || spaceBelow >= spaceAbove ? 'below' : 'above';
     const top =
       side === 'below'
         ? Math.min(rect.bottom + TOOLTIP_GAP, vh - height - TOOLTIP_MARGIN)
-        : Math.max(rect.top - TOOLTIP_GAP - height, TOOLTIP_MARGIN)
-    setPlacement({ left, top, side })
-  }, [rect, index])
+        : Math.max(rect.top - TOOLTIP_GAP - height, TOOLTIP_MARGIN);
+    setPlacement({ left, top, side });
+  }, [rect, index]);
 
   // Keyboard controls + focus the card so key events land predictably.
   useEffect(() => {
-    if (!step) return
+    if (!step) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') finish()
-      else if (e.key === 'ArrowRight' || e.key === 'Enter') next()
-      else if (e.key === 'ArrowLeft') back()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [step, next, back, finish])
+      if (e.key === 'Escape') finish();
+      else if (e.key === 'ArrowRight' || e.key === 'Enter') next();
+      else if (e.key === 'ArrowLeft') back();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step, next, back, finish]);
 
   useEffect(() => {
-    tooltipRef.current?.focus()
-  }, [index])
+    tooltipRef.current?.focus();
+  }, [index]);
 
-  if (!step) return null
+  if (!step) return null;
 
-  const last = index === steps.length - 1
+  const last = index === steps.length - 1;
 
   return (
     <div className="fixed inset-0 z-[60]">
@@ -194,17 +190,13 @@ export function CoachMarks({
           />
 
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-display text-lg font-medium text-white">
-              {step.title}
-            </h2>
+            <h2 className="font-display text-lg font-medium text-white">{step.title}</h2>
             <span className="shrink-0 text-xs tabular-nums text-desk-500">
               {index + 1} / {steps.length}
             </span>
           </div>
 
-          <p className="mt-2 text-sm leading-relaxed text-desk-400">
-            {step.body}
-          </p>
+          <p className="mt-2 text-sm leading-relaxed text-desk-400">{step.body}</p>
 
           <div className="mt-5 flex items-center justify-between gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={finish}>
@@ -232,5 +224,5 @@ export function CoachMarks({
         </div>
       )}
     </div>
-  )
+  );
 }

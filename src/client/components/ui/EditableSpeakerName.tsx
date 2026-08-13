@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, Edit2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react';
+import { Check, Edit2, X } from 'lucide-react';
 
 /**
  * A compact click-to-edit speaker name. The displayed name is the resolved
@@ -11,41 +11,41 @@ export function EditableSpeakerName({
   onSave,
   readOnly = false,
 }: {
-  name: string
-  onSave: (name: string) => void
-  readOnly?: boolean
+  name: string;
+  onSave: (name: string) => void;
+  readOnly?: boolean;
 }) {
-  const [editing, setEditing] = useState(false)
-  const [value, setValue] = useState(name)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const done = useRef(false)
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
 
   useEffect(() => {
     if (editing) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
+      inputRef.current?.focus();
+      inputRef.current?.select();
     }
-  }, [editing])
+  }, [editing]);
 
   const startEditing = () => {
-    done.current = false
-    setValue(name)
-    setEditing(true)
-  }
+    done.current = false;
+    setValue(name);
+    setEditing(true);
+  };
 
   const commit = () => {
-    if (done.current) return
-    done.current = true
-    const trimmed = value.trim()
-    if (trimmed && trimmed !== name) onSave(trimmed)
-    setEditing(false)
-  }
+    if (done.current) return;
+    done.current = true;
+    const trimmed = value.trim();
+    if (trimmed && trimmed !== name) onSave(trimmed);
+    setEditing(false);
+  };
 
   const cancel = () => {
-    if (done.current) return
-    done.current = true
-    setEditing(false)
-  }
+    if (done.current) return;
+    done.current = true;
+    setEditing(false);
+  };
 
   if (editing) {
     return (
@@ -57,11 +57,11 @@ export function EditableSpeakerName({
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
+              e.preventDefault();
+              commit();
             } else if (e.key === 'Escape') {
-              e.preventDefault()
-              cancel()
+              e.preventDefault();
+              cancel();
             }
           }}
           onBlur={commit}
@@ -88,11 +88,11 @@ export function EditableSpeakerName({
           <X className="size-3" aria-hidden />
         </button>
       </span>
-    )
+    );
   }
 
   if (readOnly) {
-    return <span>{name}</span>
+    return <span>{name}</span>;
   }
 
   return (
@@ -108,5 +108,5 @@ export function EditableSpeakerName({
         aria-hidden
       />
     </button>
-  )
+  );
 }

@@ -1,5 +1,5 @@
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * Central, typed access to runtime configuration. Every knob reads from the
@@ -8,26 +8,22 @@ import { join } from 'node:path'
  */
 
 function str(name: string, fallback: string): string {
-  const value = process.env[name]
-  return value === undefined || value === '' ? fallback : value
+  const value = process.env[name];
+  return value === undefined || value === '' ? fallback : value;
 }
 
 function int(name: string, fallback: number): number {
-  const raw = process.env[name]
-  if (raw === undefined || raw === '') return fallback
-  const parsed = Number(raw)
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error(
-      `Invalid value for ${name}: expected a positive number, got "${raw}".`,
-    )
+    throw new Error(`Invalid value for ${name}: expected a positive number, got "${raw}".`);
   }
-  return Math.round(parsed)
+  return Math.round(parsed);
 }
 
 /** Supabase is wired up when the project URL and publishable key are both set. */
-const supabaseEnabled = Boolean(
-  str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''),
-)
+const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''));
 
 export const config = {
   speechmatics: {
@@ -53,7 +49,7 @@ export const config = {
      * live in Supabase (RLS) and local jobs.json is not used. 'local'
      * otherwise: the local jobs.json snapshot.
      */
-    mode: supabaseEnabled ? 'supabase' : 'local' as 'supabase' | 'local',
+    mode: supabaseEnabled ? 'supabase' : ('local' as 'supabase' | 'local'),
   },
   audio: {
     /** ffmpeg binary used to convert uploads to the optimal 16 kHz mono WAV input. */
@@ -83,4 +79,4 @@ export const config = {
     /** Model id sent to the chat completions endpoint. */
     model: str('OPENAI_MODEL', 'gpt-4o-mini'),
   },
-}
+};
