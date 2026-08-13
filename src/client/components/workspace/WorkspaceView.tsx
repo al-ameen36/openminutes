@@ -27,6 +27,10 @@ export function WorkspaceView({
   renameError = null,
   aiEnabled = false,
   aiTemplates = [],
+  structuredMinutesStale = false,
+  structuredMinutesLoading = false,
+  structuredMinutesError = null,
+  onGenerateStructured,
 }: {
   job: Job
   minutes: MeetingMinutes
@@ -42,6 +46,10 @@ export function WorkspaceView({
   renameError?: string | null
   aiEnabled?: boolean
   aiTemplates?: string[]
+  structuredMinutesStale?: boolean
+  structuredMinutesLoading?: boolean
+  structuredMinutesError?: string | null
+  onGenerateStructured?: () => void
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
@@ -184,6 +192,10 @@ export function WorkspaceView({
               aiEnabled={aiEnabled}
               aiTemplates={aiTemplates}
               jobId={job.id}
+              structuredMinutesStale={structuredMinutesStale}
+              structuredMinutesLoading={structuredMinutesLoading}
+              structuredMinutesError={structuredMinutesError}
+              onGenerateStructured={onGenerateStructured}
             />
           </div>
         ) : (

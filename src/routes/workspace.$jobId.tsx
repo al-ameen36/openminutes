@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQueryClient, useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
-import type { MeetingMinutes, Transcript } from '~/shared/types'
+import type { Job, MeetingMinutes, Transcript } from '~/shared/types'
 import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { fetchStructuredMinutes } from '~/client/lib/api'
 import { titleFromFilename } from '~/client/lib/format'
@@ -48,12 +48,33 @@ function WorkspacePage() {
     }
   }, [job, transcript])
 
-  const { data: structuredMinutesData } = useQuery({
-    queryKey: ['job', jobId, 'structured-minutes'],
-    queryFn: () => fetchStructuredMinutes(jobId),
-    enabled: !!appConfig.aiEnabled && !!transcript,
-    staleTime: Infinity,
+  // Structured minutes are persisted on the job server-side. We fetch (and
+  // generate) them automatically once per job, then only on explicit request.
+  const generateMinutes = useMutation({
+    mutationFn: (regenerate: boolean) =>
+      fetchStructuredMinutes(jobId, { regenerate }),
+    onSuccess: (minutes) => {
+      queryClient.setQueryData<Job>(['job', jobId], (old) =>
+        old
+          ? { ...old, structuredMinutes: minutes, structuredMinutesStale: false }
+          : old,
+      )
+    },
   })
+
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (autoStarted.current) return
+    if (!appConfig.aiEnabled || job?.status !== 'completed' || !job.transcript) {
+      return
+    }
+    if (job.structuredMinutes) return
+    autoStarted.current = true
+    generateMinutes.mutate(false)
+  }, [appConfig.aiEnabled, job, generateMinutes])
+
+  const structuredMinutes = job?.structuredMinutes ?? null
+  const structuredMinutesStale = job?.structuredMinutesStale ?? false
 
   const displayTitle = useMemo(
     () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
@@ -61,9 +82,14 @@ function WorkspacePage() {
   )
 
   const activeMinutes = useMemo(
-    () => structuredMinutesData ?? emptyMinutes(displayTitle),
-    [structuredMinutesData, displayTitle],
+    () => structuredMinutes ?? emptyMinutes(displayTitle),
+    [structuredMinutes, displayTitle],
   )
+
+  const handleGenerateStructured = useCallback(() => {
+    const regenerate = Boolean(structuredMinutes)
+    generateMinutes.mutate(regenerate)
+  }, [structuredMinutes, generateMinutes])
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
@@ -168,6 +194,10 @@ function WorkspacePage() {
         renameError={renameError}
         aiEnabled={appConfig.aiEnabled}
         aiTemplates={appConfig.aiTemplates}
+        structuredMinutesStale={structuredMinutesStale}
+        structuredMinutesLoading={generateMinutes.isPending}
+        structuredMinutesError={generateMinutes.error?.message ?? null}
+        onGenerateStructured={handleGenerateStructured}
       />
     )
   }

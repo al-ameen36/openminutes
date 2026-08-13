@@ -49,6 +49,10 @@ export type Job = {
   /** Overrides the auto-detected speaker name for a label, e.g. { S1: "Ada" }. */
   speakerNames: Record<string, string>
   transcript: Transcript | null
+  /** LLM-generated structured minutes, persisted once per job. */
+  structuredMinutes: MeetingMinutes | null
+  /** True when the transcript changed after structuredMinutes were generated. */
+  structuredMinutesStale: boolean
   error: JobError | null
   createdAt: string
   updatedAt: string

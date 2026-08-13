@@ -1,14 +1,20 @@
 import {
-  CalendarDays,
+  AlertTriangle,
   CornerDownRight,
+  RefreshCcw,
   SquareCheck,
 } from "lucide-react";
 
 import type { MeetingMinutes } from "~/shared/types";
-import { speakerDisplayName } from "~/client/lib/format";
+import { cn, speakerDisplayName } from "~/client/lib/format";
 
 import { useAiMinutes } from "./minutes/useAiMinutes";
-import { AiDraftsSection } from "./minutes/AiDraftsSection";
+import {
+  AiDraftsSection,
+  CopyDownloadActions,
+  TemplateMenu,
+} from "./minutes/AiDraftsSection";
+import type { AiTemplateState } from "./minutes/useAiMinutes";
 import { Section, PointRow } from "./minutes/Section";
 
 export function MinutesView({
@@ -18,6 +24,10 @@ export function MinutesView({
   aiEnabled = false,
   aiTemplates = [],
   jobId,
+  structuredMinutesStale = false,
+  structuredMinutesLoading = false,
+  structuredMinutesError = null,
+  onGenerateStructured,
 }: {
   minutes: MeetingMinutes;
   speakerNames: Record<string, string>;
@@ -25,6 +35,10 @@ export function MinutesView({
   aiEnabled?: boolean;
   aiTemplates?: string[];
   jobId?: string;
+  structuredMinutesStale?: boolean;
+  structuredMinutesLoading?: boolean;
+  structuredMinutesError?: string | null;
+  onGenerateStructured?: () => void;
 }) {
   const ai = useAiMinutes(aiTemplates, jobId, minutes);
 
@@ -42,15 +56,30 @@ export function MinutesView({
 
   return (
     <div className="mx-auto max-w-2xl space-y-8">
+      {aiEnabled && (
+        <InsightsBar
+          hasContent={anyContent}
+          stale={structuredMinutesStale}
+          loading={structuredMinutesLoading}
+          error={structuredMinutesError}
+          onGenerate={onGenerateStructured}
+          aiTemplates={aiTemplates}
+          aiState={ai.aiState}
+          aiLoading={ai.anyLoading}
+          onUseTemplate={(t) => void ai.generateAi(t)}
+          generatedTemplates={ai.generatedTemplates}
+          hasAnyResult={ai.hasAnyResult}
+          copiedId={ai.copiedId}
+          onCopy={ai.copyAi}
+          onDownload={(t) => void ai.downloadAi(t)}
+        />
+      )}
+
       {aiEnabled && aiTemplates.length > 0 && (
         <AiDraftsSection
           aiTemplates={aiTemplates}
           aiState={ai.aiState}
           copiedId={ai.copiedId}
-          anyLoading={ai.anyLoading}
-          generatedTemplates={ai.generatedTemplates}
-          hasAnyResult={ai.hasAnyResult}
-          onGenerate={(t) => void ai.generateAi(t)}
           onCopy={ai.copyAi}
           onDownload={(t) => void ai.downloadAi(t)}
         />
@@ -58,18 +87,6 @@ export function MinutesView({
 
       {anyContent && (
         <>
-          {minutes.date && (
-            <Section eyebrow="Date">
-              <p className="inline-flex items-center gap-2 text-[15px] text-white/85">
-                <CalendarDays className="size-4 text-desk-500" aria-hidden />
-                {minutes.date.text}
-                {minutes.date.certainty === "approximate" && (
-                  <span className="text-sm text-desk-500">(approximate)</span>
-                )}
-              </p>
-            </Section>
-          )}
-
           {minutes.discussionPoints.length > 0 && (
             <Section eyebrow="Key discussion points">
               <ul className="space-y-5">
@@ -168,7 +185,7 @@ export function MinutesView({
         </>
       )}
 
-      {!anyContent && (
+      {!anyContent && !aiEnabled && (
         <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
           <p className="font-display text-xl font-medium text-white">
             No structured content found
@@ -181,5 +198,97 @@ export function MinutesView({
         </div>
       )}
     </div>
+  );
+}
+
+function InsightsBar({
+  hasContent,
+  stale,
+  loading,
+  error,
+  onGenerate,
+  aiTemplates,
+  aiState,
+  aiLoading,
+  onUseTemplate,
+  generatedTemplates,
+  hasAnyResult,
+  copiedId,
+  onCopy,
+  onDownload,
+}: {
+  hasContent: boolean;
+  stale: boolean;
+  loading: boolean;
+  error: string | null;
+  onGenerate: (() => void) | undefined;
+  aiTemplates: string[];
+  aiState: Record<string, AiTemplateState>;
+  aiLoading: boolean;
+  onUseTemplate: (template: string) => void;
+  generatedTemplates: string[];
+  hasAnyResult: boolean;
+  copiedId: string | null;
+  onCopy: (template: string) => void;
+  onDownload: (template: string) => void;
+}) {
+  const buttonLabel = loading
+    ? "Generating…"
+    : hasContent
+      ? "Regenerate insights"
+      : "Generate insights";
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {onGenerate && (
+            <button
+              type="button"
+              onClick={onGenerate}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-full border border-honey-400/40 bg-honey-400/10 px-4 py-2 text-sm font-medium text-honey-300 transition-colors hover:bg-honey-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCcw
+                className={cn("size-4", loading && "animate-spin")}
+                aria-hidden
+              />
+              {buttonLabel}
+            </button>
+          )}
+
+          {aiTemplates.length > 0 && (
+            <TemplateMenu
+              aiTemplates={aiTemplates}
+              aiState={aiState}
+              anyLoading={aiLoading}
+              onGenerate={onUseTemplate}
+            />
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          {stale && !loading && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-honey-400/30 bg-honey-400/10 px-3 py-1.5 text-xs text-honey-300">
+              <AlertTriangle className="size-3" aria-hidden />
+              Transcript was edited — regenerate for the latest version.
+            </span>
+          )}
+
+          <CopyDownloadActions
+            generatedTemplates={generatedTemplates}
+            hasAnyResult={hasAnyResult}
+            copiedId={copiedId}
+            onCopy={onCopy}
+            onDownload={onDownload}
+          />
+        </div>
+      </div>
+      {error && (
+        <p className="rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-2 text-xs text-berry-400">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

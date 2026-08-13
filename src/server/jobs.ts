@@ -41,6 +41,10 @@ for (const restored of loadJobsOnBoot()) {
   // Ensure fields exist for jobs persisted before the rename/speaker features.
   if (restored.title === undefined) restored.title = null
   if (restored.speakerNames === undefined) restored.speakerNames = {}
+  if (restored.structuredMinutes === undefined) {
+    restored.structuredMinutes = null
+    restored.structuredMinutesStale = false
+  }
   jobs.set(restored.id, restored)
 }
 
@@ -96,6 +100,8 @@ export function createJob(input: {
     title: null,
     speakerNames: {},
     status: 'queued',
+    structuredMinutes: null,
+    structuredMinutesStale: false,
     audio: {
       ...input,
       durationMs: null,
@@ -152,6 +158,22 @@ export function updateJobTranscript(
   const job = jobs.get(id)
   if (!job || job.status !== 'completed' || !transcript) return false
   job.transcript = transcript
+  // A corrected transcript invalidates whatever structured minutes exist.
+  if (job.structuredMinutes) job.structuredMinutesStale = true
+  job.updatedAt = new Date().toISOString()
+  queueSave(jobsSnapshot)
+  return true
+}
+
+/** Stores freshly generated structured minutes for a job. */
+export function updateStructuredMinutes(
+  id: string,
+  minutes: NonNullable<Job['structuredMinutes']>,
+): boolean {
+  const job = jobs.get(id)
+  if (!job) return false
+  job.structuredMinutes = minutes
+  job.structuredMinutesStale = false
   job.updatedAt = new Date().toISOString()
   queueSave(jobsSnapshot)
   return true

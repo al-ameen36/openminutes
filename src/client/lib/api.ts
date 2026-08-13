@@ -211,15 +211,18 @@ export async function generateAiMinutes(
   return (await res.json()) as GeneratedMinutes
 }
 
-/** Asks the server to generate structured meeting minutes using the LLM. */
+/** Fetches persisted structured minutes, generating them on first request.
+ * Pass regenerate: true to force a fresh LLM pass. */
 export async function fetchStructuredMinutes(
   jobId: string,
+  options: { regenerate?: boolean } = {},
 ): Promise<MeetingMinutes> {
   const res = await fetch(
     `/api/jobs/${encodeURIComponent(jobId)}/structured-minutes`,
     {
       method: 'POST',
-      headers: authHeaders(),
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ regenerate: options.regenerate ?? false }),
     },
   )
   if (!res.ok) await readError(res)

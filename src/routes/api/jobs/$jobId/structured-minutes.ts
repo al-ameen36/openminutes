@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { requireAuth } from '~/server/auth'
-import { getJob } from '~/server/jobs'
+import {
+  getJob,
+  updateStructuredMinutes,
+} from '~/server/jobs'
 import { generateStructuredMinutes } from '~/server/llm'
 
 export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
@@ -36,12 +39,25 @@ export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
           )
         }
 
+        let regenerate = false
+        try {
+          const body = (await request.json()) as { regenerate?: boolean }
+          regenerate = body?.regenerate === true
+        } catch {
+          // Empty body means "give me the stored result if there is one".
+        }
+
+        if (job.structuredMinutes && !regenerate) {
+          return Response.json(job.structuredMinutes)
+        }
+
         try {
           const minutes = await generateStructuredMinutes({
             title: job.title ?? job.audio.filename,
             transcript: job.transcript,
             speakerNames: job.speakerNames,
           })
+          updateStructuredMinutes(job.id, minutes)
           return Response.json(minutes)
         } catch (err) {
           if (err instanceof Error) {
