@@ -78,10 +78,6 @@ function LandingPage() {
             {auth.status === 'signed-in' && (
               <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} />
             )}
-            <span className="hidden items-center gap-1.5 text-xs text-desk-400 sm:inline-flex">
-              <ShieldCheck className="size-3.5" aria-hidden />
-              Audio processed on the server
-            </span>
           </div>
         </header>
 
@@ -140,10 +136,17 @@ function LandingPage() {
         )}
 
         <footer
-          className="fade-up flex items-center justify-between text-xs text-desk-500"
+          className="fade-up flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-desk-500"
           style={{ animationDelay: '360ms' }}
         >
-          <span>{SUPPORTED_AUDIO_UPPER}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="size-3.5" aria-hidden />
+            Audio processed on the server
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <FileAudio className="size-3.5" aria-hidden />
+            {SUPPORTED_AUDIO_UPPER}
+          </span>
           <span>Powered by Speechmatics</span>
         </footer>
       </div>
