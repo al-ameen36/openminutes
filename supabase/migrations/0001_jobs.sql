@@ -14,7 +14,22 @@
 -- Run once against the project:
 --   supabase db push   (or paste into Dashboard -> SQL editor)
 
-create extension if not exists pgcrypto;
+-- pgcrypto provides crypt()/gen_salt('bf') for share password hashes. Supabase
+-- installs extensions into the `extensions` schema (plain Postgres has no such
+-- schema, so we make sure it exists). `CREATE EXTENSION IF NOT EXISTS
+-- ... WITH SCHEMA` is a NO-OP when the extension is already installed in a
+-- different schema, so we additionally MOVE it to `extensions` - that way the
+-- function bodies below (whose search_path is `public, extensions`) can always
+-- resolve crypt(). Safe to re-run: moving an already-moved extension is a no-op.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+do $$
+begin
+    if exists (select 1 from pg_catalog.pg_extension where extname = 'pgcrypto') then
+        execute 'alter extension pgcrypto set schema extensions';
+    end if;
+end
+$$;
 
 create table if not exists public.jobs (
     id                    uuid        primary key,
@@ -31,7 +46,9 @@ create index if not exists jobs_owner_id_idx on public.jobs (owner_id);
 alter table public.jobs enable row level security;
 
 -- The server acts as the signing-in account (verified access token in the
--- Authorization header), so rows are scoped to that account.
+-- Authorization header), so rows are scoped to that account. Dropped first so
+-- the migration can be re-run after a partial failure.
+drop policy if exists "own jobs" on public.jobs;
 create policy "own jobs"
     on public.jobs
     for all
@@ -61,7 +78,7 @@ create or replace function public.get_shared_job(p_token text)
 returns jsonb
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 stable
 as $$
     select public.openminutes_public_job(j)
@@ -74,7 +91,7 @@ create or replace function public.verify_share_password(p_token text, p_password
 returns boolean
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 stable
 as $$
     select coalesce((
@@ -96,7 +113,7 @@ create or replace function public.write_shared_job(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     r public.jobs;
