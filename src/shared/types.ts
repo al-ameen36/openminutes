@@ -26,6 +26,14 @@ export type Transcript = {
   createdAt: string;
 };
 
+/** One user correction to a transcript: who changed it and when. */
+export type TranscriptEdit = {
+  /** When the edit happened (ISO timestamp). */
+  at: string;
+  /** The editor's account email, or null when unknown (guest/legacy mode). */
+  by: string | null;
+};
+
 export type JobStatus = 'queued' | 'transcribing' | 'completed' | 'failed';
 
 export type JobError = {
@@ -52,6 +60,8 @@ export type Job = {
   /** Overrides the auto-detected speaker name for a label, e.g. { S1: "Ada" }. */
   speakerNames: Record<string, string>;
   transcript: Transcript | null;
+  /** Every user correction to the transcript, newest first. */
+  transcriptEdits: TranscriptEdit[];
   /** LLM-generated structured minutes, persisted once per job. */
   structuredMinutes: MeetingMinutes | null;
   /** True when the transcript changed after structuredMinutes were generated. */

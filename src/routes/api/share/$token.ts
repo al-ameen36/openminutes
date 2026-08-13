@@ -4,6 +4,7 @@ import type { Transcript } from '~/shared/types';
 import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs';
 import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions';
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
+import { tryAuthenticate } from '~/server/auth';
 import { config } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 
@@ -68,10 +69,19 @@ export const Route = createFileRoute('/api/share/$token')({
             if (validated.value.transcript != null && job.status !== 'completed') {
               return notTranscribed();
             }
+            const changes = { ...validated.value } as Record<string, unknown>;
+            // The SQL write records who made the transcript change and when.
+            if (changes.transcript) {
+              const editor = await tryAuthenticate(request);
+              changes.transcriptEdit = {
+                by: editor?.email ?? null,
+                at: new Date().toISOString(),
+              };
+            }
             const updated = await writeSharedJob(
               params.token,
               request.headers.get('x-share-password'),
-              validated.value,
+              changes,
             );
             if (!updated) {
               return Response.json(
@@ -87,7 +97,8 @@ export const Route = createFileRoute('/api/share/$token')({
             return Response.json(updated);
           }
 
-          const result = patchJob(job, body);
+          const editor = (await tryAuthenticate(request))?.email ?? null;
+          const result = patchJob(job, body, editor);
           return result.ok ? Response.json(result.value) : result.response;
         });
       },

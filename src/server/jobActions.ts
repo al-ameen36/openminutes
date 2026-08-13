@@ -97,9 +97,14 @@ export function validatePatch(
 /**
  * Validates and applies a patch (title / transcript / speaker names) to a job.
  * Returns an error Response when the body is invalid; the job is never left in
- * a partially-applied state.
+ * a partially-applied state. `editedBy` (the account email, or null) records
+ * who corrected the transcript, when a transcript is part of the patch.
  */
-export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJob> {
+export function patchJob(
+  job: StoredJob,
+  body: PatchBody,
+  editedBy?: string | null,
+): ActionResult<PublicJob> {
   const validated = validatePatch(body);
   if (!validated.ok) return validated;
 
@@ -116,7 +121,7 @@ export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJo
   if (speakerNames !== undefined) {
     if (updateSpeakerNames(job.id, speakerNames)) updated = true;
   }
-  if (transcript !== undefined && updateJobTranscript(job.id, transcript)) {
+  if (transcript !== undefined && updateJobTranscript(job.id, transcript, editedBy)) {
     updated = true;
   }
 

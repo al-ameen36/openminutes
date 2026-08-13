@@ -86,6 +86,21 @@ export function formatDay(iso: string): string {
   });
 }
 
+/** "just now", "7m ago", "3h ago", "2d ago" or the date, from an ISO timestamp. */
+export function formatRelativeTime(iso: string, now = Date.now()): string {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return '';
+  const diff = now - time;
+  if (diff < 45_000) return 'just now';
+  const minutes = Math.round(diff / 60_000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return formatDay(iso);
+}
+
 /** "S1" -> "Speaker 1"; leaves non-numeric labels untouched. */
 export function speakerLabel(label: string): string {
   const n = Number.parseInt(label.replace(/\D/g, ''), 10);

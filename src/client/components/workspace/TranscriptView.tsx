@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, PenLine, Search } from 'lucide-react';
 
-import type { Transcript } from '~/shared/types';
+import type { Transcript, TranscriptEdit } from '~/shared/types';
 import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel';
-import { cn, formatMs, speakerDisplayName } from '~/client/lib/format';
+import { cn, formatMs, formatRelativeTime, speakerDisplayName } from '~/client/lib/format';
 import { Badge } from '~/client/components/ui/Badge';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
 
@@ -34,6 +34,7 @@ export function TranscriptView({
   speakerNames,
   onRenameSpeaker,
   readOnly = false,
+  transcriptEdits = [],
 }: {
   transcript: Transcript;
   focusRefId: number | null;
@@ -42,12 +43,15 @@ export function TranscriptView({
   speakerNames: Record<string, string>;
   onRenameSpeaker: (label: string, name: string) => void;
   readOnly?: boolean;
+  /** Who changed the transcript and when, newest first. */
+  transcriptEdits?: TranscriptEdit[];
 }) {
   const paragraphs = useMemo(() => toParagraphs(transcript.segments), [transcript.segments]);
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState(0);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo<Match[]>(() => {
@@ -100,6 +104,15 @@ export function TranscriptView({
     window.addEventListener('scroll', dismiss, true);
     return () => window.removeEventListener('scroll', dismiss, true);
   }, []);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHistoryOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [historyOpen]);
 
   const goNext = () => setCurrent((c) => (c + 1) % Math.max(1, matches.length));
   const goPrev = () => setCurrent((c) => (c - 1 + matches.length) % Math.max(1, matches.length));
@@ -250,6 +263,65 @@ export function TranscriptView({
             Select any text to correct it in place — corrections appear in{' '}
             <span className="font-medium text-leaf-500">green</span>.
           </p>
+        )}
+        {transcriptEdits.length > 0 && (
+          <div className="relative mt-2 pl-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-desk-500">
+              <span className="inline-flex items-center gap-1.5">
+                <PenLine className="size-3.5 text-desk-500" aria-hidden />
+                Edited by{' '}
+                <span className="font-medium text-white">{transcriptEdits[0].by ?? 'Guest'}</span> ·{' '}
+                {formatRelativeTime(transcriptEdits[0].at)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((open) => !open)}
+                aria-expanded={historyOpen}
+                aria-haspopup="true"
+                aria-label="Transcript edit history"
+                className="inline-flex items-center gap-1 rounded-full border border-desk-line bg-white/5 px-2 py-0.5 font-medium text-desk-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                {transcriptEdits.length} {transcriptEdits.length === 1 ? 'edit' : 'edits'}
+                <ChevronDown
+                  className={cn('size-3 transition-transform', historyOpen && 'rotate-180')}
+                  aria-hidden
+                />
+              </button>
+            </div>
+
+            {historyOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close edit history"
+                  className="fixed inset-0 z-40 cursor-default"
+                  onClick={() => setHistoryOpen(false)}
+                />
+                <div
+                  role="dialog"
+                  aria-label="Transcript edit history"
+                  className="absolute left-0 top-full z-50 mt-2 w-80 max-w-full rounded-xl border border-desk-line bg-desk-800 p-1.5 shadow-raise"
+                >
+                  <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+                    Edit history
+                  </p>
+                  <ul className="max-h-56 overflow-y-auto">
+                    {transcriptEdits.map((e, i) => (
+                      <li
+                        key={`${e.at}-${i}`}
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="truncate font-medium text-white">{e.by ?? 'Guest'}</span>
+                        <time className="shrink-0 tabular-nums text-desk-500">
+                          {formatEditTime(e.at)}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </div>
         )}
       </div>
 
@@ -519,4 +591,17 @@ function markedRanges(text: string, query: string): boolean[] | null {
     from = idx + needle.length;
   }
   return marked;
+}
+
+/** "12 Aug 2026, 14:32" for an ISO edit timestamp; empty string when invalid. */
+function formatEditTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }

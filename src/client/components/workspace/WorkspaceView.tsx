@@ -259,6 +259,7 @@ export function WorkspaceView({
               speakerNames={job.speakerNames}
               onRenameSpeaker={onRenameSpeaker}
               readOnly={readOnly}
+              transcriptEdits={job.transcriptEdits}
             />
           </div>
         )}

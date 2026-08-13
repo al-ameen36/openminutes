@@ -98,7 +98,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
           );
         }
 
-        const result = patchJob(job, body);
+        const result = patchJob(job, body, auth.email);
         return result.ok ? Response.json(result.value) : result.response;
       },
     },

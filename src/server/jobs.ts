@@ -108,6 +108,7 @@ function finalizeRestored(restored: StoredJob): StoredJob {
     job.structuredMinutes = null;
     job.structuredMinutesStale = false;
   }
+  if (job.transcriptEdits === undefined) job.transcriptEdits = [];
   if (job.shareToken === undefined || job.sharePasswordHash === undefined) {
     job.shareToken = null;
     job.sharePasswordHash = null;
@@ -178,6 +179,7 @@ export function createJob(input: {
       filePath: '',
     },
     transcript: null,
+    transcriptEdits: [],
     error: null,
     createdAt: now,
     updatedAt: now,
@@ -324,13 +326,24 @@ export async function listJobs(ownerId: string | null): Promise<JobSummary[]> {
     }));
 }
 
-/** Replaces the transcript of a completed job (used for user corrections). */
-export function updateJobTranscript(id: string, transcript: Job['transcript']): boolean {
+const TRANSCRIPT_EDIT_HISTORY_LIMIT = 100;
+
+/** Replaces the transcript of a completed job (used for user corrections),
+ * recording who made the change and when. */
+export function updateJobTranscript(
+  id: string,
+  transcript: Job['transcript'],
+  editedBy?: string | null,
+): boolean {
   const job = jobs.get(id);
   if (!job || job.status !== 'completed' || !transcript) return false;
   job.transcript = transcript;
   // A corrected transcript invalidates whatever structured minutes exist.
   if (job.structuredMinutes) job.structuredMinutesStale = true;
+  job.transcriptEdits = [
+    { by: editedBy ?? null, at: new Date().toISOString() },
+    ...(job.transcriptEdits ?? []),
+  ].slice(0, TRANSCRIPT_EDIT_HISTORY_LIMIT);
   job.updatedAt = new Date().toISOString();
   persist(job.id);
   return true;
@@ -489,6 +502,7 @@ export function toPublicJob(job: StoredJob): PublicJob {
     status: job.status,
     speakerNames: job.speakerNames,
     transcript: job.transcript,
+    transcriptEdits: job.transcriptEdits,
     structuredMinutes: job.structuredMinutes,
     structuredMinutesStale: job.structuredMinutesStale,
     shareToken: job.shareToken,

@@ -10,6 +10,7 @@ const job: StoredJob = {
   status: 'completed',
   speakerNames: { S1: 'Ada' },
   transcript: null,
+  transcriptEdits: [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }],
   structuredMinutes: null,
   structuredMinutesStale: false,
   shareToken: 'share-tok',
@@ -49,6 +50,8 @@ describe('job row serialization', () => {
     expect(rebuilt.speakerNames).toEqual(job.speakerNames);
     expect(rebuilt.audio.filename).toBe(job.audio.filename);
     expect(rebuilt.audio.durationMs).toBe(job.audio.durationMs);
+    // Transcript edit history survives a row round-trip.
+    expect(rebuilt.transcriptEdits).toEqual(job.transcriptEdits);
     // Stage path is never persisted, so it comes back empty.
     expect(rebuilt.audio.filePath).toBe('');
   });
