@@ -24,6 +24,11 @@ function int(name: string, fallback: number): number {
   return Math.round(parsed)
 }
 
+/** Supabase is wired up when the project URL and publishable key are both set. */
+const supabaseEnabled = Boolean(
+  str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''),
+)
+
 export const config = {
   speechmatics: {
     apiKey: str('SPEECHMATICS_API_KEY', ''),
@@ -42,6 +47,13 @@ export const config = {
   storage: {
     /** Where in-progress audio files are staged before transcription. */
     dir: str('OPENMINUTES_DATA_DIR', join(tmpdir(), 'openminutes')),
+    /**
+     * Durable backing for job data, inferred from the env — no separate knob.
+     * 'supabase' when account auth is wired up (URL + publishable key): rows
+     * live in Supabase (RLS) and local jobs.json is not used. 'local'
+     * otherwise: the local jobs.json snapshot.
+     */
+    mode: supabaseEnabled ? 'supabase' : 'local' as 'supabase' | 'local',
   },
   audio: {
     /** ffmpeg binary used to convert uploads to the optimal 16 kHz mono WAV input. */
@@ -57,9 +69,7 @@ export const config = {
     /** Public publishable key (the old "anon" key). Safe to expose to the browser. */
     publishableKey: str('SUPABASE_PUBLISHABLE_KEY', ''),
     /** True when account auth is wired up (URL + publishable key both set). */
-    enabled: Boolean(
-      str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''),
-    ),
+    enabled: supabaseEnabled,
   },
   jobs: {
     /** How long jobs are kept before they are pruned. */

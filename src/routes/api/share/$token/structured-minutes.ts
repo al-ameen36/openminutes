@@ -1,14 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+import type { MeetingMinutes } from '~/shared/types'
 import { getJobByShareToken } from '~/server/jobs'
 import { structuredMinutesForJob } from '~/server/jobActions'
 import { requireShareWrite } from '~/server/share'
+import { config } from '~/server/config'
+import { writeSharedJob } from '~/server/supabaseStore'
+
+const supabaseMode = config.storage.mode === 'supabase'
 
 export const Route = createFileRoute('/api/share/$token/structured-minutes')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const job = getJobByShareToken(params.token)
+        const job = await getJobByShareToken(params.token)
         if (!job) {
           return Response.json(
             {
@@ -22,7 +27,7 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
           )
         }
 
-        const denied = await requireShareWrite(request, job)
+        const denied = await requireShareWrite(request, job, params.token)
         if (denied) return denied
 
         let regenerate = false
@@ -39,7 +44,18 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
           return Response.json(job.structuredMinutes)
         }
 
-        const result = await structuredMinutesForJob(job, regenerate)
+        // Supabase mode: the new minutes are persisted through the SQL share
+        // write (the row isn't the caller's own account).
+        const persist = supabaseMode
+          ? async (minutes: MeetingMinutes) => {
+              await writeSharedJob(params.token, request.headers.get('x-share-password'), {
+                structuredMinutes: minutes,
+                structuredMinutesStale: false,
+              })
+            }
+          : undefined
+
+        const result = await structuredMinutesForJob(job, regenerate, persist)
         return result.ok ? Response.json(result.value) : result.response
       },
     },

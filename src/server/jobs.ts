@@ -6,6 +6,7 @@ import {
 } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { hashSync } from 'bcryptjs'
 
 import type { AudioMeta, Job, JobSummary } from '~/shared/types'
 import { transcriptionService } from './transcription'
@@ -21,46 +22,98 @@ import {
   persistNowSync,
   sweepOrphans,
 } from './store'
+import {
+  deleteOwnedJob,
+  getOwnedJob,
+  getSharedJob,
+  listOwnedJobs,
+  sharedJobFromRpc,
+  upsertOwnedJob,
+} from './supabaseStore'
+
+const supabaseMode = config.storage.mode === 'supabase'
 
 export type StoredJob = Job & { audio: AudioMeta & { filePath: string } }
 
 const jobs = new Map<string, StoredJob>()
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000
+const PERSIST_DEBOUNCE_MS = 500
 
 const jobsSnapshot = () => [...jobs.values()]
 
-for (const restored of loadJobsOnBoot()) {
-  if (!isStoredJob(restored)) continue
-  // A job that was mid-flight when the server died can never finish; make it
-  // retryable so the audio file that's still on disk can be re-fed.
-  if (restored.status === 'queued' || restored.status === 'transcribing') {
-    restored.status = 'failed'
-    restored.error = {
+// --- Durable persistence, selected by mode ---------------------------------
+// Local mode: debounced atomic write of the whole set to jobs.json.
+// Supabase mode: debounced upsert of the in-memory working set into the
+// `jobs` table, acting as each job's owner (RLS). The Map stays the hot-path
+// cache so the transcription pipeline is unchanged; Supabase is durable.
+let flushTimer: NodeJS.Timeout | null = null
+let dirtySupabase = false
+
+function scheduleSupabaseFlush(): void {
+  dirtySupabase = true
+  if (flushTimer) return
+  flushTimer = setTimeout(() => {
+    flushTimer = null
+    if (!dirtySupabase) return
+    dirtySupabase = false
+    for (const job of jobs.values()) {
+      void upsertOwnedJob(job).catch((err) => {
+        console.error(`[jobs] flush job ${job.id} failed:`, err)
+      })
+    }
+  }, PERSIST_DEBOUNCE_MS)
+}
+
+/** Persists a change to whatever durable store is active for this mode. */
+function persist(): void {
+  if (supabaseMode) scheduleSupabaseFlush()
+  else queueSave(jobsSnapshot)
+}
+
+if (!supabaseMode) {
+  for (const restored of loadJobsOnBoot()) {
+    if (!isStoredJob(restored)) continue
+    const job = finalizeRestored(restored)
+    jobs.set(job.id, job)
+  }
+}
+
+void sweepAll()
+setInterval(() => void sweepAll().catch(() => {}), SWEEP_INTERVAL_MS)
+process.on('exit', () => {
+  if (!supabaseMode) persistNowSync(jobsSnapshot)
+})
+
+/**
+ * Normalizes a job restored from durable storage: mid-flight jobs can never
+ * finish (the audio is gone), and older snapshots may predate newer fields.
+ */
+function finalizeRestored(restored: StoredJob): StoredJob {
+  const job = { ...restored }
+  if (job.status === 'queued' || job.status === 'transcribing') {
+    job.status = 'failed'
+    job.error = {
       code: 'interrupted',
       message:
         'The server restarted while this job was processing. You can retry it.',
       retryable: true,
     }
-    restored.updatedAt = new Date().toISOString()
+    job.updatedAt = new Date().toISOString()
   }
-  // Ensure fields exist for jobs persisted before the rename/speaker features.
-  if (restored.title === undefined) restored.title = null
-  if (restored.speakerNames === undefined) restored.speakerNames = {}
-  if (restored.structuredMinutes === undefined) {
-    restored.structuredMinutes = null
-    restored.structuredMinutesStale = false
+  if (job.title === undefined) job.title = null
+  if (job.speakerNames === undefined) job.speakerNames = {}
+  if (job.structuredMinutes === undefined) {
+    job.structuredMinutes = null
+    job.structuredMinutesStale = false
   }
-  if (restored.shareToken === undefined || restored.sharePasswordHash === undefined) {
-    restored.shareToken = null
-    restored.sharePasswordHash = null
+  if (job.shareToken === undefined || job.sharePasswordHash === undefined) {
+    job.shareToken = null
+    job.sharePasswordHash = null
   }
-  if (restored.ownerId === undefined) restored.ownerId = null
-  jobs.set(restored.id, restored)
+  if (job.ownerId === undefined) job.ownerId = null
+  if (job.audio.filePath === undefined) job.audio.filePath = ''
+  return job
 }
-
-void sweepAll()
-setInterval(() => void sweepAll().catch(() => {}), SWEEP_INTERVAL_MS)
-process.on('exit', () => persistNowSync(jobsSnapshot))
 
 function isStoredJob(value: unknown): value is StoredJob {
   if (!value || typeof value !== 'object') return false
@@ -72,16 +125,20 @@ function isStoredJob(value: unknown): value is StoredJob {
 }
 
 async function sweepAll(): Promise<void> {
-  const now = Date.now()
-  for (const [id, job] of jobs) {
-    const stamped = Date.parse(job.updatedAt)
-    const age = Number.isFinite(stamped) ? now - stamped : Infinity
-    if (age > config.jobs.ttlMs) {
-      if (job.audio.filePath) await unlink(job.audio.filePath).catch(() => {})
-      jobs.delete(id)
-      queueSave(jobsSnapshot)
+  if (!supabaseMode) {
+    const now = Date.now()
+    for (const [id, job] of jobs) {
+      const stamped = Date.parse(job.updatedAt)
+      const age = Number.isFinite(stamped) ? now - stamped : Infinity
+      if (age > config.jobs.ttlMs) {
+        if (job.audio.filePath) await unlink(job.audio.filePath).catch(() => {})
+        jobs.delete(id)
+        persist()
+      }
     }
   }
+  // Supabase rows are pruned per-owner on the next list; staged audio files on
+  // disk are reclaimed here in both modes.
   await sweepOrphans(sweepKeepFiles())
 }
 
@@ -95,7 +152,7 @@ function sweepKeepFiles(): Set<string> {
 
 /** Persists any in-memory job change that didn't go through createJob/patch. */
 export function markDirty(): void {
-  queueSave(jobsSnapshot)
+  persist()
 }
 
 export function createJob(input: {
@@ -127,7 +184,14 @@ export function createJob(input: {
     updatedAt: now,
   }
   jobs.set(job.id, job)
-  queueSave(jobsSnapshot)
+  persist()
+  // Make the row exist immediately so a view opened right after upload isn't a
+  // cache-miss 404 before the debounced flush lands.
+  if (supabaseMode && job.ownerId) {
+    void upsertOwnedJob(job).catch((err) => {
+      console.error(`[jobs] create upsert ${job.id} failed:`, err)
+    })
+  }
   return job
 }
 
@@ -140,15 +204,35 @@ export function getJob(id: string): StoredJob | null {
  * Other users' jobs look identical to jobs that don't exist (404), so nothing
  * leaks. Both `id` and `ownerId` null match legacy guest-mode records.
  */
-export function getJobForUser(id: string, ownerId: string | null): StoredJob | null {
-  const job = jobs.get(id) ?? null
-  if (!job) return null
-  return job.ownerId === ownerId ? job : null
+export async function getJobForUser(
+  id: string,
+  ownerId: string | null,
+): Promise<StoredJob | null> {
+  const cached = jobs.get(id) ?? null
+  if (cached) return cached.ownerId === ownerId ? cached : null
+
+  // Supabase mode: hydrate from the owner's rows on a cache miss.
+  if (!supabaseMode || !ownerId) return null
+  const row = await getOwnedJob(ownerId, id)
+  if (!row) return null
+  const job = finalizeRestored(row)
+  jobs.set(job.id, job)
+  return job
 }
 
 /** Looks a job up by its share token, or null when no job shares that token. */
-export function getJobByShareToken(token: string): StoredJob | null {
+export async function getJobByShareToken(
+  token: string,
+): Promise<StoredJob | null> {
   if (!token) return null
+
+  // Supabase mode: share rows live in the table and are resolved via the
+  // SECURITY DEFINER lookup (a visitor is not the owner, so RLS can't do it).
+  if (supabaseMode) {
+    const value = await getSharedJob(token)
+    return value ? sharedJobFromRpc(value) : null
+  }
+
   const provided = Buffer.from(token)
   for (const job of jobs.values()) {
     if (!job.shareToken) continue
@@ -180,11 +264,22 @@ export function setShareConfig(
       : null
   }
   job.updatedAt = new Date().toISOString()
-  queueSave(jobsSnapshot)
+  persist()
+  // Make the new link live immediately, so a just-enabled share isn't 404 for
+  // the debounce window.
+  if (supabaseMode && job.ownerId) {
+    void upsertOwnedJob(job).catch((err) => {
+      console.error(`[jobs] share config upsert ${job.id} failed:`, err)
+    })
+  }
   return { shareToken: job.shareToken }
 }
 
 function hashSharePassword(password: string): string {
+  if (supabaseMode) {
+    // bcrypt so the SQL share functions can verify the password in-database.
+    return hashSync(password, 10)
+  }
   const salt = randomBytes(16).toString('hex')
   const hash = scryptSync(password, salt, 32).toString('hex')
   return `${salt}:${hash}`
@@ -213,12 +308,24 @@ export async function deleteJob(id: string): Promise<boolean> {
     await unlink(job.audio.filePath).catch(() => {})
   }
   jobs.delete(id)
-  queueSave(jobsSnapshot)
+  persist()
+  if (supabaseMode && job.ownerId) {
+    await deleteOwnedJob(job.ownerId, id)
+  }
   return true
 }
 
 /** The signing-in account's jobs (newest first) as lightweight summaries. */
-export function listJobs(ownerId: string | null): JobSummary[] {
+export async function listJobs(ownerId: string | null): Promise<JobSummary[]> {
+  // Supabase mode: hydrate this owner's rows (RLS) into the working set, then
+  // serve from it. Expired rows are pruned for the owner along the way.
+  if (supabaseMode && ownerId) {
+    const rows = await listOwnedJobs(ownerId)
+    for (const row of rows) {
+      const job = finalizeRestored(row)
+      jobs.set(job.id, job)
+    }
+  }
   return [...jobs.values()]
     .filter((job) => job.ownerId === ownerId)
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -246,7 +353,7 @@ export function updateJobTranscript(
   // A corrected transcript invalidates whatever structured minutes exist.
   if (job.structuredMinutes) job.structuredMinutesStale = true
   job.updatedAt = new Date().toISOString()
-  queueSave(jobsSnapshot)
+  persist()
   return true
 }
 
@@ -260,7 +367,7 @@ export function updateStructuredMinutes(
   job.structuredMinutes = minutes
   job.structuredMinutesStale = false
   job.updatedAt = new Date().toISOString()
-  queueSave(jobsSnapshot)
+  persist()
   return true
 }
 
@@ -275,7 +382,7 @@ export function updateJobTitle(
   if (!trimmed) return false
   job.title = trimmed
   job.updatedAt = new Date().toISOString()
-  queueSave(jobsSnapshot)
+  persist()
   return true
 }
 
@@ -297,7 +404,7 @@ export function updateSpeakerNames(
   }
   if (!changed) return false
   job.updatedAt = new Date().toISOString()
-  queueSave(jobsSnapshot)
+  persist()
   return true
 }
 
@@ -305,7 +412,7 @@ function patch(id: string, update: Partial<StoredJob>) {
   const job = jobs.get(id)
   if (!job) return
   Object.assign(job, update, { updatedAt: new Date().toISOString() })
-  queueSave(jobsSnapshot)
+  persist()
 }
 
 function wavFilename(filename: string): string {

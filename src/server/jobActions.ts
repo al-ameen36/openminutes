@@ -26,13 +26,22 @@ type PatchBody = {
   speakerNames?: Record<string, string>
 }
 
+/** Normalized fields after validation (title trimmed, only valid keys kept). */
+export type PatchChanges = {
+  title?: string
+  speakerNames?: Record<string, string>
+  transcript?: Transcript
+}
+
 /**
- * Validates and applies a patch (title / transcript / speaker names) to a job.
- * Returns an error Response when the body is invalid; the job is never left in
- * a partially-applied state.
+ * Validates a patch body without touching storage, so owner routes and the
+ * Supabase share path (which writes through SQL) share the same rules.
  */
-export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJob> {
-  let title: string | null = null
+export function validatePatch(
+  body: PatchBody,
+): { ok: true; value: PatchChanges } | { ok: false; response: Response } {
+  const changes: PatchChanges = {}
+
   if (typeof body.title === 'string') {
     const trimmed = body.title.trim()
     if (!trimmed || trimmed.length > 120) {
@@ -45,7 +54,7 @@ export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJo
         ),
       }
     }
-    title = trimmed
+    changes.title = trimmed
   }
 
   if (body.speakerNames != null) {
@@ -74,19 +83,10 @@ export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJo
         }
       }
     }
+    changes.speakerNames = body.speakerNames
   }
 
   if (body.transcript != null) {
-    if (job.status !== 'completed') {
-      return {
-        ok: false,
-        response: errResponse(
-          'not_transcribed',
-          'This job has not finished transcribing yet.',
-          409,
-        ),
-      }
-    }
     if (!body.transcript || !Array.isArray(body.transcript.segments)) {
       return {
         ok: false,
@@ -97,14 +97,39 @@ export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJo
         ),
       }
     }
+    changes.transcript = body.transcript
   }
 
-  let updated = false
-  if (title !== null && updateJobTitle(job.id, title)) updated = true
-  if (body.speakerNames != null) {
-    if (updateSpeakerNames(job.id, body.speakerNames)) updated = true
+  return { ok: true, value: changes }
+}
+
+/**
+ * Validates and applies a patch (title / transcript / speaker names) to a job.
+ * Returns an error Response when the body is invalid; the job is never left in
+ * a partially-applied state.
+ */
+export function patchJob(job: StoredJob, body: PatchBody): ActionResult<PublicJob> {
+  const validated = validatePatch(body)
+  if (!validated.ok) return validated
+
+  if (validated.value.transcript != null && job.status !== 'completed') {
+    return {
+      ok: false,
+      response: errResponse(
+        'not_transcribed',
+        'This job has not finished transcribing yet.',
+        409,
+      ),
+    }
   }
-  if (body.transcript != null && updateJobTranscript(job.id, body.transcript)) {
+
+  const { title, speakerNames, transcript } = validated.value
+  let updated = false
+  if (title !== undefined && updateJobTitle(job.id, title)) updated = true
+  if (speakerNames !== undefined) {
+    if (updateSpeakerNames(job.id, speakerNames)) updated = true
+  }
+  if (transcript !== undefined && updateJobTranscript(job.id, transcript)) {
     updated = true
   }
 
@@ -190,10 +215,15 @@ export async function generateTemplateMinutes(
   }
 }
 
-/** Returns persisted structured minutes, generating them when missing/stale. */
+/** Returns persisted structured minutes, generating them when missing/stale.
+ * `persist` overrides how new minutes are saved (owner → the job store;
+ * Supabase share → the SQL share write). */
 export async function structuredMinutesForJob(
   job: StoredJob,
   regenerate: boolean,
+  persist: (minutes: MeetingMinutes) => Promise<void> | void = (minutes) => {
+    updateStructuredMinutes(job.id, minutes)
+  },
 ): Promise<ActionResult<MeetingMinutes>> {
   if (job.status !== 'completed' || !job.transcript) {
     return {
@@ -216,7 +246,7 @@ export async function structuredMinutesForJob(
       transcript: job.transcript,
       speakerNames: job.speakerNames,
     })
-    updateStructuredMinutes(job.id, minutes)
+    await persist(minutes)
     return { ok: true, value: minutes }
   } catch (err) {
     if (err instanceof Error) {

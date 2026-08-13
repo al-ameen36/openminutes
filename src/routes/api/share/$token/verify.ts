@@ -1,12 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs'
+import { config } from '~/server/config'
+import { verifySharePassword } from '~/server/supabaseStore'
+
+const supabaseMode = config.storage.mode === 'supabase'
 
 export const Route = createFileRoute('/api/share/$token/verify')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const job = getJobByShareToken(params.token)
+        const job = await getJobByShareToken(params.token)
         if (!job) {
           return Response.json(
             {
@@ -28,11 +32,17 @@ export const Route = createFileRoute('/api/share/$token/verify')({
           // treat as empty
         }
 
-        if (!job.sharePasswordHash) {
+        const locked = supabaseMode
+          ? Boolean(job.shareRequiresPassword)
+          : job.sharePasswordHash !== null
+        if (!locked) {
           return Response.json({ ok: true })
         }
 
-        if (!sharePasswordMatches(job.sharePasswordHash, password)) {
+        const ok = supabaseMode
+          ? await verifySharePassword(params.token, password)
+          : sharePasswordMatches(job.sharePasswordHash!, password)
+        if (!ok) {
           return Response.json(
             {
               error: {

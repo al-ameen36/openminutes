@@ -10,7 +10,7 @@ export const Route = createFileRoute('/api/jobs/$jobId/share')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        const job = getJobForUser(params.jobId, auth.id)
+        const job = await getJobForUser(params.jobId, auth.id)
         if (!job) return notFound()
 
         let body: { enabled?: boolean; password?: string | null }

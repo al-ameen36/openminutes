@@ -12,7 +12,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        const job = getJobForUser(params.jobId, auth.id)
+        const job = await getJobForUser(params.jobId, auth.id)
         if (!job) return notFound()
         const deleted = await deleteJob(job.id)
         if (!deleted) return notFound()
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        const job = getJobForUser(params.jobId, auth.id)
+        const job = await getJobForUser(params.jobId, auth.id)
         if (!job) {
           return notFound()
         }
@@ -60,7 +60,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        const job = getJobForUser(params.jobId, auth.id)
+        const job = await getJobForUser(params.jobId, auth.id)
         if (!job) {
           return notFound()
         }
@@ -70,7 +70,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        const job = getJobForUser(params.jobId, auth.id)
+        const job = await getJobForUser(params.jobId, auth.id)
         if (!job) {
           return notFound()
         }

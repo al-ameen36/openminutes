@@ -10,7 +10,7 @@ export const Route = createFileRoute('/api/jobs/')({
         const auth = await authenticate(request)
         if (auth instanceof Response) return auth
 
-        return Response.json({ jobs: listJobs(auth.id) })
+        return Response.json({ jobs: await listJobs(auth.id) })
       },
     },
   },

@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 import { config } from './config'
+import { rememberOwnerToken } from './supabaseStore'
 
 function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest()
@@ -17,6 +18,9 @@ export type AuthUser = {
   /** Supabase user id, or null for guest/system mode. */
   id: string | null
   email: string | null
+  /** Verified Supabase access token; null in legacy/guest mode. Recorded so
+   * Supabase-mode writes can act as this account under RLS. */
+  token: string | null
 }
 
 /**
@@ -51,7 +55,7 @@ function jwtExpiry(token: string): number | null {
   }
 }
 
-const SYSTEM_USER: AuthUser = { id: null, email: null }
+const SYSTEM_USER: AuthUser = { id: null, email: null, token: null }
 
 async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
   const cached = verifyCache.get(token)
@@ -63,15 +67,20 @@ async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
 
   const expiry = jwtExpiry(token)
   const expiresAt = expiry ?? Date.now() + VERIFY_TTL_MS
+  const verified: AuthUser = {
+    id: data.user.id,
+    email: data.user.email ?? null,
+    token,
+  }
   verifyCache.set(token, {
-    user: { id: data.user.id, email: data.user.email ?? null },
+    user: verified,
     expiresAt: Math.min(expiresAt, Date.now() + VERIFY_TTL_MS),
   })
   if (verifyCache.size > MAX_VERIFY_ENTRIES) {
     const oldest = verifyCache.keys().next().value
     if (oldest !== undefined) verifyCache.delete(oldest)
   }
-  return verifyCache.get(token)!.user
+  return verified
 }
 
 /**
@@ -97,6 +106,9 @@ export async function authenticate(
     if (!user) {
       return authError('auth_invalid', 'Your session is invalid or expired.')
     }
+    // Record the account's access token so Supabase-mode jobs writes (owner
+    // routes and the background transcription run) keep the RLS identity.
+    if (user.id) rememberOwnerToken(user.id, user.token ?? token)
     return user
   }
 

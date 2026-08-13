@@ -1,20 +1,30 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import type { Transcript } from '~/shared/types'
-import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs'
-import { generateTemplateMinutes, patchJob } from '~/server/jobActions'
+import {
+  getJobByShareToken,
+  toPublicJob,
+  type StoredJob,
+} from '~/server/jobs'
+import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions'
 import { requireShareWrite } from '~/server/share'
+import { config } from '~/server/config'
+import { writeSharedJob } from '~/server/supabaseStore'
+
+const supabaseMode = config.storage.mode === 'supabase'
 
 export const Route = createFileRoute('/api/share/$token')({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const job = getJobByShareToken(params.token)
+        const job = await getJobByShareToken(params.token)
         if (!job) return shareNotFound()
 
         return Response.json({
           job: toPublicJob(job),
-          requiresPassword: job.sharePasswordHash !== null,
+          requiresPassword: Boolean(
+            job.shareRequiresPassword ?? job.sharePasswordHash,
+          ),
         })
       },
       PATCH: async ({ params, request }) => {
@@ -41,6 +51,37 @@ export const Route = createFileRoute('/api/share/$token')({
               { status: 400 },
             )
           }
+
+          // Supabase mode: the row belongs to another account, so the patch is
+          // applied in-database under the share token + password.
+          if (supabaseMode) {
+            const validated = validatePatch(body)
+            if (!validated.ok) return validated.response
+            if (
+              validated.value.transcript != null &&
+              job.status !== 'completed'
+            ) {
+              return notTranscribed()
+            }
+            const updated = await writeSharedJob(
+              params.token,
+              request.headers.get('x-share-password'),
+              validated.value,
+            )
+            if (!updated) {
+              return Response.json(
+                {
+                  error: {
+                    code: 'share_write_failed',
+                    message: 'The shared workspace could not be updated.',
+                  },
+                },
+                { status: 500 },
+              )
+            }
+            return Response.json(updated)
+          }
+
           const result = patchJob(job, body)
           return result.ok ? Response.json(result.value) : result.response
         })
@@ -48,15 +89,7 @@ export const Route = createFileRoute('/api/share/$token')({
       POST: async ({ params, request }) => {
         return handleWrite(params.token, request, async (job) => {
           if (job.status !== 'completed') {
-            return Response.json(
-              {
-                error: {
-                  code: 'not_transcribed',
-                  message: 'This job has not finished transcribing yet.',
-                },
-              },
-              { status: 409 },
-            )
+            return notTranscribed()
           }
 
           let body: { template?: string }
@@ -91,10 +124,10 @@ async function handleWrite(
   request: Request,
   run: (job: StoredJob) => Promise<Response>,
 ): Promise<Response> {
-  const job = getJobByShareToken(token)
+  const job = await getJobByShareToken(token)
   if (!job) return shareNotFound()
 
-  const denied = await requireShareWrite(request, job)
+  const denied = await requireShareWrite(request, job, token)
   if (denied) return denied
 
   return run(job)
@@ -110,5 +143,17 @@ function shareNotFound() {
       },
     },
     { status: 404 },
+  )
+}
+
+function notTranscribed() {
+  return Response.json(
+    {
+      error: {
+        code: 'not_transcribed',
+        message: 'This job has not finished transcribing yet.',
+      },
+    },
+    { status: 409 },
   )
 }
