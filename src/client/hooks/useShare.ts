@@ -4,7 +4,6 @@ import type { Job, Transcript } from '~/shared/types';
 import {
   fetchStructuredMinutesShared,
   generateAiMinutesShared,
-  getSharePassword,
   getSharedJob,
   renameJobShared,
   saveSpeakerNamesShared,
@@ -19,22 +18,14 @@ export function useSharedJob(shareToken: string) {
     queryFn: () => getSharedJob(shareToken),
     refetchInterval: (query) => {
       if (query.state.error) return false;
-      const status = query.state.data?.job.status;
+      const job = query.state.data?.job;
+      // A null job means the link is password-locked; there's nothing to poll.
+      if (!job) return false;
+      const status = job.status;
       if (status === 'completed' || status === 'failed') return false;
       return 1500;
     },
   });
-}
-
-/** True when the current session may edit a shared workspace. */
-export function sharedCanEdit(
-  job: Job | null | undefined,
-  requiresPassword: boolean,
-  shareToken: string,
-): boolean {
-  if (!job) return false;
-  if (job.status !== 'completed') return false;
-  return !requiresPassword || Boolean(getSharePassword(shareToken));
 }
 
 function setSharedJob(
@@ -93,18 +84,17 @@ export function useGenerateStructuredMinutesShared(shareToken: string) {
   return useMutation({
     mutationFn: (regenerate: boolean) => fetchStructuredMinutesShared(shareToken, { regenerate }),
     onSuccess: (minutes) => {
-      queryClient.setQueryData<SharedJobResponse>(['share', shareToken], (old) =>
-        old
-          ? {
-              ...old,
-              job: {
-                ...old.job,
-                structuredMinutes: minutes,
-                structuredMinutesStale: false,
-              },
-            }
-          : old,
-      );
+      queryClient.setQueryData<SharedJobResponse>(['share', shareToken], (old) => {
+        if (!old?.job) return old;
+        return {
+          ...old,
+          job: {
+            ...old.job,
+            structuredMinutes: minutes,
+            structuredMinutesStale: false,
+          },
+        };
+      });
     },
   });
 }

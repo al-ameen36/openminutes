@@ -33,31 +33,44 @@ const jobsSnapshot = () => [...jobs.values()];
 
 // --- Durable persistence, selected by mode ---------------------------------
 // Local mode: debounced atomic write of the whole set to jobs.json.
-// Supabase mode: debounced upsert of the in-memory working set into the
-// `jobs` table, acting as each job's owner (RLS). The Map stays the hot-path
-// cache so the transcription pipeline is unchanged; Supabase is durable.
+// Supabase mode: debounced upsert of the *dirtied* jobs into the `jobs` table,
+// acting as each job's owner (RLS). The Map stays the hot-path cache so the
+// transcription pipeline is unchanged; Supabase is durable. Only jobs touched
+// locally since the last flush are written — a cold isolate holding a stale
+// copy must never overwrite a fresher row (e.g. a newer share password) that
+// another process already wrote.
 let flushTimer: NodeJS.Timeout | null = null;
-let dirtySupabase = false;
+const pendingUpserts = new Set<string>();
 
 function scheduleSupabaseFlush(): void {
-  dirtySupabase = true;
   if (flushTimer) return;
-  flushTimer = setTimeout(() => {
+  flushTimer = setTimeout(async () => {
     flushTimer = null;
-    if (!dirtySupabase) return;
-    dirtySupabase = false;
-    for (const job of jobs.values()) {
-      void upsertOwnedJob(job).catch((err) => {
-        console.error(`[jobs] flush job ${job.id} failed:`, err);
-      });
+    const due = [...pendingUpserts];
+    pendingUpserts.clear();
+    for (const id of due) {
+      const job = jobs.get(id);
+      if (!job) continue;
+      const ok = await upsertOwnedJob(job);
+      if (!ok) {
+        // Transient failure — requeue so the change still lands.
+        pendingUpserts.add(id);
+      }
     }
+    if (pendingUpserts.size > 0) scheduleSupabaseFlush();
   }, PERSIST_DEBOUNCE_MS);
 }
 
 /** Persists a change to whatever durable store is active for this mode. */
-function persist(): void {
-  if (supabaseMode) scheduleSupabaseFlush();
-  else queueSave(jobsSnapshot);
+function persist(id?: string): void {
+  if (supabaseMode) {
+    if (id) {
+      pendingUpserts.add(id);
+      scheduleSupabaseFlush();
+    }
+    return;
+  }
+  queueSave(jobsSnapshot);
 }
 
 if (!supabaseMode) {
@@ -137,8 +150,8 @@ function sweepKeepFiles(): Set<string> {
 }
 
 /** Persists any in-memory job change that didn't go through createJob/patch. */
-export function markDirty(): void {
-  persist();
+export function markDirty(id: string): void {
+  persist(id);
 }
 
 export function createJob(input: {
@@ -170,7 +183,7 @@ export function createJob(input: {
     updatedAt: now,
   };
   jobs.set(job.id, job);
-  persist();
+  persist(job.id);
   // Make the row exist immediately so a view opened right after upload isn't a
   // cache-miss 404 before the debounced flush lands.
   if (supabaseMode && job.ownerId) {
@@ -225,11 +238,14 @@ export async function getJobByShareToken(token: string): Promise<StoredJob | nul
   return null;
 }
 
-/** Enables/disables link sharing and updates the share password (null = none). */
+/** Enables/disables link sharing and updates the share password (null = none).
+ * The durable write is the caller's job: in Supabase mode the route awaits
+ * `upsertOwnedJob` on the returned job so a password change lands immediately
+ * instead of racing debounced flushes from other instances. */
 export function setShareConfig(
   id: string,
   opts: { enabled: boolean; password: string | null },
-): { shareToken: string | null } | null {
+): { shareToken: string | null; job: StoredJob } | null {
   const job = jobs.get(id);
   if (!job) return null;
   if (!opts.enabled) {
@@ -240,15 +256,8 @@ export function setShareConfig(
     job.sharePasswordHash = opts.password ? hashSharePassword(opts.password) : null;
   }
   job.updatedAt = new Date().toISOString();
-  persist();
-  // Make the new link live immediately, so a just-enabled share isn't 404 for
-  // the debounce window.
-  if (supabaseMode && job.ownerId) {
-    void upsertOwnedJob(job).catch((err) => {
-      console.error(`[jobs] share config upsert ${job.id} failed:`, err);
-    });
-  }
-  return { shareToken: job.shareToken };
+  persist(job.id);
+  return { shareToken: job.shareToken, job };
 }
 
 function hashSharePassword(password: string): string {
@@ -279,6 +288,8 @@ export async function deleteJob(id: string): Promise<boolean> {
     await unlink(job.audio.filePath).catch(() => {});
   }
   jobs.delete(id);
+  // Never flush a deleted job back to Supabase (an upsert would resurrect it).
+  pendingUpserts.delete(id);
   persist();
   if (supabaseMode && job.ownerId) {
     await deleteOwnedJob(job.ownerId, id);
@@ -321,7 +332,7 @@ export function updateJobTranscript(id: string, transcript: Job['transcript']): 
   // A corrected transcript invalidates whatever structured minutes exist.
   if (job.structuredMinutes) job.structuredMinutesStale = true;
   job.updatedAt = new Date().toISOString();
-  persist();
+  persist(job.id);
   return true;
 }
 
@@ -335,7 +346,7 @@ export function updateStructuredMinutes(
   job.structuredMinutes = minutes;
   job.structuredMinutesStale = false;
   job.updatedAt = new Date().toISOString();
-  persist();
+  persist(job.id);
   return true;
 }
 
@@ -347,7 +358,7 @@ export function updateJobTitle(id: string, title: string): boolean {
   if (!trimmed) return false;
   job.title = trimmed;
   job.updatedAt = new Date().toISOString();
-  persist();
+  persist(job.id);
   return true;
 }
 
@@ -366,7 +377,7 @@ export function updateSpeakerNames(id: string, names: Record<string, string>): b
   }
   if (!changed) return false;
   job.updatedAt = new Date().toISOString();
-  persist();
+  persist(job.id);
   return true;
 }
 
@@ -374,7 +385,7 @@ function patch(id: string, update: Partial<StoredJob>) {
   const job = jobs.get(id);
   if (!job) return;
   Object.assign(job, update, { updatedAt: new Date().toISOString() });
-  persist();
+  persist(job.id);
 }
 
 function wavFilename(filename: string): string {

@@ -109,7 +109,7 @@ export const Route = createFileRoute('/api/transcribe')({
         if (!declaredSize) {
           job.audio.size = (await stat(filePath)).size;
         }
-        markDirty();
+        markDirty(job.id);
 
         void runJob(job.id);
 

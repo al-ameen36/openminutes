@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { config } from './config';
-import { tryAuthenticate } from './auth';
+import { authenticate, tryAuthenticate } from './auth';
 import { sharePasswordMatches, type StoredJob } from './jobs';
 import { verifySharePassword } from './supabaseStore';
 
@@ -19,13 +19,15 @@ function digest(value: string): Buffer {
  * Gates a shared-workspace write.
  *
  * Supabase mode: share rows are resolved anonymously (the row may belong to
- * any account), so the gate is the share token plus its password — verified
- * against the row's stored hash in-database. The signed-in-owner bypass is
- * intentionally not available here; owners edit through their /api/jobs routes.
+ * any account), so the gate is a signed-in account plus the share token and
+ * its password — verified against the row's stored hash in-database. The
+ * signed-in-owner bypass is intentionally not available here; owners edit
+ * through their /api/jobs routes.
  *
  * Local mode: owners pass with their signed-in session or the OPENMINUTES_TOKEN
- * shared secret; anyone else must send a matching share password. Jobs without
- * a password stay editable by anyone who holds the link.
+ * shared secret; anyone else must send a matching share password (accounts
+ * don't exist in this mode, so no login is demanded). Jobs without a password
+ * stay editable by anyone who holds the link.
  */
 export async function requireShareWrite(
   request: Request,
@@ -44,6 +46,13 @@ export async function requireShareWrite(
     if (provided && timingSafeEqual(digest(provided), digest(config.security.token))) {
       return null;
     }
+  }
+
+  // Editing a shared workspace always requires a real account whenever account
+  // auth is enabled — even for links whose password was already unlocked.
+  if (config.supabase.enabled) {
+    const auth = await authenticate(request);
+    if (auth instanceof Response) return auth;
   }
 
   // Supabase mode: the password (if any) is checked against the DB row.
@@ -76,4 +85,16 @@ export async function requireShareWrite(
     return shareError('share_password_invalid', 'The share password was rejected.');
   }
   return null;
+}
+
+/** Whether a password-protected share link is unlocked for this request.
+ * Local mode compares the stored hash; supabase mode asks the database. */
+export async function sharedViewAccessOk(
+  job: StoredJob,
+  shareToken: string,
+  password: string,
+): Promise<boolean> {
+  if (supabaseMode) return verifySharePassword(shareToken, password);
+  if (!job.sharePasswordHash) return true;
+  return sharePasswordMatches(job.sharePasswordHash, password);
 }

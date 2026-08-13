@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import type { Transcript } from '~/shared/types';
 import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs';
 import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions';
-import { requireShareWrite } from '~/server/share';
+import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { config } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 
@@ -12,13 +12,27 @@ const supabaseMode = config.storage.mode === 'supabase';
 export const Route = createFileRoute('/api/share/$token')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const job = await getJobByShareToken(params.token);
         if (!job) return shareNotFound();
 
+        const requiresPassword = Boolean(job.shareRequiresPassword ?? job.sharePasswordHash);
+        const unlocked =
+          !requiresPassword ||
+          (await sharedViewAccessOk(
+            job,
+            params.token,
+            request.headers.get('x-share-password') ?? '',
+          ));
+        // When the link is password-protected and the password isn't (yet)
+        // unlocked for this session, no workspace data leaves the server.
+        if (requiresPassword && !unlocked) {
+          return Response.json({ job: null, requiresPassword: true });
+        }
+
         return Response.json({
           job: toPublicJob(job),
-          requiresPassword: Boolean(job.shareRequiresPassword ?? job.sharePasswordHash),
+          requiresPassword,
         });
       },
       PATCH: async ({ params, request }) => {

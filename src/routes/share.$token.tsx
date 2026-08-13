@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { AlertTriangle, Eye, LockKeyhole, RefreshCcw, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Eye,
+  LockKeyhole,
+  RefreshCcw,
+  ShieldCheck,
+  UserRound,
+  X,
+} from 'lucide-react';
 
 import type { MeetingMinutes, Transcript } from '~/shared/types';
 import { cn, titleFromFilename } from '~/client/lib/format';
@@ -11,8 +19,9 @@ import {
   useSaveTranscriptShared,
   useSharedJob,
   useUnlockShare,
-  sharedCanEdit,
 } from '~/client/hooks/useShare';
+import { useAuth } from '~/client/auth/session';
+import { AuthForm } from '~/client/components/auth/AuthForm';
 import { getAppConfig } from '~/server/appConfig';
 import { Button } from '~/client/components/ui/Button';
 import { Logo } from '~/client/components/ui/Logo';
@@ -27,6 +36,7 @@ export const Route = createFileRoute('/share/$token')({
 function SharePage() {
   const { token } = Route.useParams();
   const appConfig = Route.useLoaderData();
+  const auth = useAuth();
   const shared = useSharedJob(token);
 
   const unlock = useUnlockShare(token);
@@ -37,9 +47,14 @@ function SharePage() {
 
   const job = shared.data?.job ?? null;
   const requiresPassword = shared.data?.requiresPassword ?? true;
-  const canEdit = sharedCanEdit(job, requiresPassword, token);
-  const readOnly = !canEdit;
+  const locked = shared.isSuccess && job === null && requiresPassword;
 
+  // Editing a shared workspace requires an account (password-protected or
+  // not). Where account auth is off entirely (self-hosted/legacy) there is no
+  // login to demand, so the previous link-based editing is kept.
+  const editingAllowed = auth.status === 'signed-in' || auth.status === 'disabled';
+
+  const [signInOpen, setSignInOpen] = useState(false);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
 
@@ -50,16 +65,16 @@ function SharePage() {
   }, [job, transcript]);
 
   // Editors auto-generate persisted structured minutes once, like the owner
-  // page. Read-only viewers never trigger LLM work.
+  // page. Guests never trigger LLM work.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current) return;
-    if (!canEdit || !appConfig.aiEnabled) return;
+    if (!editingAllowed || !appConfig.aiEnabled) return;
     if (job?.status !== 'completed' || !job.transcript) return;
     if (job.structuredMinutes) return;
     autoStarted.current = true;
     generateMinutes.mutate(false);
-  }, [appConfig.aiEnabled, canEdit, job, generateMinutes]);
+  }, [editingAllowed, appConfig.aiEnabled, job, generateMinutes]);
 
   const structuredMinutes = job?.structuredMinutes ?? null;
   const structuredMinutesStale = job?.structuredMinutesStale ?? false;
@@ -74,14 +89,23 @@ function SharePage() {
     [structuredMinutes, displayTitle],
   );
 
+  /** Blocks an unsigned edit and opens the inline sign-in card instead. */
+  const requireSignIn = useCallback((): boolean => {
+    if (editingAllowed) return false;
+    setSignInOpen(true);
+    return true;
+  }, [editingAllowed]);
+
   const handleGenerateStructured = useCallback(() => {
+    if (requireSignIn()) return;
     const regenerate = Boolean(structuredMinutes);
     generateMinutes.mutate(regenerate);
-  }, [structuredMinutes, generateMinutes]);
+  }, [structuredMinutes, generateMinutes, requireSignIn]);
 
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
-      if (!transcript || covered.length === 0 || !canEdit) return;
+      if (requireSignIn()) return;
+      if (!transcript || covered.length === 0) return;
       const first = covered[0];
       if (!transcript.segments[first.segment]) return;
 
@@ -108,12 +132,12 @@ function SharePage() {
       setTranscript(updated);
       save.mutate(updated);
     },
-    [transcript, save, canEdit],
+    [transcript, save, requireSignIn],
   );
 
   const handleRenameTitle = useCallback(
     (rawTitle: string) => {
-      if (!canEdit) return;
+      if (requireSignIn()) return;
       setRenameError(null);
       rename.mutate(rawTitle.trim(), {
         onError: (err: unknown) => {
@@ -121,22 +145,22 @@ function SharePage() {
         },
       });
     },
-    [rename, canEdit],
+    [rename, requireSignIn],
   );
 
   const handleRenameSpeaker = useCallback(
     (label: string, name: string) => {
-      if (!canEdit) return;
+      if (requireSignIn()) return;
       saveSpeakers.mutate({ [label]: name.trim() });
     },
-    [saveSpeakers, canEdit],
+    [saveSpeakers, requireSignIn],
   );
 
   if (shared.isPending) {
     return <FullScreenSkeleton />;
   }
 
-  if (shared.isError || !job) {
+  if (shared.isError) {
     return (
       <ErrorScreen
         title="This share link isn't available"
@@ -144,6 +168,25 @@ function SharePage() {
           shared.error?.message ??
           'The link may be invalid, or sharing was turned off for this workspace.'
         }
+      />
+    );
+  }
+
+  if (locked) {
+    return (
+      <LockScreen
+        unlocking={unlock.isPending}
+        error={unlock.error?.message ?? null}
+        onUnlock={(password) => unlock.mutate(password)}
+      />
+    );
+  }
+
+  if (!job) {
+    return (
+      <ErrorScreen
+        title="This share link isn't available"
+        message="The link may be invalid, or sharing was turned off for this workspace."
       />
     );
   }
@@ -168,13 +211,7 @@ function SharePage() {
             </Link>
           </header>
           <div className="mt-8">
-            <ShareAccessBar
-              readOnly={!canEdit}
-              requiresPassword={requiresPassword}
-              unlocking={unlock.isPending}
-              error={unlock.error?.message ?? null}
-              onUnlock={(password) => unlock.mutate(password)}
-            />
+            <ShareStatusBar editable={editingAllowed} onSignIn={() => setSignInOpen(true)} />
           </div>
           <div className="mt-8">
             <JobProgress job={job} />
@@ -185,44 +222,78 @@ function SharePage() {
   }
 
   return (
-    <WorkspaceView
-      job={job}
-      minutes={activeMinutes}
-      transcript={transcript}
-      onCorrectWords={correctWords}
-      onRenameTitle={handleRenameTitle}
-      onRenameSpeaker={handleRenameSpeaker}
-      renameError={renameError}
-      aiEnabled={canEdit && appConfig.aiEnabled}
-      aiTemplates={appConfig.aiTemplates}
-      shareToken={token}
-      structuredMinutesStale={structuredMinutesStale}
-      structuredMinutesLoading={generateMinutes.isPending}
-      structuredMinutesError={generateMinutes.error?.message ?? null}
-      onGenerateStructured={canEdit ? handleGenerateStructured : undefined}
-      readOnly={readOnly}
-      banner={
-        <ShareAccessBar
-          readOnly={readOnly}
-          requiresPassword={requiresPassword}
-          unlocking={unlock.isPending}
-          error={unlock.error?.message ?? null}
-          onUnlock={(password) => unlock.mutate(password)}
-        />
-      }
-    />
+    <>
+      <WorkspaceView
+        job={job}
+        minutes={activeMinutes}
+        transcript={transcript}
+        onCorrectWords={correctWords}
+        onRenameTitle={handleRenameTitle}
+        onRenameSpeaker={handleRenameSpeaker}
+        renameError={renameError}
+        aiEnabled={appConfig.aiEnabled}
+        aiTemplates={appConfig.aiTemplates}
+        shareToken={token}
+        structuredMinutesStale={structuredMinutesStale}
+        structuredMinutesLoading={generateMinutes.isPending}
+        structuredMinutesError={generateMinutes.error?.message ?? null}
+        onGenerateStructured={handleGenerateStructured}
+        banner={<ShareStatusBar editable={editingAllowed} onSignIn={() => setSignInOpen(true)} />}
+      />
+      <SignInModal isOpen={signInOpen} onClose={() => setSignInOpen(false)} />
+    </>
   );
 }
 
-function ShareAccessBar({
-  readOnly,
-  requiresPassword,
+/** How much of the workspace is available to the visitor. */
+function ShareStatusBar({ editable, onSignIn }: { editable: boolean; onSignIn: () => void }) {
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3',
+        editable ? 'border-leaf-500/30 bg-leaf-500/10' : 'border-desk-line bg-white/[0.03]',
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+        <span
+          className={cn(
+            'grid size-8 shrink-0 place-items-center rounded-full border',
+            editable ? 'border-leaf-500/40 text-leaf-400' : 'border-desk-line text-desk-400',
+          )}
+        >
+          {editable ? (
+            <ShieldCheck className="size-4" aria-hidden />
+          ) : (
+            <Eye className="size-4" aria-hidden />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-white">
+            {editable ? 'You can edit this workspace' : 'Read-only — sign in to edit'}
+          </p>
+          <p className="text-xs leading-relaxed text-desk-400">
+            {editable
+              ? 'Your changes save to this shared workspace.'
+              : 'Anyone with this link can view. Sign in for free to make changes.'}
+          </p>
+        </div>
+      </div>
+      {!editable && (
+        <Button size="sm" onClick={onSignIn}>
+          <UserRound className="size-3.5" aria-hidden />
+          Sign in to edit
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Password wall: hides the workspace until the link's password is unlocked. */
+function LockScreen({
   unlocking,
   error,
   onUnlock,
 }: {
-  readOnly: boolean;
-  requiresPassword: boolean;
   unlocking: boolean;
   error: string | null;
   onUnlock: (password: string) => void;
@@ -230,65 +301,109 @@ function ShareAccessBar({
   const [password, setPassword] = useState('');
 
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3',
-        readOnly ? 'border-desk-line bg-white/[0.03]' : 'border-leaf-500/30 bg-leaf-500/10',
-      )}
-    >
-      {readOnly ? (
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full border border-desk-line text-desk-400">
-            <Eye className="size-4" aria-hidden />
+    <div className="min-h-dvh bg-desk-900 text-white">
+      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
+        <header className="flex items-center justify-between">
+          <Logo />
+          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
+            Home
+          </Link>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center py-12 text-center fade-up">
+          <span className="grid size-14 place-items-center rounded-2xl bg-desk-800 text-desk-300 ring-1 ring-desk-line">
+            <LockKeyhole className="size-7" aria-hidden />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-white">Read-only view</p>
-            <p className="text-xs leading-relaxed text-desk-400">
-              {requiresPassword
-                ? 'Enter the share password to unlock editing.'
-                : 'Anyone with this link can view this workspace.'}
-            </p>
-          </div>
-          {requiresPassword && (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (password.trim()) onUnlock(password.trim());
-              }}
-            >
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Share password"
-                aria-label="Share password"
-                className="h-9 w-40 rounded-full border border-desk-line bg-desk-800 px-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
-              />
-              <Button type="submit" size="sm" loading={unlocking}>
-                {!unlocking && <LockKeyhole className="size-3.5" aria-hidden />}
-                Unlock
-              </Button>
-            </form>
-          )}
-          {error && (
-            <p className="w-full text-xs text-berry-400" role="alert">
-              {error}
-            </p>
-          )}
+          <h1 className="mt-6 font-display text-3xl font-medium tracking-tight">
+            This workspace is private
+          </h1>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+            Enter the share password from whoever shared this workspace with you to view it.
+          </p>
+          <form
+            className="mx-auto mt-8 w-full max-w-xs space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (password.trim()) onUnlock(password.trim());
+            }}
+          >
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Share password"
+              aria-label="Share password"
+              autoFocus
+              className="h-11 w-full rounded-xl border border-desk-line bg-ink-950 px-3.5 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
+            />
+            <Button type="submit" className="w-full" loading={unlocking}>
+              {!unlocking && <LockKeyhole className="size-4" aria-hidden />}
+              Unlock workspace
+            </Button>
+            {error && (
+              <p className="text-xs text-berry-400" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
         </div>
-      ) : (
-        <div className="flex items-center gap-3">
-          <span className="grid size-8 place-items-center rounded-full border border-leaf-500/40 text-leaf-400">
-            <ShieldCheck className="size-4" aria-hidden />
-          </span>
-          <p className="text-sm font-medium text-white">
-            {requiresPassword
-              ? 'Unlocked — you can edit this workspace'
-              : 'Shared editing — you can edit this workspace'}
+      </div>
+    </div>
+  );
+}
+
+/** Inline sign-in/registration so unsigned visitors can unlock editing in place. */
+function SignInModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const auth = useAuth();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  // Once a session exists the user can retry the edit, so drop the modal.
+  useEffect(() => {
+    if (isOpen && (auth.status === 'signed-in' || auth.status === 'disabled')) onClose();
+  }, [isOpen, auth.status, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 bg-desk-950/80 backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in to edit this workspace"
+        className="fade-up relative w-full max-w-[420px] rounded-3xl border border-desk-line bg-desk-900 p-6 text-white shadow-raise"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-4 top-4 grid size-8 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+        <div className="mb-6 text-center">
+          <h2 className="font-display text-2xl font-medium tracking-tight">Sign in to edit</h2>
+          <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-desk-400">
+            Create a free account or sign in — your edits will apply to this shared workspace.
           </p>
         </div>
-      )}
+        <AuthForm oauthRedirectTo={window.location.href} />
+      </div>
     </div>
   );
 }

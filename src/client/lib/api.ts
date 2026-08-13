@@ -324,17 +324,26 @@ export function setSharePassword(shareToken: string, password: string): void {
 
 function shareHeaders(shareToken: string): Record<string, string> {
   const password = getSharePassword(shareToken);
-  return password ? { 'x-share-password': password } : {};
+  return {
+    // Editing shared workspaces requires the (signed-in) account as well as the
+    // link password, so every read/write carries both when available.
+    ...authHeaders(),
+    ...(password ? { 'x-share-password': password } : {}),
+  };
 }
 
 export type SharedJobResponse = {
-  job: Job;
+  /** Null when the link is password-protected and the password hasn't been
+   * unlocked for this session. */
+  job: Job | null;
   requiresPassword: boolean;
 };
 
 /** Public read of a workspace via its share link. */
 export async function getSharedJob(shareToken: string): Promise<SharedJobResponse> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`);
+  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    headers: shareHeaders(shareToken),
+  });
   if (!res.ok) await readError(res);
   return (await res.json()) as SharedJobResponse;
 }

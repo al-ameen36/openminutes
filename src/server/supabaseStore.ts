@@ -99,14 +99,17 @@ export function rowToJob(row: JobRow): StoredJob {
   } as StoredJob;
 }
 
-/** Inserts or replaces the row for an owner-owned job, scoped by RLS. */
-export async function upsertOwnedJob(job: StoredJob): Promise<void> {
+/** Inserts or replaces the row for an owner-owned job, scoped by RLS.
+ * Returns false when the write didn't reach the database. */
+export async function upsertOwnedJob(job: StoredJob): Promise<boolean> {
   const token = job.ownerId ? ownerToken(job.ownerId) : null;
-  if (!token) return;
+  if (!token) return false;
   const { error } = await client(token).from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
   if (error) {
     console.error(`[supabase] upsert job ${job.id} failed:`, error.message);
+    return false;
   }
+  return true;
 }
 
 /** Deletes expired rows for an owner and returns the surviving jobs. */

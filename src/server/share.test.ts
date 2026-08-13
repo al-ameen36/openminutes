@@ -1,0 +1,99 @@
+import { randomBytes, scryptSync } from 'node:crypto';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { StoredJob } from './jobs';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+function localShareHash(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const hash = scryptSync(password, salt, 32).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function job(overrides: Partial<StoredJob> = {}): StoredJob {
+  return {
+    id: 'job-1',
+    ownerId: 'user-abc',
+    title: 'Weekly sync',
+    status: 'completed',
+    speakerNames: {},
+    transcript: null,
+    structuredMinutes: null,
+    structuredMinutesStale: false,
+    shareToken: 'share-tok',
+    sharePasswordHash: null,
+    error: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    audio: {
+      filename: 'meet.wav',
+      size: 1024,
+      mimeType: 'audio/wav',
+      durationMs: 60_000,
+      filePath: '/tmp/openminutes/job-1.wav',
+    },
+    ...overrides,
+  };
+}
+
+describe('requireShareWrite (account gate)', () => {
+  it('keeps anonymous editing on public links when account auth is off', async () => {
+    // No SUPABASE_* env: local/legacy mode, where accounts don't exist.
+    const { requireShareWrite } = await import('./share');
+    const request = new Request('http://openminutes.test/api/share/tok', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok')).toBeNull();
+  });
+
+  it('still enforces the link password when account auth is off', async () => {
+    const { requireShareWrite } = await import('./share');
+    const request = new Request('http://openminutes.test/api/share/tok', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const res = await requireShareWrite(
+      request,
+      job({ sharePasswordHash: localShareHash('s3cret') }),
+      'tok',
+    );
+    expect(res).not.toBeNull();
+    expect((await res!.json()).error.code).toBe('share_password_required');
+  });
+
+  it('demands a signed-in account for shared edits when Supabase auth is enabled', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'publishable-key');
+    const { requireShareWrite } = await import('./share');
+    // The link password is sent and would be correct; the missing account is
+    // the only reason this write is rejected.
+    const request = new Request('http://openminutes.test/api/share/tok', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-share-password': 's3cret' },
+    });
+    const res = await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok');
+    expect(res).not.toBeNull();
+    expect(res!.status).toBe(401);
+    expect((await res!.json()).error.code).toBe('auth_required');
+  });
+});
+
+describe('sharedViewAccessOk (view gate)', () => {
+  it('keeps a password-protected link locked until the password matches', async () => {
+    const { sharedViewAccessOk } = await import('./share');
+    const protectedJob = job({ sharePasswordHash: localShareHash('s3cret') });
+    expect(await sharedViewAccessOk(protectedJob, 'tok', 's3cret')).toBe(true);
+    expect(await sharedViewAccessOk(protectedJob, 'tok', 'wrong')).toBe(false);
+  });
+
+  it('is open for links without a password', async () => {
+    const { sharedViewAccessOk } = await import('./share');
+    expect(await sharedViewAccessOk(job({ sharePasswordHash: null }), 'tok', '')).toBe(true);
+  });
+});

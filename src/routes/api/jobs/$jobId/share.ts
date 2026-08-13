@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { authenticate } from '~/server/auth';
 import { getJobForUser, setShareConfig } from '~/server/jobs';
+import { upsertOwnedJob } from '~/server/supabaseStore';
+import { config } from '~/server/config';
 
 export const Route = createFileRoute('/api/jobs/$jobId/share')({
   server: {
@@ -73,6 +75,24 @@ export const Route = createFileRoute('/api/jobs/$jobId/share')({
 
         const result = setShareConfig(job.id, { enabled, password });
         if (!result) return notFound();
+
+        // Persist durably before acknowledging: a share password must be live
+        // in the database the moment the owner moves on, not left to a
+        // debounced flush that another instance's stale copy could overwrite.
+        if (config.storage.mode === 'supabase' && job.ownerId) {
+          const saved = await upsertOwnedJob(result.job);
+          if (!saved) {
+            return Response.json(
+              {
+                error: {
+                  code: 'share_save_failed',
+                  message: 'Sharing settings could not be saved. Please try again.',
+                },
+              },
+              { status: 500 },
+            );
+          }
+        }
 
         return Response.json({
           shareToken: result.shareToken,
