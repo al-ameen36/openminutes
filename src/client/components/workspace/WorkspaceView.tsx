@@ -13,6 +13,7 @@ import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName'
 import { MinutesView } from '~/client/components/workspace/MinutesView'
 import { TranscriptView } from '~/client/components/workspace/TranscriptView'
 import { ShareModal } from '~/client/components/workspace/ShareModal'
+import { TourReplayButton } from '~/client/tour/TourReplayButton'
 
 type Tab = 'minutes' | 'transcript'
 
@@ -36,6 +37,7 @@ export function WorkspaceView({
   shareToken,
   onShareConfigChanged,
   banner,
+  onReplayTour,
 }: {
   job: Job
   minutes: MeetingMinutes
@@ -63,6 +65,8 @@ export function WorkspaceView({
   onShareConfigChanged?: () => void
   /** Optional strip rendered between the header and the workspace content. */
   banner?: React.ReactNode
+  /** Shows the "?" replay button in the header when provided. */
+  onReplayTour?: () => void
 }) {
   const [tab, setTab] = useState<Tab>('minutes')
   const [focusRefId, setFocusRefId] = useState<number | null>(null)
@@ -94,9 +98,11 @@ export function WorkspaceView({
             <Logo />
           </Link>
           <div className="flex items-center gap-2">
+            {onReplayTour && <TourReplayButton onClick={onReplayTour} />}
             {onShareConfigChanged && (
               <button
                 type="button"
+                data-tour="workspace-share"
                 onClick={() => setShowShare(true)}
                 title="Share this workspace"
                 className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-leaf-500/40 hover:bg-leaf-500/10 hover:text-leaf-400"
@@ -125,7 +131,7 @@ export function WorkspaceView({
 
         {banner && <div className="mb-8">{banner}</div>}
 
-        <div className="fade-up">
+        <div className="fade-up" data-tour="workspace-title">
           <div className="mb-3 flex items-center gap-2">
             <Badge className="border-leaf-500/30 bg-leaf-500/10 text-leaf-500">
               <CheckCircle2 className="size-3.5" aria-hidden />
@@ -177,6 +183,7 @@ export function WorkspaceView({
         )}
 
         <nav
+          data-tour="workspace-tabs"
           className="mb-10 mt-10 inline-flex rounded-full border border-desk-line bg-white/5 p-1"
           role="tablist"
           aria-label="Workspace sections"

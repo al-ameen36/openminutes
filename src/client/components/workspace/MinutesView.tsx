@@ -60,22 +60,24 @@ export function MinutesView({
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       {aiEnabled && (
-        <InsightsBar
-          hasContent={anyContent}
-          stale={structuredMinutesStale}
-          loading={structuredMinutesLoading}
-          error={structuredMinutesError}
-          onGenerate={onGenerateStructured}
-          aiTemplates={aiTemplates}
-          aiState={ai.aiState}
-          aiLoading={ai.anyLoading}
-          onUseTemplate={(t) => void ai.generateAi(t)}
-          generatedTemplates={ai.generatedTemplates}
-          hasAnyResult={ai.hasAnyResult}
-          copiedId={ai.copiedId}
-          onCopy={ai.copyAi}
-          onDownload={(t) => void ai.downloadAi(t)}
-        />
+        <div data-tour="workspace-ai">
+          <InsightsBar
+            hasContent={anyContent}
+            stale={structuredMinutesStale}
+            loading={structuredMinutesLoading}
+            error={structuredMinutesError}
+            onGenerate={onGenerateStructured}
+            aiTemplates={aiTemplates}
+            aiState={ai.aiState}
+            aiLoading={ai.anyLoading}
+            onUseTemplate={(t) => void ai.generateAi(t)}
+            generatedTemplates={ai.generatedTemplates}
+            hasAnyResult={ai.hasAnyResult}
+            copiedId={ai.copiedId}
+            onCopy={ai.copyAi}
+            onDownload={(t) => void ai.downloadAi(t)}
+          />
+        </div>
       )}
 
       {aiEnabled && aiTemplates.length > 0 && (

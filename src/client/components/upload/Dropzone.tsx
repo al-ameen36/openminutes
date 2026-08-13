@@ -10,10 +10,13 @@ import { cn } from '~/client/lib/format'
 export function Dropzone({
   maxBytes,
   onJobCreated,
+  tourTarget,
 }: {
   /** Server-configured upload limit, provided by the home route loader. */
   maxBytes: number
   onJobCreated: (jobId: string) => void
+  /** Optional `data-tour` hook so the onboarding overlay can highlight this. */
+  tourTarget?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -105,7 +108,7 @@ export function Dropzone({
   const eta = remaining != null && progress.speed > 0 ? remaining / progress.speed : null
 
   return (
-    <div className="w-full">
+    <div className="w-full" data-tour={tourTarget}>
       <div
         className={cn(
           'relative rounded-3xl bg-paper-50 text-ink-950 shadow-raise transition-all duration-200',

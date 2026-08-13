@@ -14,6 +14,9 @@ import { Logo } from '~/client/components/ui/Logo'
 import { JobProgress } from '~/client/components/processing/JobProgress'
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
 import { WorkspaceView } from '~/client/components/workspace/WorkspaceView'
+import { CoachMarks } from '~/client/tour/CoachMarks'
+import { activeSteps, workspaceTour } from '~/client/tour/steps'
+import { isTourDone, resetTour } from '~/client/tour/storage'
 
 export const Route = createFileRoute('/workspace/$jobId')({
   loader: () => getAppConfig(),
@@ -33,9 +36,26 @@ function WorkspacePage() {
   const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
+  const [tourOpen, setTourOpen] = useState(false)
   const auth = useRequireAuth()
 
   const job = jobQuery.data ?? null
+  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest'
+
+  // One-shot workspace tour, triggered once a completed workspace is on
+  // screen. Replayable from the header "?" button.
+  useEffect(() => {
+    if (!isReady(auth)) return
+    if (job?.status !== 'completed' || !transcript) return
+    if (isTourDone('workspace', accountKey)) return
+    const timer = window.setTimeout(() => setTourOpen(true), 650)
+    return () => window.clearTimeout(timer)
+  }, [auth, accountKey, job?.status, transcript])
+
+  const replayTour = () => {
+    resetTour('workspace', accountKey)
+    setTourOpen(true)
+  }
 
   const handleDeleteWorkspace = useCallback(() => {
     deleteJobMutation.mutate(jobId, {
@@ -189,26 +209,42 @@ function WorkspacePage() {
 
   if (job.status === 'completed' && transcript) {
     return (
-       <WorkspaceView
-        job={job}
-        minutes={activeMinutes}
-        transcript={transcript}
-        onCorrectWords={correctWords}
-        onRenameTitle={handleRenameTitle}
-        onRenameSpeaker={handleRenameSpeaker}
-        onDeleteWorkspace={handleDeleteWorkspace}
-        isDeletingWorkspace={deleteJobMutation.isPending}
-        renameError={renameError}
-        aiEnabled={appConfig.aiEnabled}
-        aiTemplates={appConfig.aiTemplates}
-        structuredMinutesStale={structuredMinutesStale}
-        structuredMinutesLoading={generateMinutes.isPending}
-        structuredMinutesError={generateMinutes.error?.message ?? null}
-        onGenerateStructured={handleGenerateStructured}
-        onShareConfigChanged={() =>
-          queryClient.invalidateQueries({ queryKey: ['job', jobId] })
-        }
-      />
+      <>
+        <WorkspaceView
+          job={job}
+          minutes={activeMinutes}
+          transcript={transcript}
+          onCorrectWords={correctWords}
+          onRenameTitle={handleRenameTitle}
+          onRenameSpeaker={handleRenameSpeaker}
+          onDeleteWorkspace={handleDeleteWorkspace}
+          isDeletingWorkspace={deleteJobMutation.isPending}
+          renameError={renameError}
+          aiEnabled={appConfig.aiEnabled}
+          aiTemplates={appConfig.aiTemplates}
+          structuredMinutesStale={structuredMinutesStale}
+          structuredMinutesLoading={generateMinutes.isPending}
+          structuredMinutesError={generateMinutes.error?.message ?? null}
+          onGenerateStructured={handleGenerateStructured}
+          onShareConfigChanged={() =>
+            queryClient.invalidateQueries({ queryKey: ['job', jobId] })
+          }
+          onReplayTour={replayTour}
+        />
+        {tourOpen && (
+          <CoachMarks
+            steps={activeSteps(
+              workspaceTour({
+                aiEnabled: appConfig.aiEnabled,
+                canShare: true,
+              }),
+            )}
+            stage="workspace"
+            accountKey={accountKey}
+            onFinish={() => setTourOpen(false)}
+          />
+        )}
+      </>
     )
   }
 

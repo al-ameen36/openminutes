@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   AlertTriangle,
@@ -22,6 +22,10 @@ import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
 import { UserMenu } from '~/client/components/ui/UserMenu'
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob'
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
+import { CoachMarks } from '~/client/tour/CoachMarks'
+import { TourReplayButton } from '~/client/tour/TourReplayButton'
+import { activeSteps, homeTour } from '~/client/tour/steps'
+import { isTourDone, resetTour } from '~/client/tour/storage'
 
 export const Route = createFileRoute('/')({
   loader: () => getAppConfig(),
@@ -33,6 +37,23 @@ function LandingPage() {
   const { maxUploadBytes } = Route.useLoaderData()
   const auth = useRequireAuth()
   const jobsQuery = useJobs()
+  const [tourOpen, setTourOpen] = useState(false)
+
+  const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest'
+  const hasRecordings = (jobsQuery.data?.length ?? 0) > 0
+
+  useEffect(() => {
+    if (!isReady(auth)) return
+    if (isTourDone('home', accountKey)) return
+    // Let the fade-up entrance animations settle before pointing at elements.
+    const timer = window.setTimeout(() => setTourOpen(true), 650)
+    return () => window.clearTimeout(timer)
+  }, [auth, accountKey])
+
+  const replayTour = () => {
+    resetTour('home', accountKey)
+    setTourOpen(true)
+  }
 
   if (!isReady(auth)) {
     return <AuthSkeleton />
@@ -53,6 +74,7 @@ function LandingPage() {
         <header className="fade-up flex items-center justify-between">
           <Logo />
           <div className="flex items-center gap-3">
+            <TourReplayButton onClick={replayTour} />
             {auth.status === 'signed-in' && (
               <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} />
             )}
@@ -98,12 +120,17 @@ function LandingPage() {
               onJobCreated={(jobId) =>
                 navigate({ to: '/workspace/$jobId', params: { jobId } })
               }
+              tourTarget="dropzone"
             />
           </div>
         </main>
 
         {jobsQuery.data && jobsQuery.data.length > 0 && (
-          <section className="fade-up mb-10" style={{ animationDelay: '340ms' }}>
+          <section
+            data-tour="recordings"
+            className="fade-up mb-10"
+            style={{ animationDelay: '340ms' }}
+          >
             <p className="mb-4 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-desk-500">
               <span className="h-px w-6 bg-honey-400/60" aria-hidden />
               Your recordings
@@ -123,6 +150,15 @@ function LandingPage() {
           <span>Powered by Speechmatics</span>
         </footer>
       </div>
+
+      {tourOpen && (
+        <CoachMarks
+          steps={activeSteps(homeTour(hasRecordings))}
+          stage="home"
+          accountKey={accountKey}
+          onFinish={() => setTourOpen(false)}
+        />
+      )}
     </div>
   )
 }
