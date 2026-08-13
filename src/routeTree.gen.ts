@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
@@ -25,6 +26,11 @@ import { Route as ApiShareTokenVerifyRouteImport } from './routes/api/share/$tok
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
@@ -87,6 +93,7 @@ const ApiShareTokenVerifyRoute = ApiShareTokenVerifyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
@@ -116,6 +124,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/sign-in'
     | '/api/transcribe'
     | '/share/$token'
     | '/workspace/$jobId'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/sign-in'
     | '/api/transcribe'
     | '/share/$token'
     | '/workspace/$jobId'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/sign-in'
     | '/api/transcribe'
     | '/share/$token'
     | '/workspace/$jobId'
@@ -175,6 +187,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SignInRoute: typeof SignInRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ShareTokenRoute: typeof ShareTokenRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
@@ -190,6 +203,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transcribe': {
@@ -304,6 +324,7 @@ const ApiShareTokenRouteWithChildren = ApiShareTokenRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SignInRoute: SignInRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ShareTokenRoute: ShareTokenRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,

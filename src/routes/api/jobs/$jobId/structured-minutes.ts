@@ -1,17 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { requireAuth } from '~/server/auth'
-import { getJob } from '~/server/jobs'
+import { authenticate } from '~/server/auth'
+import { getJobForUser } from '~/server/jobs'
 import { structuredMinutesForJob } from '~/server/jobActions'
 
 export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const denied = requireAuth(request)
-        if (denied) return denied
+        const auth = await authenticate(request)
+        if (auth instanceof Response) return auth
 
-        const job = getJob(params.jobId)
+        const job = getJobForUser(params.jobId, auth.id)
         if (!job) {
           return Response.json(
             {

@@ -1,24 +1,42 @@
-import { requireAuth } from './auth'
+import { createHash, timingSafeEqual } from 'node:crypto'
+
 import { config } from './config'
+import { tryAuthenticate } from './auth'
 import { sharePasswordMatches, type StoredJob } from './jobs'
 
-function shareError(code: string, message: string, status = 401): Response {
-  return Response.json({ error: { code, message } }, { status })
+function shareError(code: string, message: string): Response {
+  return Response.json({ error: { code, message } }, { status: 401 })
+}
+
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value).digest()
 }
 
 /**
- * Gates a shared-workspace write. On servers with an access token configured,
- * the owner passes via that token; otherwise a share-password header must
- * match the job's configured password (jobs without a password are editable by
- * anyone holding the link).
+ * Gates a shared-workspace write. Owners pass with their signed-in session, or
+ * (on legacy servers) the OPENMINUTES_TOKEN shared secret; anyone else must
+ * send a matching share password. Jobs without a password stay editable by
+ * anyone who holds the link.
  */
-export function requireShareWrite(
+export async function requireShareWrite(
   request: Request,
   job: StoredJob,
-): Response | null {
+): Promise<Response | null> {
+  // Signed-in owner of the workspace can always edit it.
+  if (job.ownerId) {
+    const user = await tryAuthenticate(request)
+    if (user && user.id === job.ownerId) return null
+  }
+
+  // Legacy shared-secret owner bypass.
   if (config.security.token) {
-    const ownerDenied = requireAuth(request)
-    if (!ownerDenied) return null
+    const provided = request.headers.get('x-openminutes-token')
+    if (
+      provided &&
+      timingSafeEqual(digest(provided), digest(config.security.token))
+    ) {
+      return null
+    }
   }
 
   if (!job.sharePasswordHash) return null

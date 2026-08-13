@@ -4,10 +4,16 @@ import {
   Scripts,
   createRootRoute,
 } from '@tanstack/react-router'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import { queryClient } from '~/client/queryClient'
+import {
+  initAuth,
+  setUnauthorizedRedirect,
+  useAuth,
+} from '~/client/auth/session'
 import appCss from '~/styles/app.css?url'
 
 export const Route = createRootRoute({
@@ -34,9 +40,39 @@ export const Route = createRootRoute({
 function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
+      <AuthBootstrap />
       <Outlet />
     </QueryClientProvider>
   )
+}
+
+/**
+ * Boots the Supabase session once and re-triggers any queries that raced it
+ * (a fetch fired while auth was still loading gets a 401 with no token yet).
+ */
+function AuthBootstrap() {
+  const auth = useAuth()
+  const queryClient = useQueryClient()
+  const wasSignedIn = useRef(false)
+
+  useEffect(() => {
+    setUnauthorizedRedirect((to) => {
+      const next = window.location.pathname + window.location.search
+      window.location.assign(`${to}?${new URLSearchParams({ next })}`)
+    })
+    void initAuth()
+    return () => setUnauthorizedRedirect(null)
+  }, [])
+
+  useEffect(() => {
+    const signedIn = auth.status === 'signed-in'
+    if (signedIn && !wasSignedIn.current) {
+      void queryClient.invalidateQueries()
+    }
+    wasSignedIn.current = signedIn
+  }, [auth.status, queryClient])
+
+  return null
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {

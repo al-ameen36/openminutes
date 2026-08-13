@@ -22,7 +22,7 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
           )
         }
 
-        const denied = requireShareWrite(request, job)
+        const denied = await requireShareWrite(request, job)
         if (denied) return denied
 
         let regenerate = false

@@ -51,6 +51,16 @@ export const config = {
     /** Shared-secret API token; empty disables auth. */
     token: str('OPENMINUTES_TOKEN', ''),
   },
+  supabase: {
+    /** Project URL, e.g. https://abc.supabase.co. Empty disables Supabase auth. */
+    url: str('SUPABASE_URL', ''),
+    /** Public publishable key (the old "anon" key). Safe to expose to the browser. */
+    publishableKey: str('SUPABASE_PUBLISHABLE_KEY', ''),
+    /** True when account auth is wired up (URL + publishable key both set). */
+    enabled: Boolean(
+      str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''),
+    ),
+  },
   jobs: {
     /** How long jobs are kept before they are pruned. */
     ttlMs: int('JOB_TTL_MS', 7 * 24 * 60 * 60 * 1000),

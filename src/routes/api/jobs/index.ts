@@ -1,16 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { requireAuth } from '~/server/auth'
+import { authenticate } from '~/server/auth'
 import { listJobs } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/jobs/')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const denied = requireAuth(request)
-        if (denied) return denied
+        const auth = await authenticate(request)
+        if (auth instanceof Response) return auth
 
-        return Response.json({ jobs: listJobs() })
+        return Response.json({ jobs: listJobs(auth.id) })
       },
     },
   },

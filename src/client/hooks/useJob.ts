@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { Job, Transcript } from '~/shared/types'
+import { isReady, useAuth } from '~/client/auth/session'
 import {
   deleteJob,
   getJob,
@@ -12,9 +13,13 @@ import {
 } from '~/client/lib/api'
 
 export function useJobs() {
+  const auth = useAuth()
   return useQuery({
     queryKey: ['jobs'],
     queryFn: () => listJobs(),
+    // Don't fire a token-less request while auth is still booting: it would
+    // come back `auth_required`, and gating it avoids that wasted round-trip.
+    enabled: isReady(auth),
   })
 }
 
@@ -30,10 +35,11 @@ export function useDeleteJob() {
 }
 
 export function useJob(jobId: string | null) {
+  const auth = useAuth()
   return useQuery({
     queryKey: ['job', jobId],
     queryFn: () => getJob(jobId!),
-    enabled: Boolean(jobId),
+    enabled: Boolean(jobId) && isReady(auth),
     refetchInterval: (query) => {
       // A failed lookup (e.g. a 404 for a job that no longer exists) should
       // not keep polling forever — nothing will change server-side.

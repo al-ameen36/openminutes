@@ -1,16 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { requireAuth } from '~/server/auth'
-import { getJob, retryJob, toPublicJob } from '~/server/jobs'
+import { authenticate } from '~/server/auth'
+import { getJobForUser, retryJob, toPublicJob } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/jobs/$jobId/retry')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const denied = requireAuth(request)
-        if (denied) return denied
+        const auth = await authenticate(request)
+        if (auth instanceof Response) return auth
 
-        const job = getJob(params.jobId)
+        const job = getJobForUser(params.jobId, auth.id)
         if (!job) {
           return Response.json(
             {

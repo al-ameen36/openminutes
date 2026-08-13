@@ -54,6 +54,7 @@ for (const restored of loadJobsOnBoot()) {
     restored.shareToken = null
     restored.sharePasswordHash = null
   }
+  if (restored.ownerId === undefined) restored.ownerId = null
   jobs.set(restored.id, restored)
 }
 
@@ -98,6 +99,7 @@ export function markDirty(): void {
 }
 
 export function createJob(input: {
+  ownerId: string | null
   filename: string
   size: number
   mimeType: string | null
@@ -106,6 +108,7 @@ export function createJob(input: {
   const now = new Date().toISOString()
   const job: StoredJob = {
     id: randomUUID(),
+    ownerId: input.ownerId,
     title: null,
     speakerNames: {},
     status: 'queued',
@@ -130,6 +133,17 @@ export function createJob(input: {
 
 export function getJob(id: string): StoredJob | null {
   return jobs.get(id) ?? null
+}
+
+/**
+ * Read of a job that is only allowed when it belongs to the signed-in account.
+ * Other users' jobs look identical to jobs that don't exist (404), so nothing
+ * leaks. Both `id` and `ownerId` null match legacy guest-mode records.
+ */
+export function getJobForUser(id: string, ownerId: string | null): StoredJob | null {
+  const job = jobs.get(id) ?? null
+  if (!job) return null
+  return job.ownerId === ownerId ? job : null
 }
 
 /** Looks a job up by its share token, or null when no job shares that token. */
@@ -203,9 +217,10 @@ export async function deleteJob(id: string): Promise<boolean> {
   return true
 }
 
-/** All jobs, newest first, as lightweight summaries (no transcript/audio). */
-export function listJobs(): JobSummary[] {
+/** The signing-in account's jobs (newest first) as lightweight summaries. */
+export function listJobs(ownerId: string | null): JobSummary[] {
   return [...jobs.values()]
+    .filter((job) => job.ownerId === ownerId)
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .map((job) => ({
       id: job.id,
@@ -377,7 +392,9 @@ export async function retryJob(id: string): Promise<boolean> {
   return true
 }
 
-export type PublicJob = Omit<Job, 'audio' | 'sharePasswordHash'> & {
+/** Owner id never leaves the server: the same shape is served to owners and
+ * over share links, so it must not leak the account that owns the workspace. */
+export type PublicJob = Omit<Job, 'audio' | 'sharePasswordHash' | 'ownerId'> & {
   audio: AudioMeta
   /** True when link sharing is enabled for this job. */
   shareEnabled: boolean

@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RefreshCcw } from 'lucide-react'
 
 import type { Job, MeetingMinutes, Transcript } from '~/shared/types'
+import { isReady, useRequireAuth } from '~/client/auth/session'
 import { useDeleteJob, useJob, useRenameJob, useRetryJob, useSaveSpeakerNames, useSaveTranscript } from '~/client/hooks/useJob'
 import { fetchStructuredMinutes } from '~/client/lib/api'
 import { titleFromFilename } from '~/client/lib/format'
@@ -11,6 +12,7 @@ import { getAppConfig } from '~/server/appConfig'
 import { Button } from '~/client/components/ui/Button'
 import { Logo } from '~/client/components/ui/Logo'
 import { JobProgress } from '~/client/components/processing/JobProgress'
+import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
 import { WorkspaceView } from '~/client/components/workspace/WorkspaceView'
 
 export const Route = createFileRoute('/workspace/$jobId')({
@@ -31,6 +33,11 @@ function WorkspacePage() {
   const deleteJobMutation = useDeleteJob()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
+  const auth = useRequireAuth()
+
+  if (!isReady(auth)) {
+    return <AuthSkeleton />
+  }
 
   const job = jobQuery.data ?? null
 

@@ -13,10 +13,13 @@ import {
 import { SUPPORTED_AUDIO_UPPER } from '~/shared/types'
 import type { JobSummary } from '~/shared/types'
 import { getAppConfig } from '~/server/appConfig'
+import { isReady, useRequireAuth } from '~/client/auth/session'
 import { Dropzone } from '~/client/components/upload/Dropzone'
 import { Logo } from '~/client/components/ui/Logo'
 import { Badge } from '~/client/components/ui/Badge'
 import { ConfirmModal } from '~/client/components/ui/ConfirmModal'
+import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton'
+import { UserMenu } from '~/client/components/ui/UserMenu'
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob'
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
 
@@ -28,7 +31,12 @@ export const Route = createFileRoute('/')({
 function LandingPage() {
   const navigate = useNavigate()
   const { maxUploadBytes } = Route.useLoaderData()
+  const auth = useRequireAuth()
   const jobsQuery = useJobs()
+
+  if (!isReady(auth)) {
+    return <AuthSkeleton />
+  }
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
@@ -44,10 +52,15 @@ function LandingPage() {
       <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
         <header className="fade-up flex items-center justify-between">
           <Logo />
-          <span className="inline-flex items-center gap-1.5 text-xs text-desk-400">
-            <ShieldCheck className="size-3.5" aria-hidden />
-            Audio processed on the server
-          </span>
+          <div className="flex items-center gap-3">
+            {auth.status === 'signed-in' && (
+              <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} />
+            )}
+            <span className="hidden items-center gap-1.5 text-xs text-desk-400 sm:inline-flex">
+              <ShieldCheck className="size-3.5" aria-hidden />
+              Audio processed on the server
+            </span>
+          </div>
         </header>
 
         <main className="flex flex-1 flex-col justify-center py-14">

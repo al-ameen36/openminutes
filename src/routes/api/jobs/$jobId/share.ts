@@ -1,16 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { requireAuth } from '~/server/auth'
-import { getJob, setShareConfig } from '~/server/jobs'
+import { authenticate } from '~/server/auth'
+import { getJobForUser, setShareConfig } from '~/server/jobs'
 
 export const Route = createFileRoute('/api/jobs/$jobId/share')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const denied = requireAuth(request)
-        if (denied) return denied
+        const auth = await authenticate(request)
+        if (auth instanceof Response) return auth
 
-        const job = getJob(params.jobId)
+        const job = getJobForUser(params.jobId, auth.id)
         if (!job) return notFound()
 
         let body: { enabled?: boolean; password?: string | null }
@@ -71,14 +71,13 @@ export const Route = createFileRoute('/api/jobs/$jobId/share')({
           password = trimmed
         }
 
-        const result = setShareConfig(params.jobId, { enabled, password })
+        const result = setShareConfig(job.id, { enabled, password })
         if (!result) return notFound()
 
-        const updated = getJob(params.jobId)
         return Response.json({
           shareToken: result.shareToken,
           shareEnabled: result.shareToken !== null,
-          shareRequiresPassword: updated?.sharePasswordHash != null,
+          shareRequiresPassword: job.sharePasswordHash != null,
         })
       },
     },

@@ -1,5 +1,6 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types'
 import type { MeetingMinutes } from '~/shared/types'
+import { getAccessToken, handleUnauthorizedRequest } from '~/client/auth/session'
 
 const TOKEN_KEY = 'openminutes-token'
 
@@ -29,8 +30,11 @@ export function setToken(token: string): void {
 }
 
 function authHeaders(): Record<string, string> {
-  const token = getToken()
-  return token ? { 'x-openminutes-token': token } : {}
+  const sessionToken = getAccessToken()
+  if (sessionToken) return { Authorization: `Bearer ${sessionToken}` }
+  // Legacy shared-secret mode (no Supabase configured).
+  const legacy = getToken()
+  return legacy ? { 'x-openminutes-token': legacy } : {}
 }
 
 async function readError(res: Response): Promise<never> {
@@ -39,6 +43,13 @@ async function readError(res: Response): Promise<never> {
     body = await res.json()
   } catch {
     // fall through to a generic message
+  }
+  if (
+    res.status === 401 &&
+    (body?.error?.code === 'auth_required' ||
+      body?.error?.code === 'auth_invalid')
+  ) {
+    await handleUnauthorizedRequest()
   }
   throw new ApiError(
     body?.error?.code ?? 'request_failed',
@@ -54,36 +65,17 @@ export type UploadProgress = {
 
 /**
  * Uploads the file as a raw body (no FormData) so the server can stream it to
- * disk and reject oversize requests from Content-Length. Asks the user for the
- * access token once if the server requires one.
+ * disk and reject oversize requests from Content-Length.
  */
 export async function createTranscription(
   file: File,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<{ jobId: string }> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const res = await uploadFile(file, onProgress)
-      if (!res.ok) await readError(res)
-      const data = (await res.json()) as { jobId?: string }
-      if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.')
-      return { jobId: data.jobId }
-    } catch (err) {
-      if (
-        attempt < 1 &&
-        err instanceof ApiError &&
-        (err.code === 'auth_required' || err.code === 'auth_invalid')
-      ) {
-        const entered = window.prompt(
-          'This server requires an access token. Enter it to continue:',
-        )
-        if (entered == null) throw err
-        setToken(entered.trim())
-        continue
-      }
-      throw err
-    }
-  }
+  const res = await uploadFile(file, onProgress)
+  if (!res.ok) await readError(res)
+  const data = (await res.json()) as { jobId?: string }
+  if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.')
+  return { jobId: data.jobId }
 }
 
 /**
@@ -99,8 +91,13 @@ function uploadFile(
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/transcribe')
     xhr.setRequestHeader('x-openminutes-filename', file.name)
-    const token = getToken()
-    if (token) xhr.setRequestHeader('x-openminutes-token', token)
+    const sessionToken = getAccessToken()
+    if (sessionToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`)
+    } else {
+      const token = getToken()
+      if (token) xhr.setRequestHeader('x-openminutes-token', token)
+    }
     xhr.responseType = 'json'
     xhr.upload.onprogress = (e) => {
       if (onProgress && e.lengthComputable) {

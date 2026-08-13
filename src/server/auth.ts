@@ -1,5 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
 import { config } from './config'
 
 function digest(value: string): Buffer {
@@ -10,23 +12,117 @@ function authError(code: string, message: string) {
   return Response.json({ error: { code, message } }, { status: 401 })
 }
 
+/** The signed-in account (or guest/system identity when Supabase is off). */
+export type AuthUser = {
+  /** Supabase user id, or null for guest/system mode. */
+  id: string | null
+  email: string | null
+}
+
 /**
- * Guards an API handler with the shared-secret token. Returns an error
- * Response to short-circuit, or null when the request is allowed.
- * Auth is disabled when OPENMINUTES_TOKEN is empty.
+ * Supabase client used to verify bearer/JWT access tokens server-side. The
+ * official guidance is `getUser()` (revalidates with the Auth server) rather
+ * than `getSession()` (which would accept forged cookies/JWTs without
+ * checking the signature or revocation).
  */
-export function requireAuth(request: Request): Response | null {
-  const token = config.security.token
-  if (!token) return null
+const supabase: SupabaseClient | null = config.supabase.enabled
+  ? createClient(config.supabase.url, config.supabase.publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null
+
+// Throttle verification: the same token hitting many API calls shouldn't hit
+// the Auth server once a call. Cache is keyed on the token and short-lived.
+const MAX_VERIFY_ENTRIES = 200
+const VERIFY_TTL_MS = 60 * 1000
+const verifyCache = new Map<string, { user: AuthUser; expiresAt: number }>()
+
+function jwtExpiry(token: string): number | null {
+  try {
+    const payload = token.split('.')[1]
+    const json = Buffer.from(
+      payload.replace(/-/g, '+').replace(/_/g, '/'),
+      'base64',
+    ).toString('utf8')
+    const exp = (JSON.parse(json) as { exp?: number }).exp
+    return Number.isFinite(exp) ? (exp as number) * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+const SYSTEM_USER: AuthUser = { id: null, email: null }
+
+async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
+  const cached = verifyCache.get(token)
+  if (cached && cached.expiresAt > Date.now()) return cached.user
+  if (!supabase) return null
+
+  const { data, error } = await supabase.auth.getUser(token)
+  if (error || !data.user) return null
+
+  const expiry = jwtExpiry(token)
+  const expiresAt = expiry ?? Date.now() + VERIFY_TTL_MS
+  verifyCache.set(token, {
+    user: { id: data.user.id, email: data.user.email ?? null },
+    expiresAt: Math.min(expiresAt, Date.now() + VERIFY_TTL_MS),
+  })
+  if (verifyCache.size > MAX_VERIFY_ENTRIES) {
+    const oldest = verifyCache.keys().next().value
+    if (oldest !== undefined) verifyCache.delete(oldest)
+  }
+  return verifyCache.get(token)!.user
+}
+
+/**
+ * Resolves the identity of an API request.
+ *
+ * Supabase mode (SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY set): the request must send
+ * a `Authorization: Bearer <access token>` header, verified against the Auth
+ * server. Returns the account or a 401 Response to short-circuit.
+ *
+ * Legacy mode (no Supabase): the optional OPENMINUTES_TOKEN shared secret is
+ * checked as before; when it is empty any caller passes as guest/system.
+ */
+export async function authenticate(
+  request: Request,
+): Promise<AuthUser | Response> {
+  if (supabase) {
+    const header = request.headers.get('authorization')
+    const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : ''
+    if (!token) {
+      return authError('auth_required', 'Please sign in to continue.')
+    }
+    const user = await verifySupabaseUser(token)
+    if (!user) {
+      return authError('auth_invalid', 'Your session is invalid or expired.')
+    }
+    return user
+  }
+
   const provided = request.headers.get('x-openminutes-token')
-  if (!provided) {
-    return authError(
-      'auth_required',
-      'This server requires an access token. Send it in the x-openminutes-token header.',
-    )
+  if (config.security.token) {
+    if (!provided) {
+      return authError(
+        'auth_required',
+        'This server requires an access token. Send it in the x-openminutes-token header.',
+      )
+    }
+    if (!timingSafeEqual(digest(provided), digest(config.security.token))) {
+      return authError('auth_invalid', 'The access token was rejected.')
+    }
   }
-  if (!timingSafeEqual(digest(provided), digest(token))) {
-    return authError('auth_invalid', 'The access token was rejected.')
-  }
-  return null
+  return SYSTEM_USER
+}
+
+/**
+ * Like `authenticate`, but never rejects: returns the identity when the request
+ * carries a valid session, or null when it doesn't (or when auth is off).
+ * Used where authentication is optional (e.g. allowing the owner to edit a
+ * password-protected share without retyping the password).
+ */
+export function tryAuthenticate(request: Request): Promise<AuthUser | null> {
+  return authenticate(request).then((result) =>
+    result instanceof Response ? null : result,
+  )
 }

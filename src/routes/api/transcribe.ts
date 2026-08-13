@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types'
-import { requireAuth } from '~/server/auth'
+import { authenticate } from '~/server/auth'
 import { config } from '~/server/config'
 import { createJob, markDirty, runJob } from '~/server/jobs'
 
@@ -14,8 +14,8 @@ export const Route = createFileRoute('/api/transcribe')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const denied = requireAuth(request)
-        if (denied) return denied
+        const auth = await authenticate(request)
+        if (auth instanceof Response) return auth
 
         const filename = request.headers.get('x-openminutes-filename')
         if (!filename) {
@@ -54,6 +54,7 @@ export const Route = createFileRoute('/api/transcribe')({
         }
 
         const job = createJob({
+          ownerId: auth.id,
           filename,
           size: declaredSize ?? 0,
           mimeType: null,

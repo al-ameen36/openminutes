@@ -94,7 +94,7 @@ async function handleWrite(
   const job = getJobByShareToken(token)
   if (!job) return shareNotFound()
 
-  const denied = requireShareWrite(request, job)
+  const denied = await requireShareWrite(request, job)
   if (denied) return denied
 
   return run(job)

@@ -9,4 +9,12 @@ export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
   aiEnabled: Boolean(config.openai.apiKey),
   /** Templates with a bundled Markdown body that can be handed to the LLM. */
   aiTemplates: listAiTemplates().map((template) => template.id),
+  /** Supabase account auth. Off until SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY are set. */
+  auth: config.supabase.enabled
+    ? {
+        enabled: true,
+        url: config.supabase.url,
+        publishableKey: config.supabase.publishableKey,
+      }
+    : { enabled: false },
 }))

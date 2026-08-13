@@ -43,6 +43,9 @@ export type AudioMeta = {
 
 export type Job = {
   id: string
+  /** Supabase user id that owns this workspace; null in legacy/guest mode
+   * (no Supabase configured). Used to scope read/write access per account. */
+  ownerId: string | null
   title: string | null
   status: JobStatus
   audio: AudioMeta
