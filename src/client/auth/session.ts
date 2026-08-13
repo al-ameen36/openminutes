@@ -65,6 +65,25 @@ export function getSupabase(): SupabaseClient | null {
   return supabase
 }
 
+let supabaseProjectUrl: string | null = null
+let supabasePublishableKey: string | null = null
+
+/**
+ * Project URL + publishable key for talking to the Storage REST API directly
+ * (the browser uploads audio here to stay under Vercel's 4.5 MB function body
+ * limit). Null until Supabase auth is enabled and initialised.
+ */
+export function getSupabaseHttp(): {
+  url: string
+  publishableKey: string
+} | null {
+  if (!supabaseProjectUrl || !supabasePublishableKey) return null
+  return {
+    url: supabaseProjectUrl,
+    publishableKey: supabasePublishableKey,
+  }
+}
+
 /** Cluster-wide hook used by the sign-in page and route guards. */
 export function useAuth(): AuthState {
   return useSyncExternalStore(subscribeAuth, getAuthState, getAuthState)
@@ -93,6 +112,8 @@ export async function initAuth(): Promise<void> {
         flowType: 'pkce',
       },
     })
+    supabaseProjectUrl = config.auth.url
+    supabasePublishableKey = config.auth.publishableKey
 
     supabase.auth.onAuthStateChange((_event, session) => {
       setState(sessionToState(session))

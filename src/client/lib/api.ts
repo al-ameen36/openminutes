@@ -1,6 +1,6 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types'
 import type { MeetingMinutes } from '~/shared/types'
-import { getAccessToken, handleUnauthorizedRequest } from '~/client/auth/session'
+import { getAccessToken, getAuthState, getSupabaseHttp, handleUnauthorizedRequest } from '~/client/auth/session'
 
 const TOKEN_KEY = 'openminutes-token'
 
@@ -64,18 +64,100 @@ export type UploadProgress = {
 }
 
 /**
- * Uploads the file as a raw body (no FormData) so the server can stream it to
- * disk and reject oversize requests from Content-Length.
+ * Uploads a recording to start transcription.
+ *
+ * Signed-in Supabase mode: the audio goes straight to the private
+ * `audio-uploads` storage bucket (Vercel Functions reject request bodies over
+ * 4.5 MB, so it must not pass through the API), then the server is told where
+ * to fetch it from. Legacy/guest mode: the raw body streams to the API as
+ * before — the option selected per deployment.
  */
 export async function createTranscription(
   file: File,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<{ jobId: string }> {
-  const res = await uploadFile(file, onProgress)
+  const storagePath = await tryUploadToStorage(file, onProgress)
+  const res = storagePath
+    ? await createFromStorage(file, storagePath)
+    : await uploadFile(file, onProgress)
   if (!res.ok) await readError(res)
   const data = (await res.json()) as { jobId?: string }
   if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.')
   return { jobId: data.jobId }
+}
+
+/** Bucket object path for an account's upload, or null when not applicable. */
+async function tryUploadToStorage(
+  file: File,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<string | null> {
+  const auth = getAuthState()
+  if (auth.status !== 'signed-in') return null
+  const http = getSupabaseHttp()
+  if (!http) return null
+  const path = `${auth.user.id}/${globalThis.crypto.randomUUID()}${fileExtension(file.name)}`
+  await uploadToStorage(http, auth.token, path, file, onProgress)
+  return path
+}
+
+/** Tells the server a recording is waiting in storage for it to pull. */
+function createFromStorage(file: File, path: string): Promise<Response> {
+  return fetch('/api/transcribe', {
+    method: 'POST',
+    headers: {
+      'x-openminutes-filename': file.name,
+      'x-openminutes-storage-path': path,
+      'x-openminutes-size': String(file.size),
+      Authorization: `Bearer ${getAccessToken()}`,
+    },
+  })
+}
+
+/**
+ * Uploads the file to Supabase Storage in a single pass. XHR gives us upload
+ * progress (fetch does not), mirroring the legacy raw-body upload below.
+ */
+function uploadToStorage(
+  http: { url: string; publishableKey: string },
+  token: string,
+  path: string,
+  file: File,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${http.url}/storage/v1/object/audio-uploads/${path}`)
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.setRequestHeader('apikey', http.publishableKey)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.upload.onprogress = (e) => {
+      if (onProgress && e.lengthComputable) {
+        onProgress({ loaded: e.loaded, total: e.total })
+      }
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve()
+      } else {
+        reject(
+          new ApiError(
+            'storage_upload_failed',
+            `The audio could not be uploaded (${xhr.status}).`,
+          ),
+        )
+      }
+    }
+    xhr.onerror = () =>
+      reject(new ApiError('network', 'Could not reach the server.'))
+    xhr.onabort = () =>
+      reject(new ApiError('aborted', 'The upload was cancelled.'))
+    xhr.send(file)
+  })
+}
+
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot === -1 ? '' : name.slice(dot).toLowerCase()
 }
 
 /**

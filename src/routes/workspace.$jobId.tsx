@@ -35,10 +35,6 @@ function WorkspacePage() {
   const [renameError, setRenameError] = useState<string | null>(null)
   const auth = useRequireAuth()
 
-  if (!isReady(auth)) {
-    return <AuthSkeleton />
-  }
-
   const job = jobQuery.data ?? null
 
   const handleDeleteWorkspace = useCallback(() => {
@@ -152,6 +148,10 @@ function WorkspacePage() {
     },
     [saveSpeakers],
   )
+
+  if (!isReady(auth)) {
+    return <AuthSkeleton />
+  }
 
   if (jobQuery.isPending) {
     return <FullScreenSkeleton />

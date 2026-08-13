@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { createWriteStream } from 'node:fs'
-import { mkdir, stat, unlink } from 'node:fs/promises'
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -30,11 +30,31 @@ export const Route = createFileRoute('/api/transcribe')({
           )
         }
 
-        // Reject oversized uploads from the Content-Length before we start
-        // streaming, so a huge body is never buffered.
-        const lengthHeader = request.headers.get('content-length')
-        const declaredSize =
-          lengthHeader == null ? null : Number(lengthHeader)
+        // Supabase mode uploads straight to the `audio-uploads` storage bucket
+        // (Vercel Functions cap request bodies at 4.5 MB, so large recordings
+        // must not pass through the API); the server pulls the object down and
+        // stages it locally exactly like a raw upload. Legacy/guest mode keeps
+        // streaming the raw body as before.
+        const storagePath = request.headers.get('x-openminutes-storage-path')
+        if (storagePath && (!config.supabase.enabled || !auth.token)) {
+          return jsonError(
+            400,
+            'storage_unavailable',
+            'Storage uploads are not supported on this server.',
+          )
+        }
+        const useStorage = storagePath !== null
+
+        // Reject oversized uploads from the declared size before we read a
+        // byte, so a huge body is never buffered. The header name depends on
+        // the source: Content-Length for raw bodies, x-openminutes-size for
+        // the storage path (where the browser knows the local file size).
+        const declaredSize = (() => {
+          const raw = useStorage
+            ? request.headers.get('x-openminutes-size')
+            : request.headers.get('content-length')
+          return raw == null ? null : Number(raw)
+        })()
         if (declaredSize === 0) {
           return jsonError(400, 'empty_file', 'The audio file is empty.')
         }
@@ -49,9 +69,6 @@ export const Route = createFileRoute('/api/transcribe')({
             `Audio files must be smaller than ${formatBytes(config.uploads.maxBytes)}.`,
           )
         }
-        if (!request.body) {
-          return jsonError(400, 'empty_file', 'The audio file is empty.')
-        }
 
         const job = createJob({
           ownerId: auth.id,
@@ -64,15 +81,31 @@ export const Route = createFileRoute('/api/transcribe')({
         const workDir = config.storage.dir
         await mkdir(workDir, { recursive: true })
         const filePath = join(workDir, `${job.id}${ext}`)
+        let downloadedFromStorage = false
         try {
-          await pipeline(
-            Readable.fromWeb(request.body as never),
-            createWriteStream(filePath),
-          )
+          if (useStorage) {
+            const bytes = await downloadFromStorage(storagePath!, auth.token!)
+            await writeFile(filePath, bytes)
+            downloadedFromStorage = true
+          } else {
+            if (!request.body) {
+              return jsonError(400, 'empty_file', 'The audio file is empty.')
+            }
+            await pipeline(
+              Readable.fromWeb(request.body as never),
+              createWriteStream(filePath),
+            )
+          }
         } catch (err) {
           console.error(`[upload] job ${job.id}: failed to write upload`, err)
           await unlink(filePath).catch(() => {})
           return jsonError(500, 'write_failed', 'Could not save the upload.')
+        }
+
+        // The object has served its purpose once it is on disk; remove it so
+        // private audio doesn't linger in the bucket.
+        if (downloadedFromStorage) {
+          void deleteFromStorage(storagePath!, auth.token!).catch(() => {})
         }
 
         job.audio.filePath = filePath
@@ -88,6 +121,35 @@ export const Route = createFileRoute('/api/transcribe')({
     },
   },
 })
+
+/** Fetches a private audio object as the signing-in account. */
+async function downloadFromStorage(
+  path: string,
+  token: string,
+): Promise<Uint8Array> {
+  const url = `${config.supabase.url}/storage/v1/object/audio-uploads/${path}`
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: config.supabase.publishableKey,
+    },
+  })
+  if (!res.ok) {
+    throw new Error(`storage download failed: ${res.status}`)
+  }
+  return new Uint8Array(await res.arrayBuffer())
+}
+
+/** Removes an audio object from the bucket (best effort, owner-scoped). */
+async function deleteFromStorage(path: string, token: string): Promise<void> {
+  await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: config.supabase.publishableKey,
+    },
+  })
+}
 
 function extensionOf(name: string): string {
   return extname(name).toLowerCase()
