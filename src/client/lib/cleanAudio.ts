@@ -188,11 +188,13 @@ export function disposeFfmpeg(): void {
 /**
  * Denoises and downmixes one recording to a 16 kHz mono s16 WAV, returning a
  * new File ready to be uploaded. Throws CleanAudioError when the wasm core
- * can't load or the conversion fails.
+ * can't load or the conversion fails, or when the caller aborts `signal`.
+ * Aborting frees the worker; the cached core is reloaded on the next call.
  */
 export async function cleanAudioFile(
   file: File,
   onProgress?: (progress: CleanAudioProgress) => void,
+  signal?: AbortSignal,
 ): Promise<File> {
   const ffmpeg = await loadFfmpeg((p) =>
     onProgress?.({
@@ -202,11 +204,13 @@ export async function cleanAudioFile(
       totalBytes: p.total,
     }),
   );
+  signal?.throwIfAborted();
   const base = file.name.slice(0, file.name.lastIndexOf('.')) || 'audio';
   const inName = `in${file.name.slice(file.name.lastIndexOf('.')) || '.wav'}`;
   const outName = `${base}.ogg`;
 
   await ffmpeg.writeFile(inName, await (await import('@ffmpeg/util')).fetchFile(file));
+  signal?.throwIfAborted();
   const handler = ({ progress }: { progress: number }) => {
     onProgress?.({
       phase: 'cleaning',
@@ -214,6 +218,13 @@ export async function cleanAudioFile(
     });
   };
   ffmpeg.on('progress', handler);
+  // Free the worker and forget the module-level instance so the (cached) core
+  // is reloaded next time a recording is cleaned.
+  const cancel = (): never => {
+    ffmpeg.terminate();
+    ffmpegPromise = null;
+    throw new CleanAudioError('Audio cleaning cancelled.');
+  };
   try {
     await ffmpeg.exec([
       '-i',
@@ -232,14 +243,20 @@ export async function cleanAudioFile(
       '24k',
       outName,
     ]);
+    if (signal?.aborted) cancel();
     const data = await ffmpeg.readFile(outName);
     return new File([data as BlobPart], outName, { type: 'audio/ogg' });
   } catch (err) {
+    if (signal?.aborted) cancel();
     throw new CleanAudioError(
       `Audio cleaning failed: ${messageOf(err, 'the recording could not be processed.')}`,
     );
   } finally {
-    ffmpeg.off('progress', handler);
+    try {
+      ffmpeg.off('progress', handler);
+    } catch {
+      // the worker may already be terminated on abort
+    }
     await ffmpeg.deleteFile(inName).catch(() => {});
     await ffmpeg.deleteFile(outName).catch(() => {});
   }

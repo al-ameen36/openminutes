@@ -19,7 +19,9 @@ type PendingPart = {
 /** Progress shown while the browser prepares a recording for upload. */
 type PrepStage =
   | Extract<CleanAudioProgress, { phase: 'downloading' }>
-  | (Extract<CleanAudioProgress, { phase: 'cleaning' }> & { partIndex: number });
+  | (Extract<CleanAudioProgress, { phase: 'cleaning' }> & {
+      partIndex: number;
+    });
 
 let keySeq = 0;
 const partKey = () => `part-${++keySeq}`;
@@ -47,6 +49,7 @@ export function PartPicker({
   tourTarget?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [parts, setParts] = useState<PendingPart[]>([]);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +104,8 @@ export function PartPicker({
     setUploading(true);
     setProgress({ loaded: 0, total: null, partIndex: 0 });
     setPrep(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       // Clean each recording in the browser (ffmpeg.wasm) before anything is
       // uploaded. The cleaned output is re-encoded to Opus (small uploads); the
@@ -113,23 +118,37 @@ export function PartPicker({
       // aggregated across parts so it climbs 0→100% once.
       for (let i = 0; i < parts.length; i++) {
         setPrep({ phase: 'cleaning', partIndex: i, ratio: i / parts.length });
-        const file = await cleanAudioFile(parts[i].file, (p) => {
-          setPrep(
-            p.phase === 'downloading'
-              ? { ...p }
-              : {
-                  phase: 'cleaning',
-                  partIndex: i,
-                  ratio: p.ratio != null ? (i + p.ratio) / parts.length : null,
-                },
-          );
-        });
+        const file = await cleanAudioFile(
+          parts[i].file,
+          (p) => {
+            setPrep(
+              p.phase === 'downloading'
+                ? { ...p }
+                : {
+                    phase: 'cleaning',
+                    partIndex: i,
+                    ratio: p.ratio != null ? (i + p.ratio) / parts.length : null,
+                  },
+            );
+          },
+          controller.signal,
+        );
         cleaned.push({ file });
       }
       setPrep(null);
-      const { jobId } = await createMeetingFromParts(cleaned, { addToJobId, onProgress });
+      const { jobId } = await createMeetingFromParts(cleaned, {
+        addToJobId,
+        onProgress,
+      });
       onSubmitted(jobId);
     } catch (err) {
+      if (controller.signal.aborted) {
+        // The user cancelled cleaning; keep the parts so they can start again.
+        setUploading(false);
+        setPrep(null);
+        setProgress(null);
+        return;
+      }
       const message =
         err instanceof ApiError || err instanceof CleanAudioError
           ? err.message
@@ -290,7 +309,9 @@ export function PartPicker({
                       prep.ratio != null ? (
                         <div
                           className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
-                          style={{ width: `${Math.max(0, Math.min(100, prep.ratio * 100))}%` }}
+                          style={{
+                            width: `${Math.max(0, Math.min(100, prep.ratio * 100))}%`,
+                          }}
                         />
                       ) : (
                         <div className="progress-indeterminate h-full w-full" aria-hidden />
@@ -307,8 +328,26 @@ export function PartPicker({
                 </div>
               )}
 
+              {uploading && prep && (
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => abortRef.current?.abort()}
+                    aria-label="Cancel cleaning"
+                  >
+                    Cancel cleaning
+                  </Button>
+                </div>
+              )}
+
               {!uploading && (
-                <Button size="lg" onClick={start} className="flex-1" disabled={parts.length === 0}>
+                <Button
+                  size="lg"
+                  onClick={start}
+                  className="flex-1 py-2"
+                  disabled={parts.length === 0}
+                >
                   {submitLabel}
                 </Button>
               )}

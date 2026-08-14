@@ -3,12 +3,14 @@ import { createFileRoute, Link, useLocation, useNavigate } from '@tanstack/react
 import {
   AlertTriangle,
   AudioLines,
+  Check,
   CheckCircle2,
   Clock,
   FileAudio,
   Loader2,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 
 import { SUPPORTED_AUDIO_UPPER } from '~/shared/types';
@@ -18,7 +20,6 @@ import { isReady, useRequireAuth } from '~/client/auth/session';
 import { Dropzone } from '~/client/components/upload/Dropzone';
 import { Logo } from '~/client/components/ui/Logo';
 import { Badge } from '~/client/components/ui/Badge';
-import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
 import { UserMenu } from '~/client/components/ui/UserMenu';
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
@@ -212,50 +213,78 @@ function LandingPage() {
 }
 
 function RecordingItem({ job }: { job: JobSummary }) {
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const deleteJobMutation = useDeleteJob();
   const title = job.title ?? titleFromFilename(job.filename);
 
-  const handleDelete = () => {
+  const handleConfirm = () => {
     deleteJobMutation.mutate(job.id, {
-      onSuccess: () => setShowConfirm(false),
+      onSuccess: () => setConfirming(false),
     });
   };
 
   return (
-    <>
-      <div className="group relative flex items-center justify-between rounded-2xl border border-desk-line bg-white/[0.03] p-1.5 transition-colors hover:border-honey-400/40 hover:bg-white/5">
-        <Link
-          to="/workspace/$jobId"
-          params={{ jobId: job.id }}
-          className="flex min-w-0 flex-1 items-center gap-4 px-2.5 py-2"
-        >
-          <StatusIcon status={job.status} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-medium text-white transition-colors group-hover:text-honey-300">
-              {title}
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-desk-500">
-              <span className="inline-flex items-center gap-1">
-                <FileAudio className="size-3" aria-hidden />
-                {job.filename}
-                {job.parts > 1 && (
-                  <span className="rounded bg-white/10 px-1 py-px text-[10px] text-desk-400">
-                    +{job.parts - 1} file{job.parts === 2 ? '' : 's'}
-                  </span>
-                )}
-              </span>
-              {formatMs(job.durationMs) && (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="size-3" aria-hidden />
-                  {formatMs(job.durationMs)}
+    <div className="group relative flex items-center justify-between rounded-2xl border border-desk-line bg-white/[0.03] p-1.5 transition-colors hover:border-honey-400/40 hover:bg-white/5">
+      <Link
+        to="/workspace/$jobId"
+        params={{ jobId: job.id }}
+        className="flex min-w-0 flex-1 items-center gap-4 px-2.5 py-2"
+      >
+        <StatusIcon status={job.status} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-medium text-white transition-colors group-hover:text-honey-300">
+            {title}
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-desk-500">
+            <span className="inline-flex items-center gap-1">
+              <FileAudio className="size-3" aria-hidden />
+              {job.filename}
+              {job.parts > 1 && (
+                <span className="rounded bg-white/10 px-1 py-px text-[10px] text-desk-400">
+                  +{job.parts - 1} file{job.parts === 2 ? '' : 's'}
                 </span>
               )}
-              <span>{formatDay(job.updatedAt)}</span>
-            </p>
-          </div>
-        </Link>
+            </span>
+            {formatMs(job.durationMs) && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="size-3" aria-hidden />
+                {formatMs(job.durationMs)}
+              </span>
+            )}
+            <span>{formatDay(job.updatedAt)}</span>
+          </p>
+        </div>
+      </Link>
 
+      {confirming ? (
+        <div className="flex shrink-0 items-center gap-1 rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-1.5">
+          <span className="text-sm font-medium text-berry-200">Permanently delete?</span>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={deleteJobMutation.isPending}
+            aria-label="Confirm delete"
+            title="Confirm delete"
+            className="grid size-8 place-items-center rounded-lg text-leaf-400 transition-colors hover:bg-white/5 hover:text-leaf-300 disabled:opacity-40"
+          >
+            {deleteJobMutation.isPending ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Check className="size-4" aria-hidden />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={deleteJobMutation.isPending}
+            aria-label="Cancel delete"
+            title="Cancel"
+            className="grid size-8 place-items-center rounded-lg text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
         <div className="flex items-center gap-2 pr-2.5">
           <StatusBadge status={job.status} />
           <button
@@ -263,7 +292,7 @@ function RecordingItem({ job }: { job: JobSummary }) {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setShowConfirm(true);
+              setConfirming(true);
             }}
             title="Delete recording"
             className="grid size-8 place-items-center rounded-xl border border-transparent text-desk-500 transition-colors hover:border-berry-500/30 hover:bg-berry-500/10 hover:text-berry-400"
@@ -271,17 +300,8 @@ function RecordingItem({ job }: { job: JobSummary }) {
             <Trash2 className="size-4" aria-hidden />
           </button>
         </div>
-      </div>
-
-      <ConfirmModal
-        isOpen={showConfirm}
-        title={`Delete "${title}"?`}
-        description="This action cannot be undone. The recording audio and transcript will be permanently deleted."
-        isLoading={deleteJobMutation.isPending}
-        onConfirm={handleDelete}
-        onClose={() => setShowConfirm(false)}
-      />
-    </>
+      )}
+    </div>
   );
 }
 
