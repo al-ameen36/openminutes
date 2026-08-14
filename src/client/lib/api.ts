@@ -61,6 +61,27 @@ async function readError(res: Response): Promise<never> {
   );
 }
 
+/** fetch + readError + parse as JSON. */
+async function jsonRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) await readError(res);
+  return (await res.json()) as T;
+}
+
+/** Sends a JSON body to a job-style resource (owner or share) and parses the result. */
+function jobMutation<T>(
+  path: string,
+  method: 'PATCH' | 'POST',
+  headers: Record<string, string>,
+  body: Record<string, unknown>,
+): Promise<T> {
+  return jsonRequest<T>(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
 export type UploadProgress = {
   loaded: number;
   /** Bytes to upload; null when the browser can't report a total. */
@@ -284,49 +305,33 @@ export async function retimeJobPart(
   partId: string,
   startOffsetMs: number,
 ): Promise<Job> {
-  const res = await fetch(
+  return jobMutation<Job>(
     `/api/jobs/${encodeURIComponent(jobId)}/parts/${encodeURIComponent(partId)}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ startOffsetMs }),
-    },
+    'PATCH',
+    authHeaders(),
+    { startOffsetMs },
   );
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export async function saveTranscript(jobId: string, transcript: Transcript): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ transcript }),
+  return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, 'PATCH', authHeaders(), {
+    transcript,
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export async function renameJob(jobId: string, title: string): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ title }),
+  return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, 'PATCH', authHeaders(), {
+    title,
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export async function saveSpeakerNames(
   jobId: string,
   speakerNames: Record<string, string>,
 ): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ speakerNames }),
+  return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, 'PATCH', authHeaders(), {
+    speakerNames,
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export type GeneratedMinutes = {
@@ -340,13 +345,12 @@ export async function generateAiMinutes(
   jobId: string,
   template: string,
 ): Promise<GeneratedMinutes> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ template }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as GeneratedMinutes;
+  return jobMutation<GeneratedMinutes>(
+    `/api/jobs/${encodeURIComponent(jobId)}`,
+    'POST',
+    authHeaders(),
+    { template },
+  );
 }
 
 /** Fetches persisted structured minutes, generating them on first request.
@@ -355,13 +359,12 @@ export async function fetchStructuredMinutes(
   jobId: string,
   options: { regenerate?: boolean } = {},
 ): Promise<MeetingMinutes> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/structured-minutes`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ regenerate: options.regenerate ?? false }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as MeetingMinutes;
+  return jobMutation<MeetingMinutes>(
+    `/api/jobs/${encodeURIComponent(jobId)}/structured-minutes`,
+    'POST',
+    authHeaders(),
+    { regenerate: options.regenerate ?? false },
+  );
 }
 
 /* ── Shared workspace (link-based read / password-gated editing) ─────── */
@@ -426,62 +429,61 @@ export async function saveTranscriptShared(
   shareToken: string,
   transcript: Transcript,
 ): Promise<Job> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
-    body: JSON.stringify({ transcript }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
+  return jobMutation<Job>(
+    `/api/share/${encodeURIComponent(shareToken)}`,
+    'PATCH',
+    shareHeaders(shareToken),
+    {
+      transcript,
+    },
+  );
 }
 
 export async function renameJobShared(shareToken: string, title: string): Promise<Job> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
-    body: JSON.stringify({ title }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
+  return jobMutation<Job>(
+    `/api/share/${encodeURIComponent(shareToken)}`,
+    'PATCH',
+    shareHeaders(shareToken),
+    {
+      title,
+    },
+  );
 }
 
 export async function saveSpeakerNamesShared(
   shareToken: string,
   speakerNames: Record<string, string>,
 ): Promise<Job> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
-    body: JSON.stringify({ speakerNames }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
+  return jobMutation<Job>(
+    `/api/share/${encodeURIComponent(shareToken)}`,
+    'PATCH',
+    shareHeaders(shareToken),
+    { speakerNames },
+  );
 }
 
 export async function generateAiMinutesShared(
   shareToken: string,
   template: string,
 ): Promise<GeneratedMinutes> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
-    body: JSON.stringify({ template }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as GeneratedMinutes;
+  return jobMutation<GeneratedMinutes>(
+    `/api/share/${encodeURIComponent(shareToken)}`,
+    'POST',
+    shareHeaders(shareToken),
+    { template },
+  );
 }
 
 export async function fetchStructuredMinutesShared(
   shareToken: string,
   options: { regenerate?: boolean } = {},
 ): Promise<MeetingMinutes> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}/structured-minutes`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...shareHeaders(shareToken) },
-    body: JSON.stringify({ regenerate: options.regenerate ?? false }),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as MeetingMinutes;
+  return jobMutation<MeetingMinutes>(
+    `/api/share/${encodeURIComponent(shareToken)}/structured-minutes`,
+    'POST',
+    shareHeaders(shareToken),
+    { regenerate: options.regenerate ?? false },
+  );
 }
 
 export type ShareConfigResult = {
@@ -495,11 +497,10 @@ export async function setShareConfig(
   jobId: string,
   opts: { enabled: boolean; password: string | null },
 ): Promise<ShareConfigResult> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/share`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(opts),
-  });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as ShareConfigResult;
+  return jobMutation<ShareConfigResult>(
+    `/api/jobs/${encodeURIComponent(jobId)}/share`,
+    'POST',
+    authHeaders(),
+    opts,
+  );
 }
