@@ -7,6 +7,12 @@ import {
   SUPPORTED_AUDIO_UPPER,
 } from '~/shared/types';
 import { ApiError, createMeetingFromParts, type MeetingUploadProgress } from '~/client/lib/api';
+import {
+  cleanAudioFile,
+  CleanAudioError,
+  disposeFfmpeg,
+  type CleanAudioProgress,
+} from '~/client/lib/cleanAudio';
 import { cn, formatBytes, stripExt } from '~/client/lib/format';
 import { Button } from '~/client/components/ui/Button';
 
@@ -14,6 +20,11 @@ type PendingPart = {
   key: string;
   file: File;
 };
+
+/** Progress shown while the browser prepares a recording for upload. */
+type PrepStage =
+  | Extract<CleanAudioProgress, { phase: 'downloading' }>
+  | (Extract<CleanAudioProgress, { phase: 'cleaning' }> & { partIndex: number });
 
 let keySeq = 0;
 const partKey = () => `part-${++keySeq}`;
@@ -46,6 +57,7 @@ export function PartPicker({
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<MeetingUploadProgress | null>(null);
+  const [prep, setPrep] = useState<PrepStage | null>(null);
 
   const onProgress = useCallback((p: MeetingUploadProgress) => {
     setProgress(p);
@@ -93,19 +105,29 @@ export function PartPicker({
     setError(null);
     setUploading(true);
     setProgress({ loaded: 0, total: null, partIndex: 0 });
+    setPrep(null);
     try {
-      const { jobId } = await createMeetingFromParts(
-        parts.map((p) => ({ file: p.file })),
-        { addToJobId, onProgress },
-      );
+      // Clean each recording in the browser (ffmpeg.wasm) before anything is
+      // uploaded, so the server only ever sees canonical 16 kHz mono WAV.
+      const cleaned: { file: File }[] = [];
+      for (let i = 0; i < parts.length; i++) {
+        const file = await cleanAudioFile(parts[i].file, (p) => {
+          setPrep(p.phase === 'downloading' ? { ...p } : { ...p, partIndex: i });
+        });
+        cleaned.push({ file });
+      }
+      setPrep(null);
+      const { jobId } = await createMeetingFromParts(cleaned, { addToJobId, onProgress });
       onSubmitted(jobId);
     } catch (err) {
       const message =
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof CleanAudioError
           ? err.message
           : 'The upload failed. Check your connection and try again.';
       setError(message);
       setUploading(false);
+    } finally {
+      disposeFfmpeg();
     }
   }, [parts, uploading, addToJobId, onProgress, onSubmitted]);
 
@@ -173,6 +195,10 @@ export function PartPicker({
               <span className="text-xs tracking-wide text-ink-400">
                 {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(maxBytes)} each
               </span>
+              <span className="text-xs text-ink-400">
+                Recordings are cleaned and compressed in your browser before upload — your audio
+                stays on this device.
+              </span>
             </button>
           ) : (
             <div className="flex flex-col gap-5">
@@ -229,14 +255,39 @@ export function PartPicker({
                   <div className="mb-2 flex items-center justify-between text-sm">
                     <span className="inline-flex items-center gap-2 text-ink-600">
                       <AudioLines className="size-4 animate-pulse text-honey-600" aria-hidden />
-                      Uploading part {(progress?.partIndex ?? 0) + 1} of {parts.length}…
+                      {prep?.phase === 'downloading' && 'Downloading cleaning tools…'}
+                      {prep?.phase === 'cleaning' &&
+                        `Cleaning part ${prep.partIndex + 1} of ${parts.length} — removing background noise…`}
+                      {!prep &&
+                        `Uploading part ${(progress?.partIndex ?? 0) + 1} of ${parts.length}…`}
                     </span>
                     <span className="tabular-nums text-ink-500">
-                      {percent != null ? `${Math.round(percent * 100)}%` : ''}
+                      {prep?.phase === 'downloading'
+                        ? prep.ratio != null && prep.ratio > 0
+                          ? `${Math.round(prep.ratio * 100)}%`
+                          : prep.totalBytes != null
+                            ? `${formatBytes(prep.loadedBytes)} / ${formatBytes(prep.totalBytes)}`
+                            : formatBytes(prep.loadedBytes)
+                        : prep?.phase === 'cleaning'
+                          ? prep.ratio != null && prep.ratio > 0
+                            ? `${Math.round(prep.ratio * 100)}%`
+                            : ''
+                          : percent != null
+                            ? `${Math.round(percent * 100)}%`
+                            : ''}
                     </span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-paper-200">
-                    {percent != null ? (
+                    {prep ? (
+                      prep.ratio != null && prep.ratio > 0 ? (
+                        <div
+                          className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
+                          style={{ width: `${Math.min(100, prep.ratio * 100)}%` }}
+                        />
+                      ) : (
+                        <div className="progress-indeterminate h-full w-full" aria-hidden />
+                      )
+                    ) : percent != null ? (
                       <div
                         className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
                         style={{ width: `${Math.max(4, percent * 100)}%` }}

@@ -18,22 +18,12 @@ export function JobProgress({ job }: { job: Job }) {
   const startedAt = Date.parse(job.createdAt);
   const elapsedMs = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0;
 
-  const processing =
-    job.status === 'queued' || job.status === 'cleaning' || job.status === 'transcribing';
+  const processing = job.status === 'queued' || job.status === 'transcribing';
   const done = job.status === 'completed';
   const minutesActive = done;
 
   const steps = [
     { label: 'Upload', state: 'done' as const },
-    {
-      label: 'Clean audio',
-      state:
-        job.status === 'cleaning'
-          ? ('active' as const)
-          : job.status === 'queued'
-            ? ('pending' as const)
-            : ('done' as const),
-    },
     {
       label: 'Transcribe',
       state:
@@ -80,7 +70,6 @@ export function JobProgress({ job }: { job: Job }) {
           </div>
 
           <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-white sm:text-4xl">
-            {job.status === 'cleaning' && 'Cleaning your recording'}
             {job.status === 'queued' && 'Preparing your recording'}
             {job.status === 'transcribing' && 'Transcribing your recording'}
             {done && 'Generating your minutes'}
@@ -124,10 +113,6 @@ export function JobProgress({ job }: { job: Job }) {
                     {step.label}
                   </p>
                   <p className="mt-0.5 text-sm text-desk-400">
-                    {step.label === 'Clean audio' &&
-                      (step.state === 'active'
-                        ? 'Removing background noise and levelling the audio.'
-                        : 'Done')}
                     {step.label === 'Transcribe' &&
                       (step.state === 'active'
                         ? 'Speechmatics is processing the audio. Larger files take longer.'

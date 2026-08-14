@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
@@ -17,118 +16,115 @@ const BYTES_PER_SECOND = SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE; // 32000
 const BYTES_PER_MS = BYTES_PER_SECOND / 1000;
 
 export class AudioConvertError extends Error {
-  /** True when the ffmpeg binary itself was missing (vs. it failing to decode). */
-  readonly notFound: boolean;
   /** 'overlap' when the timeline itself is invalid (parts overlapping). */
   readonly code?: 'overlap';
-  constructor(message: string, notFound = false, code?: 'overlap') {
+  constructor(message: string, code?: 'overlap') {
     super(message);
     this.name = 'AudioConvertError';
-    this.notFound = notFound;
     this.code = code;
   }
 }
 
-function run(cmd: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-    let stderr = '';
-    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk));
-    child.on('error', (err) => {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        reject(new AudioConvertError(`${cmd} was not found.`, true));
-      } else {
-        reject(err);
-      }
-    });
-    child.on('close', (code) => {
-      if (code === 0) resolve(stderr);
-      else
-        reject(
-          new AudioConvertError(
-            `${cmd} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ''}`,
-            false,
-          ),
-        );
-    });
-  });
-}
+export type WavInfo = {
+  /** Byte offset where the audio samples start in the file. */
+  dataOffset: number;
+  /** Number of audio bytes in the data chunk. */
+  dataBytes: number;
+  durationMs: number;
+};
 
-/** afftdn noise-floor used when the per-file estimate can't be read. */
-const DEFAULT_NOISE_FLOOR = -25;
-
-/**
- * Measures the file's signal-to-noise ratio with ffmpeg's astats filter and
- * maps it to an afftdn noise-floor setting: noisier files get a deeper
- * threshold, clean ones a light touch.
- */
-async function estimateNoiseFloor(inputPath: string): Promise<number> {
-  const output = await run(config.audio.ffmpeg, [
-    '-i',
-    inputPath,
-    '-af',
-    'astats=metadata=0:reset=0',
-    '-f',
-    'null',
-    '-',
-  ]);
-  const lastMatch = (regex: RegExp) => {
-    const matches = [...output.matchAll(regex)];
-    return matches.length ? parseFloat(matches[matches.length - 1][1]) : null;
-  };
-  const rms = lastMatch(/RMS level dB:\s*(-?\d+(?:\.\d+)?)/g);
-  const noiseFloor = lastMatch(/Noise floor dB:\s*(-?\d+(?:\.\d+)?)/g);
-  if (rms === null || noiseFloor === null) return DEFAULT_NOISE_FLOOR;
-  const snrDb = rms - noiseFloor;
-  if (snrDb < 10) return -35;
-  if (snrDb < 18) return -28;
-  return -20;
-}
-
-/** ffmpeg filters: denoise (afftdn at the estimated floor), then a light
- * non-local-means pass, then a gentle compressor. Runs before the resample
- * so cleaning happens at full fidelity. */
-function denoiseFilters(nf: number): string {
-  return [
-    `afftdn=nf=${nf}`,
-    'anlmdn=s=0.001',
-    'acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3',
-  ].join(',');
-}
-
-/**
- * Decodes an upload to the canonical 16 kHz mono s16 raw PCM, returning the
- * decoded file and its duration (derived from the byte count). Raw PCM — not a
- * WAV — so parts can be concatenated byte-for-byte without container headers
- * in the way.
- */
-export async function toRawSpeech(
-  inputPath: string,
-): Promise<{ path: string; durationMs: number }> {
-  const workDir = config.storage.dir;
-  await mkdir(workDir, { recursive: true });
-
-  const outPath = join(workDir, `${randomUUID()}-16k.pcm`);
-  const args = ['-y', '-i', inputPath];
-  if (config.audio.denoise) {
-    const nf = await estimateNoiseFloor(inputPath).catch(() => DEFAULT_NOISE_FLOOR);
-    args.push('-af', denoiseFilters(nf));
+/** Reads `length` bytes at `position`, looping until the buffer is full. */
+async function readAt(
+  handle: Awaited<ReturnType<typeof open>>,
+  buffer: Buffer,
+  position: number,
+): Promise<number> {
+  let read = 0;
+  while (read < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, read, buffer.length - read, position + read);
+    if (bytesRead === 0) break;
+    read += bytesRead;
   }
-  args.push('-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS), '-f', 's16le', outPath);
-  await run(config.audio.ffmpeg, args);
-  const info = await stat(outPath);
-  return { path: outPath, durationMs: Math.round(info.size / BYTES_PER_SECOND) * 1000 };
+  return read;
+}
+
+/**
+ * Validates an upload against the pipeline's canonical format (16 kHz mono
+ * s16 PCM WAV) and reports where its samples live so parts can be merged
+ * byte-for-byte without re-encoding. Uploads are cleaned in the browser before
+ * they reach the server, so every part is expected to be in this shape — files
+ * that are not WAV at all are rejected here (a single such part can still be
+ * sent to Speechmatics as-is, which handles common formats itself).
+ */
+export async function readWavInfo(path: string): Promise<WavInfo> {
+  const handle = await open(path, 'r');
+  try {
+    const riff = Buffer.alloc(12);
+    if ((await readAt(handle, riff, 0)) < 12) {
+      throw new AudioConvertError('The file is too short to be audio.');
+    }
+    if (riff.toString('ascii', 0, 4) !== 'RIFF' || riff.toString('ascii', 8, 12) !== 'WAVE') {
+      throw new AudioConvertError('The file is not a WAV recording.');
+    }
+
+    let offset = 12;
+    let dataOffset = -1;
+    let dataBytes = -1;
+    let hasFormat = false;
+    for (let i = 0; i < 64; i++) {
+      const header = Buffer.alloc(8);
+      if ((await readAt(handle, header, offset)) < 8) break;
+      const id = header.toString('ascii', 0, 4);
+      const size = header.readUInt32LE(4);
+      const content = offset + 8;
+      if (id === 'fmt ') {
+        const fmt = Buffer.alloc(Math.min(size, 40));
+        await readAt(handle, fmt, content);
+        const audioFormat = fmt.readUInt16LE(0);
+        const channels = fmt.readUInt16LE(2);
+        const sampleRate = fmt.readUInt32LE(4);
+        const bitsPerSample = fmt.readUInt16LE(14);
+        if (audioFormat !== 1) {
+          throw new AudioConvertError('The file is compressed, not raw PCM audio.');
+        }
+        if (
+          channels !== CHANNELS ||
+          sampleRate !== SAMPLE_RATE ||
+          bitsPerSample !== BYTES_PER_SAMPLE * 8
+        ) {
+          throw new AudioConvertError('The file is not 16 kHz mono 16-bit audio.');
+        }
+        hasFormat = true;
+      } else if (id === 'data') {
+        dataOffset = content;
+        dataBytes = size;
+        break;
+      }
+      // Chunks are word-aligned (an odd size is padded with a pad byte).
+      offset = content + size + (size % 2);
+    }
+
+    if (!hasFormat) throw new AudioConvertError('The file is missing its audio format.');
+    if (dataOffset < 0) throw new AudioConvertError('The file has no audio data.');
+    return {
+      dataOffset,
+      dataBytes,
+      durationMs: Math.round(dataBytes / BYTES_PER_SECOND) * 1000,
+    };
+  } finally {
+    await handle.close();
+  }
 }
 
 export type MergeSchedulePart = {
-  /** Absolute path to a canonical 16 kHz mono s16 PCM file. */
+  /** Absolute path to a canonical 16 kHz mono s16 WAV file. */
   path: string;
   /** Where this part starts on the meeting timeline, in ms. */
   startOffsetMs: number;
 };
 
 /**
- * Concatenates timeline-ordered PCM parts into a single WAV, padding each gap
+ * Concatenates timeline-ordered WAV parts into a single WAV, padding each gap
  * between a part's start offset and the previous section's end with digital
  * silence. Timestamps in the transcript then reflect the meeting timeline
  * (including any user-chosen gaps), not the raw audio length.
@@ -144,25 +140,30 @@ export async function mergeSchedule(
   }
 
   let cursorMs = 0;
-  const schedule: { path: string; padBytes: number; bytes: number }[] = [];
+  const schedule: { path: string; padBytes: number; dataOffset: number; dataBytes: number }[] = [];
   for (const part of parts) {
     const startMs = Math.max(0, Math.round(part.startOffsetMs));
     if (startMs < cursorMs) {
       throw new AudioConvertError(
         `A recording starting at ${formatMs(startMs)} overlaps the previous section, which ends at ${formatMs(cursorMs)}. Set its continue-at time to ${formatMs(cursorMs)} or later.`,
-        false,
         'overlap',
       );
     }
     const padBytes = Math.round((startMs - cursorMs) * BYTES_PER_MS);
-    const info = await stat(part.path);
-    schedule.push({ path: part.path, padBytes, bytes: info.size });
-    cursorMs = startMs + Math.round(info.size / BYTES_PER_SECOND) * 1000;
+    const info = await readWavInfo(part.path);
+    schedule.push({
+      path: part.path,
+      padBytes,
+      dataOffset: info.dataOffset,
+      dataBytes: info.dataBytes,
+    });
+    cursorMs = startMs + info.durationMs;
   }
 
   const workDir = config.storage.dir;
   const outPath = join(workDir, `${randomUUID()}-merged.wav`);
-  const totalBytes = WAV_HEADER_BYTES + schedule.reduce((sum, p) => sum + p.padBytes + p.bytes, 0);
+  const totalBytes =
+    WAV_HEADER_BYTES + schedule.reduce((sum, p) => sum + p.padBytes + p.dataBytes, 0);
 
   await writeMergedWav(outPath, schedule, totalBytes);
   return { path: outPath, durationMs: cursorMs };
@@ -172,7 +173,7 @@ const WAV_HEADER_BYTES = 44;
 
 async function writeMergedWav(
   outPath: string,
-  schedule: { path: string; padBytes: number; bytes: number }[],
+  schedule: { path: string; padBytes: number; dataOffset: number; dataBytes: number }[],
   totalBytes: number,
 ): Promise<void> {
   const ws = createWriteStream(outPath);
@@ -184,7 +185,14 @@ async function writeMergedWav(
       if (entry.padBytes > 0) {
         await pipeline(zeros(entry.padBytes), ws, { end: false });
       }
-      await pipeline(createReadStream(entry.path), ws, { end: false });
+      await pipeline(
+        createReadStream(entry.path, {
+          start: entry.dataOffset,
+          end: entry.dataOffset + entry.dataBytes - 1,
+        }),
+        ws,
+        { end: false },
+      );
     }
     ws.end();
   } finally {

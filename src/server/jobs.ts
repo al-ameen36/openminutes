@@ -10,7 +10,7 @@ import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
-import { toRawSpeech, mergeSchedule, AudioConvertError } from './convert';
+import { readWavInfo, mergeSchedule, AudioConvertError } from './convert';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config } from './config';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
@@ -98,7 +98,7 @@ process.on('exit', () => {
  */
 function finalizeRestored(restored: StoredJob): StoredJob {
   const job = { ...restored, audios: normaliseParts(restored) };
-  if (job.status === 'queued' || job.status === 'cleaning' || job.status === 'transcribing') {
+  if (job.status === 'queued' || job.status === 'transcribing') {
     job.status = 'failed';
     job.error = {
       code: 'interrupted',
@@ -562,16 +562,21 @@ export async function runJob(id: string): Promise<void> {
   const job = getJob(id);
   if (!job) return;
 
-  patch(id, { status: 'cleaning', error: null, transcript: null, transcriptEdits: [] });
+  patch(id, { status: 'queued', error: null, transcript: null, transcriptEdits: [] });
   const cleaned: string[] = [];
   try {
-    // Decode each part to canonical PCM, measure its real length, and lay the
-    // meeting timeline out in order: parts with an explicit offset keep it
-    // (a gap is allowed, overlap is not); parts the client left auto-placed
-    // start exactly where the previous section ends.
-    const schedule: { path: string; startOffsetMs: number }[] = [];
-    const partDurations = new Map<string, number>();
-    const resolvedStart = new Map<string, number>();
+    // Resolve each part and lay the meeting timeline out in order: parts with
+    // an explicit offset keep it (a gap is allowed, overlap is not); parts the
+    // client left auto-placed start exactly where the previous section ends.
+    // Parts are cleaned in the browser and arrive as canonical 16 kHz mono WAV
+    // files; a lone non-WAV part (cleaning failed, or a direct upload) is still
+    // transcribed as-is — Speechmatics handles common formats itself.
+    const resolved: {
+      part: StoredPart;
+      source: string;
+      durationMs: number | null;
+      startOffsetMs: number;
+    }[] = [];
     let cursorMs = 0;
     for (const part of job.audios) {
       let source = part.filePath;
@@ -584,45 +589,56 @@ export async function runJob(id: string): Promise<void> {
           `The audio for "${part.filename}" is no longer available. Delete this recording and upload it again.`,
         );
       }
-      let raw: Awaited<ReturnType<typeof toRawSpeech>>;
+
+      let durationMs: number | null = null;
       try {
-        raw = await toRawSpeech(source);
+        const info = await readWavInfo(source);
+        durationMs = info.durationMs;
       } catch (err) {
-        if (err instanceof AudioConvertError) {
-          throw new AudioConvertError(
-            `"${part.filename}" is not playable audio: ${err.message}`,
-            err.notFound,
-            err.code,
-          );
+        if (!(err instanceof AudioConvertError)) throw err;
+        if (job.audios.length > 1) {
+          throw new AudioConvertError(`"${part.filename}" is not playable audio: ${err.message}`);
         }
-        throw err;
+        // A single non-WAV part is sent straight through below.
       }
-      cleaned.push(raw.path);
-      partDurations.set(part.id, raw.durationMs);
 
       if (!part.autoOffset) {
         if (part.startOffsetMs < cursorMs) {
           throw new AudioConvertError(
             `"${part.filename}" starts at ${formatTime(part.startOffsetMs)}, overlapping the previous section which ends at ${formatTime(cursorMs)}. Set its continue-at time to ${formatTime(cursorMs)} or later.`,
-            false,
             'overlap',
           );
         }
         cursorMs = part.startOffsetMs;
       }
-      resolvedStart.set(part.id, cursorMs);
-      schedule.push({ path: raw.path, startOffsetMs: cursorMs });
-      cursorMs += raw.durationMs;
+      const startOffsetMs = cursorMs;
+      if (durationMs !== null) cursorMs += durationMs;
+      resolved.push({ part, source, durationMs, startOffsetMs });
     }
 
-    const merged = await mergeSchedule(schedule);
-    cleaned.push(merged.path);
+    const partDurations = new Map(resolved.map((r) => [r.part.id, r.durationMs]));
+    const resolvedStart = new Map(resolved.map((r) => [r.part.id, r.startOffsetMs]));
+
+    const canonical = resolved.filter((r) => r.durationMs !== null);
+    let merged: { path: string; durationMs: number | null };
+    let mergedFilename: string;
+    if (canonical.length === resolved.length) {
+      merged = await mergeSchedule(
+        resolved.map((r) => ({ path: r.source, startOffsetMs: r.startOffsetMs })),
+      );
+      cleaned.push(merged.path);
+      mergedFilename = mergedAudioFilename(job);
+    } else {
+      // Single part that is not a canonical WAV: hand it to Speechmatics as-is.
+      merged = { path: resolved[0].source, durationMs: null };
+      mergedFilename = resolved[0].part.filename;
+    }
 
     patch(id, { status: 'transcribing' });
 
     const result = await transcriptionService.transcribe({
       filePath: merged.path,
-      filename: mergedAudioFilename(job),
+      filename: mergedFilename,
       mimeType: null,
     });
 
@@ -645,7 +661,7 @@ export async function runJob(id: string): Promise<void> {
     });
   } catch (err) {
     const error = err as Error;
-    // A file ffmpeg can't decode is not playable audio; nothing will ever fix
+    // A file the server can't use is not playable audio; nothing will ever fix
     // it, so mark it non-retryable.
     const invalidAudio = error instanceof AudioConvertError;
     const overlap = invalidAudio && error.code === 'overlap';

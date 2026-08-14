@@ -55,9 +55,7 @@ function LandingPage() {
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
   const hasRecordings = (jobsQuery.data?.length ?? 0) > 0;
   const processingCount =
-    jobsQuery.data?.filter(
-      (j) => j.status === 'queued' || j.status === 'cleaning' || j.status === 'transcribing',
-    ).length ?? 0;
+    jobsQuery.data?.filter((j) => j.status === 'queued' || j.status === 'transcribing').length ?? 0;
 
   useEffect(() => {
     if (!isReady(auth)) return;
@@ -291,7 +289,7 @@ function StatusIcon({ status }: { status: JobSummary['status'] }) {
   const className = cn('size-5 shrink-0', {
     'text-leaf-500': status === 'completed',
     'text-berry-500': status === 'failed',
-    'text-honey-400': status === 'queued' || status === 'cleaning' || status === 'transcribing',
+    'text-honey-400': status === 'queued' || status === 'transcribing',
   });
   if (status === 'completed') return <CheckCircle2 className={className} aria-hidden />;
   if (status === 'failed') return <AlertTriangle className={className} aria-hidden />;
@@ -307,7 +305,7 @@ function StatusBadge({ status }: { status: JobSummary['status'] }) {
         'shrink-0',
         status === 'completed' && 'border-leaf-500/30 bg-leaf-500/10 text-leaf-500',
         status === 'failed' && 'border-berry-500/30 bg-berry-500/10 text-berry-500',
-        (status === 'queued' || status === 'cleaning' || status === 'transcribing') &&
+        (status === 'queued' || status === 'transcribing') &&
           'border-honey-400/30 bg-honey-400/10 text-honey-400',
       )}
     >
