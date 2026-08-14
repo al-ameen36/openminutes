@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { authenticate } from '~/server/auth';
 import { getJobForUser, retryJob, toPublicJob } from '~/server/jobs';
+import { config } from '~/server/config';
+import { enforceRateLimit, userRateLimitKey } from '~/server/rateLimit';
 
 export const Route = createFileRoute('/api/jobs/$jobId/retry')({
   server: {
@@ -9,6 +11,13 @@ export const Route = createFileRoute('/api/jobs/$jobId/retry')({
       POST: async ({ params, request }) => {
         const auth = await authenticate(request);
         if (auth instanceof Response) return auth;
+
+        const limited = enforceRateLimit(
+          request,
+          userRateLimitKey(auth.id, request),
+          config.rateLimit.retry,
+        );
+        if (limited) return limited;
 
         const job = await getJobForUser(params.jobId, auth.id);
         if (!job) {

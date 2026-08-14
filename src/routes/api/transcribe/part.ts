@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types';
 import { authenticate } from '~/server/auth';
 import { config } from '~/server/config';
+import { enforceRateLimit, userRateLimitKey } from '~/server/rateLimit';
 
 /**
  * Stages one meeting audio part for a follow-up /api/transcribe/batch call.
@@ -23,6 +24,13 @@ export const Route = createFileRoute('/api/transcribe/part')({
       POST: async ({ request }) => {
         const auth = await authenticate(request);
         if (auth instanceof Response) return auth;
+
+        const limited = enforceRateLimit(
+          request,
+          userRateLimitKey(auth.id, request),
+          config.rateLimit.upload,
+        );
+        if (limited) return limited;
 
         const uploadId = request.headers.get('x-openminutes-upload-id');
         const filename = request.headers.get('x-openminutes-filename');

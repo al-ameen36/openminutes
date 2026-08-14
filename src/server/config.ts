@@ -22,6 +22,17 @@ function int(name: string, fallback: number): number {
   return Math.round(parsed);
 }
 
+/** Like `int`, but allows 0 so a knob can mean "disabled". */
+function intNonNegative(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`Invalid value for ${name}: expected a non-negative number, got "${raw}".`);
+  }
+  return Math.round(parsed);
+}
+
 /** Supabase is wired up when the project URL and publishable key are both set. */
 const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''));
 
@@ -66,6 +77,38 @@ export const config = {
   jobs: {
     /** How long jobs are kept before they are pruned. */
     ttlMs: int('JOB_TTL_MS', 7 * 24 * 60 * 60 * 1000),
+  },
+  rateLimit: {
+    /** Creating a transcription meeting (fires Speechmatics billing). */
+    transcribe: {
+      limit: intNonNegative('RATE_LIMIT_TRANSCRIBE', 20),
+      windowMs: int('RATE_LIMIT_TRANSCRIBE_WINDOW_MS', 10 * 60 * 1000),
+    },
+    /** Staging audio uploads to disk. */
+    upload: {
+      limit: intNonNegative('RATE_LIMIT_UPLOAD', 60),
+      windowMs: int('RATE_LIMIT_UPLOAD_WINDOW_MS', 10 * 60 * 1000),
+    },
+    /** Generating/regenerating structured minutes (OpenAI call). */
+    structuredMinutes: {
+      limit: intNonNegative('RATE_LIMIT_STRUCTURED_MINUTES', 30),
+      windowMs: int('RATE_LIMIT_STRUCTURED_MINUTES_WINDOW_MS', 10 * 60 * 1000),
+    },
+    /** Verifying a share password (bcrypt work per attempt). */
+    shareVerify: {
+      limit: intNonNegative('RATE_LIMIT_SHARE_VERIFY', 30),
+      windowMs: int('RATE_LIMIT_SHARE_VERIFY_WINDOW_MS', 10 * 60 * 1000),
+    },
+    /** Generating/regenerating minutes from a shared workspace (OpenAI call). */
+    shareStructuredMinutes: {
+      limit: intNonNegative('RATE_LIMIT_SHARE_STRUCTURED_MINUTES', 30),
+      windowMs: int('RATE_LIMIT_SHARE_STRUCTURED_MINUTES_WINDOW_MS', 10 * 60 * 1000),
+    },
+    /** Retrying a failed job (re-runs Speechmatics billing). */
+    retry: {
+      limit: intNonNegative('RATE_LIMIT_RETRY', 10),
+      windowMs: int('RATE_LIMIT_RETRY_WINDOW_MS', 10 * 60 * 1000),
+    },
   },
   openai: {
     /** API key for the OpenAI-compatible endpoint; empty disables AI minutes. */

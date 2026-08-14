@@ -8,6 +8,7 @@ import { authenticate } from '~/server/auth';
 import { config } from '~/server/config';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
+import { enforceRateLimit, userRateLimitKey } from '~/server/rateLimit';
 import type { StoredPart } from '~/server/audioParts';
 
 const MAX_PARTS = 12;
@@ -26,6 +27,13 @@ export const Route = createFileRoute('/api/transcribe/batch')({
       POST: async ({ request }) => {
         const auth = await authenticate(request);
         if (auth instanceof Response) return auth;
+
+        const limited = enforceRateLimit(
+          request,
+          userRateLimitKey(auth.id, request),
+          config.rateLimit.transcribe,
+        );
+        if (limited) return limited;
 
         let body: {
           uploadId?: string;
