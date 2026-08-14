@@ -4,7 +4,7 @@ import type { MeetingMinutes } from '~/shared/types';
 import { cn, speakerDisplayName } from '~/client/lib/format';
 
 import { useAiMinutes } from './minutes/useAiMinutes';
-import { AiDraftsSection, CopyDownloadActions, TemplateMenu } from './minutes/AiDraftsSection';
+import { AiDraftsSection, TemplateMenu } from './minutes/AiDraftsSection';
 import type { AiTemplateState } from './minutes/useAiMinutes';
 import { Section, PointRow } from './minutes/Section';
 
@@ -62,11 +62,6 @@ export function MinutesView({
             aiState={ai.aiState}
             aiLoading={ai.anyLoading}
             onUseTemplate={(t) => void ai.generateAi(t)}
-            generatedTemplates={ai.generatedTemplates}
-            hasAnyResult={ai.hasAnyResult}
-            copiedId={ai.copiedId}
-            onCopy={ai.copyAi}
-            onDownload={(t) => void ai.downloadAi(t)}
           />
         </div>
       )}
@@ -187,11 +182,6 @@ function InsightsBar({
   aiState,
   aiLoading,
   onUseTemplate,
-  generatedTemplates,
-  hasAnyResult,
-  copiedId,
-  onCopy,
-  onDownload,
 }: {
   hasContent: boolean;
   stale: boolean;
@@ -202,11 +192,6 @@ function InsightsBar({
   aiState: Record<string, AiTemplateState>;
   aiLoading: boolean;
   onUseTemplate: (template: string) => void;
-  generatedTemplates: string[];
-  hasAnyResult: boolean;
-  copiedId: string | null;
-  onCopy: (template: string) => void;
-  onDownload: (template: string) => void;
 }) {
   const buttonLabel = loading
     ? 'Generating…'
@@ -216,47 +201,35 @@ function InsightsBar({
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          {onGenerate && (
-            <button
-              type="button"
-              onClick={onGenerate}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-full border border-honey-400/40 bg-honey-400/10 px-4 py-2 text-sm font-medium text-honey-300 transition-colors hover:bg-honey-400/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RefreshCcw className={cn('size-4', loading && 'animate-spin')} aria-hidden />
-              {buttonLabel}
-            </button>
-          )}
+      <div className="flex flex-wrap items-center gap-2">
+        {onGenerate && (
+          <button
+            type="button"
+            onClick={onGenerate}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-full border border-honey-400/40 bg-honey-400/10 px-4 py-2 text-sm font-medium text-honey-300 transition-colors hover:bg-honey-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCcw className={cn('size-4', loading && 'animate-spin')} aria-hidden />
+            {buttonLabel}
+          </button>
+        )}
 
-          {aiTemplates.length > 0 && (
-            <TemplateMenu
-              aiTemplates={aiTemplates}
-              aiState={aiState}
-              anyLoading={aiLoading}
-              onGenerate={onUseTemplate}
-            />
-          )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          {stale && !loading && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-honey-400/30 bg-honey-400/10 px-3 py-1.5 text-xs text-honey-300">
-              <AlertTriangle className="size-3" aria-hidden />
-              Transcript was edited — regenerate for the latest version.
-            </span>
-          )}
-
-          <CopyDownloadActions
-            generatedTemplates={generatedTemplates}
-            hasAnyResult={hasAnyResult}
-            copiedId={copiedId}
-            onCopy={onCopy}
-            onDownload={onDownload}
+        {aiTemplates.length > 0 && (
+          <TemplateMenu
+            aiTemplates={aiTemplates}
+            aiState={aiState}
+            anyLoading={aiLoading}
+            onGenerate={onUseTemplate}
           />
-        </div>
+        )}
       </div>
+
+      {stale && !loading && (
+        <p className="inline-flex items-center gap-1.5 rounded-full border border-honey-400/30 bg-honey-400/10 px-3 py-1.5 text-xs text-honey-300">
+          <AlertTriangle className="size-3" aria-hidden />
+          Transcript was edited — regenerate for the latest version.
+        </p>
+      )}
       {error && (
         <p className="rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-2 text-xs text-berry-400">
           {error}
