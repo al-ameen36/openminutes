@@ -1,8 +1,10 @@
 import { randomBytes, scryptSync } from 'node:crypto';
+import { hashSync, compareSync } from 'bcryptjs';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoredJob } from './jobs';
+import { bcryptForPgCrypt } from './jobs';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -100,5 +102,24 @@ describe('sharedViewAccessOk (view gate)', () => {
   it('is open for links without a password', async () => {
     const { sharedViewAccessOk } = await import('./share');
     expect(await sharedViewAccessOk(job({ sharePasswordHash: null }), 'tok', '')).toBe(true);
+  });
+});
+
+describe('share password hashing (supabase mode)', () => {
+  it('stores pgcrypto-compatible $2a$ hashes that still verify as bcrypt', () => {
+    // bcryptjs emits $2b$; Postgres pgcrypto crypt() only parses $2a$. This is
+    // the regression that made every share password "incorrect".
+    const raw = hashSync('a', 10);
+    expect(raw.startsWith('$2b$')).toBe(true);
+
+    const stored = bcryptForPgCrypt(raw);
+    expect(stored.startsWith('$2a$')).toBe(true);
+
+    // The rewritten hash must still validate against the same password.
+    expect(compareSync('a', stored)).toBe(true);
+    expect(compareSync('wrong', stored)).toBe(false);
+    // Stable variant rewriters leave $2a$ (and non-bcrypt gibberish) untouched.
+    expect(bcryptForPgCrypt('$2a$10$already')).toBe('$2a$10$already');
+    expect(bcryptForPgCrypt('$2y$10$already')).toBe('$2y$10$already');
   });
 });

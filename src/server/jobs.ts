@@ -270,11 +270,21 @@ export function setShareConfig(
 function hashSharePassword(password: string): string {
   if (supabaseMode) {
     // bcrypt so the SQL share functions can verify the password in-database.
-    return hashSync(password, 10);
+    // bcryptjs emits the `$2b$` variant, which pgcrypto's crypt() cannot
+    // parse (it only understands `$2a$`); both variants carry the same
+    // salt+checksum, so only the prefix needs rewriting.
+    return bcryptForPgCrypt(hashSync(password, 10));
   }
   const salt = randomBytes(16).toString('hex');
   const hash = scryptSync(password, salt, 32).toString('hex');
   return `${salt}:${hash}`;
+}
+
+/** Rewrites a `$2b$` bcrypt hash so PostgreSQL's pgcrypto crypt() can verify
+ * it (pgcrypto only implements the `$2a$` variant). A `$2a$`/`$2y$` hash is
+ * returned untouched. */
+export function bcryptForPgCrypt(hash: string): string {
+  return hash.startsWith('$2b$') ? `$2a$${hash.slice(4)}` : hash;
 }
 
 /** Constant-time check of a candidate password against a stored share hash. */
