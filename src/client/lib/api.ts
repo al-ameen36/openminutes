@@ -1,5 +1,6 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
+import { fileExtension } from '~/client/lib/format';
 import {
   getAccessToken,
   getAuthState,
@@ -207,12 +208,6 @@ async function tryUploadToStorage(
   const path = `${auth.user.id}/${globalThis.crypto.randomUUID()}${fileExtension(file.name)}`;
   await uploadToStorage(http, auth.token, path, file, onProgress);
   return path;
-}
-
-/** Tells the server a recording is waiting in storage for it to pull. */
-function fileExtension(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return dot === -1 ? '' : name.slice(dot).toLowerCase();
 }
 
 /**

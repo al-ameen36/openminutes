@@ -8,7 +8,7 @@ import {
 } from '~/shared/types';
 import { ApiError, createMeetingFromParts, type MeetingUploadProgress } from '~/client/lib/api';
 import { cleanAudioFile, CleanAudioError, type CleanAudioProgress } from '~/client/lib/cleanAudio';
-import { cn, formatBytes, stripExt } from '~/client/lib/format';
+import { cn, fileExtension, formatBytes, stripExt } from '~/client/lib/format';
 import { Button } from '~/client/components/ui/Button';
 
 type PendingPart = {
@@ -64,7 +64,7 @@ export function PartPicker({
       setError(null);
       const next: PendingPart[] = [];
       for (const candidate of Array.from(candidates)) {
-        const ext = candidate.name.slice(candidate.name.lastIndexOf('.')).toLowerCase();
+        const ext = fileExtension(candidate.name);
         if (!(ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext)) {
           setError(
             `"${stripExt(candidate.name)}" is not a supported audio format. Use ${SUPPORTED_AUDIO_LABEL}.`,

@@ -174,3 +174,18 @@ export type MeetingMinutes = {
   actionItems: ActionItem[];
   conclusions: Point[];
 };
+
+/** An empty minutes shape, used before structured minutes exist. */
+export function emptyMinutes(title: string): MeetingMinutes {
+  return {
+    title,
+    date: null,
+    durationMs: null,
+    language: null,
+    participants: [],
+    discussionPoints: [],
+    decisions: [],
+    actionItems: [],
+    conclusions: [],
+  };
+}

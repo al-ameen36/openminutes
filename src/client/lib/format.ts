@@ -33,6 +33,12 @@ export function stripExt(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/** "meeting.mp3" -> ".mp3", "recording" -> "" (lowercased, with the dot). */
+export function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot === -1 ? '' : name.slice(dot).toLowerCase();
+}
+
 /** 1_200_000 B/s -> "1.2 MB/s" */
 export function formatSpeed(bytesPerSec: number | null | undefined): string {
   if (bytesPerSec == null || !Number.isFinite(bytesPerSec) || bytesPerSec < 0) {

@@ -1,4 +1,4 @@
-import type { TranscriptSegment, TranscriptWord } from '~/shared/types';
+import type { Transcript, TranscriptSegment, TranscriptWord } from '~/shared/types';
 
 /**
  * A pause longer than this splits a paragraph, so each paragraph carries
@@ -35,8 +35,41 @@ export type Paragraph = {
 };
 
 /** Joins word text with its trailing punctuation, matching displayed text. */
-function wordsToText(words: ParagraphWord[]): string {
+export function wordsToText(words: Pick<TranscriptWord, 'text' | 'punctuation'>[]): string {
   return words.map((w) => w.text + (w.punctuation ?? '')).join(' ');
+}
+
+/**
+ * Replaces the covered range of words with a corrected phrase, re-keying each
+ * affected segment's text. Pure: returns a new Transcript, never mutating the
+ * input. The covered range is non-empty and its first word must exist.
+ */
+export function applyCorrectedWords(
+  transcript: Transcript,
+  covered: { segment: number; word: number }[],
+  text: string,
+): Transcript {
+  if (covered.length === 0) return transcript;
+  const first = covered[0];
+  if (!transcript.segments[first.segment]) return transcript;
+
+  const newWords: TranscriptWord[] = text
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }));
+  const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`));
+  const affected = new Set(covered.map((c) => c.segment));
+
+  const segments = transcript.segments.map((s, si) => {
+    if (!affected.has(si)) return s;
+    const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`));
+    return { ...s, words, text: wordsToText(words) };
+  });
+  const target = segments[first.segment];
+  target.words.splice(first.word, 0, ...newWords);
+  target.text = wordsToText(target.words);
+
+  return { ...transcript, segments };
 }
 
 /** Groups consecutive segments from the same speaker into readable paragraphs. */

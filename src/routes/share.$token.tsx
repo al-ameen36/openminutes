@@ -10,7 +10,9 @@ import {
   X,
 } from 'lucide-react';
 
-import type { MeetingMinutes, Transcript } from '~/shared/types';
+import type { Transcript } from '~/shared/types';
+import { emptyMinutes } from '~/shared/types';
+import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { cn, titleFromFilename } from '~/client/lib/format';
 import {
   useGenerateStructuredMinutesShared,
@@ -106,29 +108,7 @@ function SharePage() {
     (covered: { segment: number; word: number }[], text: string) => {
       if (requireSignIn()) return;
       if (!transcript || covered.length === 0) return;
-      const first = covered[0];
-      if (!transcript.segments[first.segment]) return;
-
-      const newWords = text
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((t) => ({ text: t, confidence: 1, corrected: true, punctuation: null }));
-      const coveredKeys = new Set(covered.map((c) => `${c.segment}:${c.word}`));
-      const affected = new Set(covered.map((c) => c.segment));
-
-      const toText = (words: { text: string; punctuation?: string | null }[]) =>
-        words.map((w) => w.text + (w.punctuation ?? '')).join(' ');
-
-      const segments = transcript.segments.map((s, si) => {
-        if (!affected.has(si)) return s;
-        const words = s.words.filter((_, wi) => !coveredKeys.has(`${si}:${wi}`));
-        return { ...s, words, text: toText(words) };
-      });
-      const target = segments[first.segment];
-      target.words.splice(first.word, 0, ...newWords);
-      target.text = toText(target.words);
-
-      const updated: Transcript = { ...transcript, segments };
+      const updated = applyCorrectedWords(transcript, covered, text);
       setTranscript(updated);
       save.mutate(updated);
     },
@@ -417,20 +397,6 @@ function FullScreenSkeleton() {
       </div>
     </div>
   );
-}
-
-function emptyMinutes(title: string): MeetingMinutes {
-  return {
-    title,
-    date: null,
-    durationMs: null,
-    language: null,
-    participants: [],
-    discussionPoints: [],
-    decisions: [],
-    actionItems: [],
-    conclusions: [],
-  };
 }
 
 function ErrorScreen({ title, message }: { title: string; message: string }) {
