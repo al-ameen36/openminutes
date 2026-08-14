@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import { Check, Edit2, X } from 'lucide-react';
+import { useInlineEdit } from '~/client/hooks/useInlineEdit';
 
 /**
  * A compact click-to-edit speaker name. The displayed name is the resolved
@@ -15,37 +15,18 @@ export function EditableSpeakerName({
   onSave: (name: string) => void;
   readOnly?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(name);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
+  const { editing, value, setValue, inputRef, begin, finish } = useInlineEdit();
 
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [editing]);
-
-  const startEditing = () => {
-    done.current = false;
-    setValue(name);
-    setEditing(true);
-  };
+  const startEditing = () => begin(name);
 
   const commit = () => {
-    if (done.current) return;
-    done.current = true;
-    const trimmed = value.trim();
-    if (trimmed && trimmed !== name) onSave(trimmed);
-    setEditing(false);
+    finish(() => {
+      const trimmed = value.trim();
+      if (trimmed && trimmed !== name) onSave(trimmed);
+    });
   };
 
-  const cancel = () => {
-    if (done.current) return;
-    done.current = true;
-    setEditing(false);
-  };
+  const cancel = () => finish();
 
   if (editing) {
     return (

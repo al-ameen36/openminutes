@@ -8,17 +8,19 @@ export function Modal({
   label,
   children,
   maxWidth = 'max-w-[520px]',
+  preventClose = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
   label: string;
   children: ReactNode;
   maxWidth?: string;
+  preventClose?: boolean;
 }) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !preventClose) onClose();
     };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
@@ -26,7 +28,7 @@ export function Modal({
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, preventClose]);
 
   if (!isOpen) return null;
 
@@ -34,7 +36,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-desk-950/80 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={() => !preventClose && onClose()}
         aria-hidden
       />
       <div
@@ -45,9 +47,10 @@ export function Modal({
       >
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => !preventClose && onClose()}
+          disabled={preventClose}
           aria-label="Close"
-          className="absolute right-4 top-4 z-10 grid size-8 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+          className="absolute right-4 top-4 z-10 grid size-8 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <X className="size-4" aria-hidden />
         </button>

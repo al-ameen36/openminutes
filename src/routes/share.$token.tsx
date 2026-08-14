@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import {
-  AlertTriangle,
-  Eye,
-  LockKeyhole,
-  RefreshCcw,
-  ShieldCheck,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { Eye, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 
 import type { Transcript } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
@@ -27,6 +19,9 @@ import { AuthForm } from '~/client/components/auth/AuthForm';
 import { getAppConfig } from '~/server/appConfig';
 import { Button } from '~/client/components/ui/Button';
 import { Logo } from '~/client/components/ui/Logo';
+import { Modal } from '~/client/components/ui/Modal';
+import { FullScreenSkeleton } from '~/client/components/ui/FullScreenSkeleton';
+import { ErrorScreen } from '~/client/components/ui/ErrorScreen';
 import { JobProgress } from '~/client/components/processing/JobProgress';
 import { WorkspaceView } from '~/client/components/workspace/WorkspaceView';
 
@@ -137,7 +132,7 @@ function SharePage() {
   );
 
   if (shared.isPending) {
-    return <FullScreenSkeleton />;
+    return <FullScreenSkeleton label="Loading shared workspace…" />;
   }
 
   if (shared.isError) {
@@ -335,97 +330,25 @@ function LockScreen({
 function SignInModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const auth = useAuth();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
-
   // Once a session exists the user can retry the edit, so drop the modal.
   useEffect(() => {
     if (isOpen && (auth.status === 'signed-in' || auth.status === 'disabled')) onClose();
   }, [isOpen, auth.status, onClose]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-desk-950/80 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Sign in to edit this workspace"
-        className="fade-up relative w-full max-w-[420px] rounded-3xl border border-desk-line bg-desk-900 p-6 text-white shadow-raise"
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="absolute right-4 top-4 grid size-8 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-        <div className="mb-6 text-center">
-          <h2 className="font-display text-2xl font-medium tracking-tight">Sign in to edit</h2>
-          <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-desk-400">
-            Create a free account or sign in — your edits will apply to this shared workspace.
-          </p>
-        </div>
-        <AuthForm oauthRedirectTo={window.location.href} />
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      label="Sign in to edit this workspace"
+      maxWidth="max-w-[420px]"
+    >
+      <div className="mb-6 text-center">
+        <h2 className="font-display text-2xl font-medium tracking-tight">Sign in to edit</h2>
+        <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-desk-400">
+          Create a free account or sign in — your edits will apply to this shared workspace.
+        </p>
       </div>
-    </div>
-  );
-}
-
-function FullScreenSkeleton() {
-  return (
-    <div className="grid min-h-dvh place-items-center bg-desk-900 text-white">
-      <div className="flex flex-col items-center gap-4 fade-up">
-        <Logo />
-        <p className="text-sm text-desk-400">Loading shared workspace…</p>
-      </div>
-    </div>
-  );
-}
-
-function ErrorScreen({ title, message }: { title: string; message: string }) {
-  return (
-    <div className="min-h-dvh bg-desk-900 text-white">
-      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
-        <header className="flex items-center justify-between">
-          <Logo />
-          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
-            Home
-          </Link>
-        </header>
-        <div className="flex flex-1 flex-col items-center justify-center py-12 text-center fade-up">
-          <span className="mb-6 grid size-14 place-items-center rounded-2xl bg-berry-500/15 text-berry-500">
-            <AlertTriangle className="size-7" aria-hidden />
-          </span>
-          <h1 className="font-display text-3xl font-medium tracking-tight">{title}</h1>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">{message}</p>
-          <div className="mt-8">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 rounded-full bg-honey-400 px-6 py-3 text-sm font-semibold text-ink-950 transition-colors hover:bg-honey-300"
-            >
-              <RefreshCcw className="size-4" aria-hidden />
-              Go home
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+      <AuthForm oauthRedirectTo={window.location.href} />
+    </Modal>
   );
 }

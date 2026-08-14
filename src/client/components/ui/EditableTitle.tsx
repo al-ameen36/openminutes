@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
 import { Check, Edit2, X } from 'lucide-react';
+import { useInlineEdit } from '~/client/hooks/useInlineEdit';
 
 export function EditableTitle({
   title,
@@ -14,44 +15,20 @@ export function EditableTitle({
   error?: string | null;
   readOnly?: boolean;
 }) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [value, setValue] = useState(title ?? '');
-  const inputRef = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
+  const { editing: isEditing, value, setValue, inputRef, begin, finish } = useInlineEdit();
   const titleId = useId();
   const errorId = useId();
 
-  useEffect(() => {
-    if (isEditing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [isEditing]);
-
-  const startEditing = () => {
-    done.current = false;
-    if (title !== null) {
-      setValue(title);
-    }
-    setIsEditing(true);
-  };
+  const startEditing = () => begin(title ?? '');
 
   const commit = () => {
-    if (done.current) return;
-    done.current = true;
-    const trimmed = value.trim();
-    if (trimmed) {
-      onSave(trimmed);
-    }
-    setIsEditing(false);
+    finish(() => {
+      const trimmed = value.trim();
+      if (trimmed) onSave(trimmed);
+    });
   };
 
-  const cancel = () => {
-    if (done.current) return;
-    done.current = true;
-    setValue(title ?? '');
-    setIsEditing(false);
-  };
+  const cancel = () => finish();
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
