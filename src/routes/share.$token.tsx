@@ -80,7 +80,7 @@ function SharePage() {
   const structuredMinutesStale = job?.structuredMinutesStale ?? false;
 
   const displayTitle = useMemo(
-    () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
+    () => job?.title ?? titleFromFilename(job?.audios[0]?.filename ?? ''),
     [job],
   );
 

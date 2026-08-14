@@ -4,9 +4,11 @@ import type { Job, Transcript } from '~/shared/types';
 import { isReady, useAuth } from '~/client/auth/session';
 import {
   deleteJob,
+  deleteJobPart,
   getJob,
   listJobs,
   renameJob,
+  retimeJobPart,
   retryTranscription,
   saveSpeakerNames,
   saveTranscript,
@@ -29,6 +31,32 @@ export function useDeleteJob() {
     mutationFn: (jobId: string) => deleteJob(jobId),
     onSuccess: (_, jobId) => {
       queryClient.removeQueries({ queryKey: ['job', jobId] });
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+/** Removes a meeting audio part; the job flips to transcribing and completes
+ * again with the shortened timeline. */
+export function useDeleteJobPart(jobId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (partId: string) => deleteJobPart(jobId!, partId),
+    onSuccess: (job) => {
+      queryClient.setQueryData(['job', jobId], job);
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+/** Moves a part to a new start time; later parts cascade along. */
+export function useRetimeJobPart(jobId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ partId, startOffsetMs }: { partId: string; startOffsetMs: number }) =>
+      retimeJobPart(jobId!, partId, startOffsetMs),
+    onSuccess: (job) => {
+      queryClient.setQueryData(['job', jobId], job);
       queryClient.invalidateQueries({ queryKey: ['jobs'] });
     },
   });

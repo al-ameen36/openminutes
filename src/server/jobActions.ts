@@ -2,6 +2,7 @@ import type { MeetingMinutes, Transcript } from '~/shared/types';
 import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
 import { listAiTemplates } from './templates';
 import {
+  audioDisplayName,
   toPublicJob,
   updateJobTitle,
   updateSpeakerNames,
@@ -161,7 +162,7 @@ export async function generateTemplateMinutes(
   try {
     const result = await generateMinutes({
       templateId,
-      title: job.title ?? job.audio.filename,
+      title: job.title ?? audioDisplayName(job),
       transcript: job.transcript,
       speakerNames: job.speakerNames,
     });
@@ -220,7 +221,7 @@ export async function structuredMinutesForJob(
 
   try {
     const minutes = await generateStructuredMinutes({
-      title: job.title ?? job.audio.filename,
+      title: job.title ?? audioDisplayName(job),
       transcript: job.transcript,
       speakerNames: job.speakerNames,
     });

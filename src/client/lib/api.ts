@@ -67,27 +67,111 @@ export type UploadProgress = {
   total: number | null;
 };
 
+export type MeetingPartUpload = {
+  file: File;
+};
+
+export type MeetingUploadProgress = UploadProgress & { partIndex: number };
+
 /**
- * Uploads a recording to start transcription.
+ * Uploads a meeting's audio parts and creates (or extends) a workspace.
  *
- * Signed-in Supabase mode: the audio goes straight to the private
+ * The client only hands the server the files; the server measures each
+ * recording and decides where every part sits on the timeline.
+ *
+ * Signed-in Supabase mode: each part goes straight to the private
  * `audio-uploads` storage bucket (Vercel Functions reject request bodies over
- * 4.5 MB, so it must not pass through the API), then the server is told where
- * to fetch it from. Legacy/guest mode: the raw body streams to the API as
- * before — the option selected per deployment.
+ * 4.5 MB, so audio must not pass through the API). Legacy/guest mode: each
+ * part streams to the staging endpoint as before. One batch request then tells
+ * the server what was uploaded.
  */
-export async function createTranscription(
-  file: File,
-  onProgress?: (progress: UploadProgress) => void,
+export async function createMeetingFromParts(
+  parts: MeetingPartUpload[],
+  opts: {
+    /** When set, the parts are appended to this meeting instead of a new one. */
+    addToJobId?: string;
+    onProgress?: (progress: MeetingUploadProgress) => void;
+  } = {},
 ): Promise<{ jobId: string }> {
-  const storagePath = await tryUploadToStorage(file, onProgress);
-  const res = storagePath
-    ? await createFromStorage(file, storagePath)
-    : await uploadFile(file, onProgress);
+  const uploadId = globalThis.crypto.randomUUID();
+  const manifest: {
+    filename: string;
+    size: number;
+    storagePath?: string;
+    partId?: string;
+  }[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const { file } = parts[i];
+    const progress = (p: UploadProgress) => opts.onProgress?.({ ...p, partIndex: i });
+    const storagePath = await tryUploadToStorage(file, progress);
+    if (storagePath) {
+      manifest.push({
+        filename: file.name,
+        size: file.size,
+        storagePath,
+      });
+    } else {
+      const partId = await stageTranscriptionPart(file, uploadId, progress);
+      manifest.push({ filename: file.name, size: file.size, partId });
+    }
+  }
+
+  const res = await fetch('/api/transcribe/batch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({
+      uploadId,
+      ...(opts.addToJobId ? { jobId: opts.addToJobId } : {}),
+      parts: manifest,
+    }),
+  });
   if (!res.ok) await readError(res);
   const data = (await res.json()) as { jobId?: string };
   if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.');
   return { jobId: data.jobId };
+}
+
+/** Streams one part to the server's staging area, returning its id. */
+function stageTranscriptionPart(
+  file: File,
+  uploadId: string,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/transcribe/part');
+    xhr.setRequestHeader('x-openminutes-upload-id', uploadId);
+    xhr.setRequestHeader('x-openminutes-filename', file.name);
+    const sessionToken = getAccessToken();
+    if (sessionToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
+    } else {
+      const token = getToken();
+      if (token) xhr.setRequestHeader('x-openminutes-token', token);
+    }
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (e) => {
+      if (onProgress && e.lengthComputable) {
+        onProgress({ loaded: e.loaded, total: e.total });
+      }
+    };
+    xhr.onload = () => {
+      const body = (xhr.response as { partId?: string; error?: { message?: string } } | null) ?? {};
+      if (xhr.status >= 200 && xhr.status < 300 && body.partId) {
+        resolve(body.partId);
+      } else {
+        reject(
+          new ApiError(
+            'part_upload_failed',
+            body.error?.message ?? `The audio could not be uploaded (${xhr.status}).`,
+          ),
+        );
+      }
+    };
+    xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
+    xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
+    xhr.send(file);
+  });
 }
 
 /** Bucket object path for an account's upload, or null when not applicable. */
@@ -105,16 +189,9 @@ async function tryUploadToStorage(
 }
 
 /** Tells the server a recording is waiting in storage for it to pull. */
-function createFromStorage(file: File, path: string): Promise<Response> {
-  return fetch('/api/transcribe', {
-    method: 'POST',
-    headers: {
-      'x-openminutes-filename': file.name,
-      'x-openminutes-storage-path': path,
-      'x-openminutes-size': String(file.size),
-      Authorization: `Bearer ${getAccessToken()}`,
-    },
-  });
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot === -1 ? '' : name.slice(dot).toLowerCase();
 }
 
 /**
@@ -154,51 +231,6 @@ function uploadToStorage(
   });
 }
 
-function fileExtension(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return dot === -1 ? '' : name.slice(dot).toLowerCase();
-}
-
-/**
- * fetch() gives no upload progress, so use XHR for the one request where
- * progress matters (the initial upload). The file is sent raw; the filename
- * travels in a header.
- */
-function uploadFile(
-  file: File,
-  onProgress?: (progress: UploadProgress) => void,
-): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/transcribe');
-    xhr.setRequestHeader('x-openminutes-filename', file.name);
-    const sessionToken = getAccessToken();
-    if (sessionToken) {
-      xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
-    } else {
-      const token = getToken();
-      if (token) xhr.setRequestHeader('x-openminutes-token', token);
-    }
-    xhr.responseType = 'json';
-    xhr.upload.onprogress = (e) => {
-      if (onProgress && e.lengthComputable) {
-        onProgress({ loaded: e.loaded, total: e.total });
-      }
-    };
-    xhr.onload = () => {
-      resolve(
-        new Response(JSON.stringify(xhr.response ?? null), {
-          status: xhr.status,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
-    };
-    xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
-    xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
-    xhr.send(file);
-  });
-}
-
 export async function getJob(jobId: string): Promise<Job> {
   const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
     headers: authHeaders(),
@@ -231,6 +263,37 @@ export async function deleteJob(jobId: string): Promise<void> {
     headers: authHeaders(),
   });
   if (!res.ok) await readError(res);
+}
+
+/** Removes one audio part from a meeting; the timeline is re-transcribed. */
+export async function deleteJobPart(jobId: string, partId: string): Promise<Job> {
+  const res = await fetch(
+    `/api/jobs/${encodeURIComponent(jobId)}/parts/${encodeURIComponent(partId)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) await readError(res);
+  return (await res.json()) as Job;
+}
+
+/** Moves a part to a new start time; every part after it shifts along too. */
+export async function retimeJobPart(
+  jobId: string,
+  partId: string,
+  startOffsetMs: number,
+): Promise<Job> {
+  const res = await fetch(
+    `/api/jobs/${encodeURIComponent(jobId)}/parts/${encodeURIComponent(partId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ startOffsetMs }),
+    },
+  );
+  if (!res.ok) await readError(res);
+  return (await res.json()) as Job;
 }
 
 export async function saveTranscript(jobId: string, transcript: Transcript): Promise<Job> {

@@ -239,6 +239,11 @@ function RecordingItem({ job }: { job: JobSummary }) {
               <span className="inline-flex items-center gap-1">
                 <FileAudio className="size-3" aria-hidden />
                 {job.filename}
+                {job.parts > 1 && (
+                  <span className="rounded bg-white/10 px-1 py-px text-[10px] text-desk-400">
+                    +{job.parts - 1} file{job.parts === 2 ? '' : 's'}
+                  </span>
+                )}
               </span>
               {formatMs(job.durationMs) && (
                 <span className="inline-flex items-center gap-1">

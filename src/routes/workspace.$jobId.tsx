@@ -7,8 +7,10 @@ import type { Job, MeetingMinutes, Transcript } from '~/shared/types';
 import { isReady, useRequireAuth } from '~/client/auth/session';
 import {
   useDeleteJob,
+  useDeleteJobPart,
   useJob,
   useRenameJob,
+  useRetimeJobPart,
   useRetryJob,
   useSaveSpeakerNames,
   useSaveTranscript,
@@ -18,8 +20,10 @@ import { titleFromFilename } from '~/client/lib/format';
 import { getAppConfig } from '~/server/appConfig';
 import { Button } from '~/client/components/ui/Button';
 import { Logo } from '~/client/components/ui/Logo';
+import { Modal } from '~/client/components/ui/Modal';
 import { JobProgress } from '~/client/components/processing/JobProgress';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
+import { PartPicker } from '~/client/components/upload/PartPicker';
 import { WorkspaceView, type Tab } from '~/client/components/workspace/WorkspaceView';
 import { CoachMarks } from '~/client/tour/CoachMarks';
 import { activeSteps, workspaceTour, type TourStep } from '~/client/tour/steps';
@@ -41,9 +45,12 @@ function WorkspacePage() {
   const rename = useRenameJob(jobId);
   const saveSpeakers = useSaveSpeakerNames(jobId);
   const deleteJobMutation = useDeleteJob();
+  const deletePart = useDeleteJobPart(jobId);
+  const retimePart = useRetimeJobPart(jobId);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
+  const [addingRecording, setAddingRecording] = useState(false);
   const [tab, setTab] = useState<Tab>('minutes');
   const auth = useRequireAuth();
 
@@ -114,7 +121,7 @@ function WorkspacePage() {
   const structuredMinutesStale = job?.structuredMinutesStale ?? false;
 
   const displayTitle = useMemo(
-    () => job?.title ?? titleFromFilename(job?.audio.filename ?? ''),
+    () => job?.title ?? titleFromFilename(job?.audios[0]?.filename ?? ''),
     [job],
   );
 
@@ -240,7 +247,37 @@ function WorkspacePage() {
           onTabChange={setTab}
           onShareConfigChanged={() => queryClient.invalidateQueries({ queryKey: ['job', jobId] })}
           onReplayTour={replayTour}
+          onAddRecording={() => setAddingRecording(true)}
+          onDeletePart={(partId) => deletePart.mutate(partId)}
+          deletingPartId={deletePart.isPending ? deletePart.variables : null}
+          onRetimePart={(partId, startOffsetMs) => retimePart.mutate({ partId, startOffsetMs })}
+          retimingPartId={retimePart.isPending ? retimePart.variables?.partId : null}
         />
+        {addingRecording && (
+          <Modal
+            isOpen
+            onClose={() => setAddingRecording(false)}
+            label="Add a recording to this meeting"
+          >
+            <div className="mb-4 pr-8">
+              <h2 className="font-display text-2xl font-medium tracking-tight">Add a recording</h2>
+              <p className="mt-1 text-sm leading-relaxed text-desk-400">
+                It continues this meeting's timeline. After everything is transcribed you can
+                re-arrange where each recording sits.
+              </p>
+            </div>
+            <PartPicker
+              maxBytes={appConfig.maxUploadBytes}
+              addToJobId={jobId}
+              submitLabel="Add to minutes"
+              onSubmitted={(id) => {
+                setAddingRecording(false);
+                queryClient.invalidateQueries({ queryKey: ['job', id] });
+              }}
+              onCancel={() => setAddingRecording(false)}
+            />
+          </Modal>
+        )}
         {tourOpen && (
           <CoachMarks
             steps={activeSteps(

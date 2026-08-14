@@ -1,10 +1,28 @@
-import { useMemo, useState } from 'react';
-import { AudioLines, CheckCircle2, Clock, FileAudio, Link2, Trash2, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AudioLines,
+  CheckCircle2,
+  Clock,
+  FileAudio,
+  Link2,
+  Plus,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 
 import type { Job, Transcript } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
-import { cn, formatBytes, formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format';
+import { meetingDurationMs } from '~/shared/types';
+import {
+  cn,
+  formatBytes,
+  formatMs,
+  languageLabel,
+  msToTimeInput,
+  speakerDisplayName,
+  timeInputToMs,
+} from '~/client/lib/format';
 import { Logo } from '~/client/components/ui/Logo';
 import { Badge } from '~/client/components/ui/Badge';
 import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
@@ -40,6 +58,11 @@ export function WorkspaceView({
   onShareConfigChanged,
   banner,
   onReplayTour,
+  onAddRecording,
+  onDeletePart,
+  deletingPartId = null,
+  onRetimePart,
+  retimingPartId = null,
 }: {
   job: Job;
   minutes: MeetingMinutes;
@@ -69,6 +92,16 @@ export function WorkspaceView({
   banner?: React.ReactNode;
   /** Shows the "?" replay button in the header when provided. */
   onReplayTour?: () => void;
+  /** Owner-only: opens the "add recording" flow that extends the meeting. */
+  onAddRecording?: () => void;
+  /** Owner-only: removes a meeting audio part (shown per part when provided). */
+  onDeletePart?: (partId: string) => void;
+  /** The audio part currently being removed, to disable its button. */
+  deletingPartId?: string | null;
+  /** Owner-only: moves a part to a new start time (later parts shift along). */
+  onRetimePart?: (partId: string, startOffsetMs: number) => void;
+  /** The audio part currently being moved, to disable its editor. */
+  retimingPartId?: string | null;
 }) {
   const [internalTab, setInternalTab] = useState<Tab>('minutes');
   const tab = controlledTab ?? internalTab;
@@ -79,14 +112,16 @@ export function WorkspaceView({
 
   const meta = useMemo(() => {
     const items: { icon: React.ReactNode; label: string }[] = [];
-    if (job.audio.durationMs != null)
+    const durationMs = meetingDurationMs(job.audios);
+    if (durationMs != null)
       items.push({
         icon: <Clock className="size-3.5" aria-hidden />,
-        label: formatMs(job.audio.durationMs),
+        label: formatMs(durationMs),
       });
+    const totalBytes = job.audios.reduce((sum, a) => sum + (a.size ?? 0), 0);
     items.push({
       icon: <FileAudio className="size-3.5" aria-hidden />,
-      label: formatBytes(job.audio.size),
+      label: formatBytes(totalBytes),
     });
     if (minutes.participants.length > 0)
       items.push({
@@ -154,7 +189,9 @@ export function WorkspaceView({
               <CheckCircle2 className="size-3.5" aria-hidden />
               Completed
             </Badge>
-            <span className="text-xs text-desk-500">{job.audio.filename}</span>
+            <span className="text-xs text-desk-500">
+              {job.audios.length} audio file{job.audios.length === 1 ? '' : 's'}
+            </span>
           </div>
 
           <EditableTitle
@@ -174,6 +211,73 @@ export function WorkspaceView({
             ))}
           </div>
         </div>
+
+        {job.audios.length > 0 && (
+          <section className="fade-up mt-6">
+            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+              Recordings
+            </h2>
+            <ul className="space-y-2">
+              {job.audios.map((audio, i) => {
+                const prevEnd =
+                  i === 0
+                    ? 0
+                    : job.audios[i - 1].startOffsetMs + (job.audios[i - 1].durationMs ?? 0);
+                const endMs = audio.startOffsetMs + (audio.durationMs ?? 0);
+                return (
+                  <li
+                    key={audio.id}
+                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-desk-400">
+                      <FileAudio className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-white">{audio.filename}</p>
+                      <p className="mt-0.5 text-xs tabular-nums text-desk-500">
+                        {audio.durationMs != null ? formatMs(audio.durationMs) : '—'}
+                        {audio.durationMs != null && <> · ends {formatMs(endMs)}</>}
+                      </p>
+                    </div>
+                    {onRetimePart && (
+                      <div className="flex items-center gap-2">
+                        <PartStartEditor
+                          valueMs={audio.startOffsetMs}
+                          minMs={prevEnd}
+                          disabled={retimingPartId === audio.id}
+                          onCommit={(ms) => onRetimePart(audio.id, ms)}
+                        />
+                      </div>
+                    )}
+                    {onDeletePart && (
+                      <button
+                        type="button"
+                        onClick={() => onDeletePart(audio.id)}
+                        disabled={deletingPartId === audio.id || retimingPartId === audio.id}
+                        aria-label={`Remove ${audio.filename}`}
+                        title="Remove this audio (re-transcribes the meeting)"
+                        className="grid size-8 shrink-0 place-items-center rounded-full text-desk-500 transition-colors hover:bg-berry-500/10 hover:text-berry-400 disabled:opacity-40"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {onAddRecording && (
+              <button
+                type="button"
+                data-tour="workspace-add-recording"
+                onClick={onAddRecording}
+                className="mt-3 inline-flex items-center gap-2 rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+              >
+                <Plus className="size-4" aria-hidden />
+                Add another recording
+              </button>
+            )}
+          </section>
+        )}
 
         {minutes.participants.length > 0 && (
           <section className="fade-up mt-6">
@@ -287,5 +391,69 @@ export function WorkspaceView({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Editable "starts at" field for one recording. Commits on blur or Enter; the
+ * value is clamped so the part can't slide onto the previous section, and
+ * editing a part shifts every one after it (cascade).
+ */
+function PartStartEditor({
+  valueMs,
+  minMs,
+  disabled,
+  onCommit,
+}: {
+  valueMs: number;
+  minMs: number;
+  disabled: boolean;
+  onCommit: (startOffsetMs: number) => void;
+}) {
+  const [draft, setDraft] = useState(msToTimeInput(valueMs));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setDraft(msToTimeInput(valueMs));
+  }, [valueMs]);
+
+  const commit = () => {
+    const parsed = timeInputToMs(draft);
+    if (parsed == null) {
+      setDraft(msToTimeInput(valueMs));
+      return;
+    }
+    const clamped = Math.max(minMs, parsed);
+    if (clamped !== valueMs) onCommit(clamped);
+    else setDraft(msToTimeInput(clamped));
+  };
+
+  return (
+    <label
+      className="flex items-center gap-1.5 text-xs text-desk-500"
+      title="Start time — later recordings shift along with it"
+    >
+      <Clock className="size-3.5" aria-hidden />
+      <span className="sr-only">Starts at</span>
+      <input
+        ref={inputRef}
+        type="time"
+        step="1"
+        value={draft}
+        min={msToTimeInput(minMs)}
+        disabled={disabled}
+        aria-label="Start time"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            inputRef.current?.blur();
+          }
+        }}
+        className="rounded-lg border border-desk-line bg-white/[0.03] px-2 py-1 text-sm tabular-nums text-white caret-honey-400 outline-none transition-colors focus:border-honey-500/50 disabled:opacity-50"
+      />
+    </label>
   );
 }

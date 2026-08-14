@@ -49,6 +49,32 @@ export type AudioMeta = {
   durationMs: number | null;
 };
 
+/** One audio file inside a meeting, positioned on the shared timeline. */
+export type MeetingPart = {
+  id: string;
+  filename: string;
+  size: number;
+  mimeType: string | null;
+  durationMs: number | null;
+  /** Where this part starts on the meeting timeline, in ms. The first part
+   * starts at 0; later parts can start after the previous one ends so gaps
+   * (pauses, lunch, a deleted section) appear in the transcript timeline. */
+  startOffsetMs: number;
+};
+
+/** End of the meeting timeline (the last part's end), or null when unknown. */
+export function meetingDurationMs(
+  parts: Pick<MeetingPart, 'startOffsetMs' | 'durationMs'>[],
+): number | null {
+  let total: number | null = null;
+  for (const part of parts) {
+    if (part.durationMs == null) continue;
+    const end = part.startOffsetMs + part.durationMs;
+    total = total == null ? end : Math.max(total, end);
+  }
+  return total;
+}
+
 export type Job = {
   id: string;
   /** Supabase user id that owns this workspace; null in legacy/guest mode
@@ -56,7 +82,8 @@ export type Job = {
   ownerId: string | null;
   title: string | null;
   status: JobStatus;
-  audio: AudioMeta;
+  /** The audio parts that make up this meeting, in timeline order. */
+  audios: MeetingPart[];
   /** Overrides the auto-detected speaker name for a label, e.g. { S1: "Ada" }. */
   speakerNames: Record<string, string>;
   transcript: Transcript | null;
@@ -88,6 +115,8 @@ export type JobSummary = {
   size: number;
   durationMs: number | null;
   language: string | null;
+  /** Number of audio parts in the meeting (1 for a single recording). */
+  parts: number;
   createdAt: string;
   updatedAt: string;
 };

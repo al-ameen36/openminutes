@@ -1,19 +1,23 @@
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { unlink } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { unlink, mkdir, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { hashSync } from 'bcryptjs';
 
-import type { AudioMeta, Job, JobSummary } from '~/shared/types';
+import type { Job, JobSummary, MeetingPart } from '~/shared/types';
+import { meetingDurationMs } from '~/shared/types';
 import { transcriptionService } from './transcription';
 import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
-import { toSpeechWav, AudioConvertError } from './convert';
+import { toRawSpeech, mergeSchedule, AudioConvertError } from './convert';
+import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config } from './config';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
 import {
+  deleteAudioObject,
   deleteOwnedJob,
+  downloadAudioObject,
   getOwnedJob,
   getSharedJob,
   listOwnedJobs,
@@ -23,7 +27,7 @@ import {
 
 const supabaseMode = config.storage.mode === 'supabase';
 
-export type StoredJob = Job & { audio: AudioMeta & { filePath: string } };
+export type StoredJob = Omit<Job, 'audios'> & { audios: StoredPart[] };
 
 const jobs = new Map<string, StoredJob>();
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -76,7 +80,7 @@ function persist(id?: string): void {
 if (!supabaseMode) {
   for (const restored of loadJobsOnBoot()) {
     if (!isStoredJob(restored)) continue;
-    const job = finalizeRestored(restored);
+    const job = finalizeRestored(restored as StoredJob);
     jobs.set(job.id, job);
   }
 }
@@ -89,10 +93,11 @@ process.on('exit', () => {
 
 /**
  * Normalizes a job restored from durable storage: mid-flight jobs can never
- * finish (the audio is gone), and older snapshots may predate newer fields.
+ * finish (the audio is gone), and older snapshots may predate newer fields or
+ * still carry the legacy single `audio` shape.
  */
 function finalizeRestored(restored: StoredJob): StoredJob {
-  const job = { ...restored };
+  const job = { ...restored, audios: normaliseParts(restored) };
   if (job.status === 'queued' || job.status === 'transcribing') {
     job.status = 'failed';
     job.error = {
@@ -114,14 +119,7 @@ function finalizeRestored(restored: StoredJob): StoredJob {
     job.sharePasswordHash = null;
   }
   if (job.ownerId === undefined) job.ownerId = null;
-  if (job.audio.filePath === undefined) job.audio.filePath = '';
   return job;
-}
-
-function isStoredJob(value: unknown): value is StoredJob {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Partial<StoredJob>;
-  return typeof candidate.id === 'string' && typeof candidate.audio?.filePath === 'string';
 }
 
 async function sweepAll(): Promise<void> {
@@ -131,7 +129,9 @@ async function sweepAll(): Promise<void> {
       const stamped = Date.parse(job.updatedAt);
       const age = Number.isFinite(stamped) ? now - stamped : Infinity;
       if (age > config.jobs.ttlMs) {
-        if (job.audio.filePath) await unlink(job.audio.filePath).catch(() => {});
+        for (const part of job.audios) {
+          if (part.filePath) await unlink(part.filePath).catch(() => {});
+        }
         jobs.delete(id);
         persist();
       }
@@ -145,7 +145,9 @@ async function sweepAll(): Promise<void> {
 function sweepKeepFiles(): Set<string> {
   const keep = new Set<string>();
   for (const job of jobs.values()) {
-    if (job.audio.filePath) keep.add(job.audio.filePath);
+    for (const part of job.audios) {
+      if (part.filePath) keep.add(part.filePath);
+    }
   }
   return keep;
 }
@@ -155,16 +157,23 @@ export function markDirty(id: string): void {
   persist(id);
 }
 
+/**
+ * Creates a meeting/workspace from one or more staged audio parts. Callers
+ * stage each part (streamed body in legacy mode, storage download in Supabase
+ * mode) and provide its timeline offset; transcription starts separately via
+ * `runJob`.
+ */
 export function createJob(input: {
   ownerId: string | null;
-  filename: string;
-  size: number;
-  mimeType: string | null;
-  extension: string;
+  id?: string;
+  parts: StoredPart[];
 }): StoredJob {
+  if (input.parts.length === 0) {
+    throw new Error('A meeting needs at least one audio part.');
+  }
   const now = new Date().toISOString();
   const job: StoredJob = {
-    id: randomUUID(),
+    id: input.id ?? randomUUID(),
     ownerId: input.ownerId,
     title: null,
     speakerNames: {},
@@ -173,11 +182,7 @@ export function createJob(input: {
     structuredMinutesStale: false,
     shareToken: null,
     sharePasswordHash: null,
-    audio: {
-      ...input,
-      durationMs: null,
-      filePath: '',
-    },
+    audios: input.parts.map((part) => ({ ...part, durationMs: part.durationMs ?? null })),
     transcript: null,
     transcriptEdits: [],
     error: null,
@@ -282,12 +287,13 @@ export function sharePasswordMatches(stored: string, password: string): boolean 
   return expected.length === candidate.length && timingSafeEqual(expected, candidate);
 }
 
-/** Deletes a job and unlinks its audio file if present. */
+/** Deletes a job, its retained audio files and (best-effort) bucket objects. */
 export async function deleteJob(id: string): Promise<boolean> {
   const job = jobs.get(id);
   if (!job) return false;
-  if (job.audio.filePath) {
-    await unlink(job.audio.filePath).catch(() => {});
+  for (const part of job.audios) {
+    if (part.filePath) await unlink(part.filePath).catch(() => {});
+    if (part.storagePath) await deleteAudioObject(job.ownerId, part.storagePath);
   }
   jobs.delete(id);
   // Never flush a deleted job back to Supabase (an upsert would resurrect it).
@@ -313,17 +319,34 @@ export async function listJobs(ownerId: string | null): Promise<JobSummary[]> {
   return [...jobs.values()]
     .filter((job) => job.ownerId === ownerId)
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-    .map((job) => ({
-      id: job.id,
-      title: job.title,
-      status: job.status,
-      filename: job.audio.filename,
-      size: job.audio.size,
-      durationMs: job.audio.durationMs,
-      language: job.transcript?.language ?? null,
-      createdAt: job.createdAt,
-      updatedAt: job.updatedAt,
-    }));
+    .map(jobSummary);
+}
+
+function jobSummary(job: StoredJob): JobSummary {
+  const first = job.audios[0];
+  return {
+    id: job.id,
+    title: job.title,
+    status: job.status,
+    filename: first?.filename ?? '',
+    size: job.audios.reduce((sum, part) => sum + part.size, 0),
+    durationMs: job.audios.every((part) => part.durationMs != null)
+      ? meetingDurationMs(job.audios)
+      : null,
+    language: job.transcript?.language ?? null,
+    parts: job.audios.length,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  };
+}
+
+/** "mm:ss" / "h:mm:ss" for error copy about the meeting timeline. */
+function formatTime(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${s}`;
 }
 
 const TRANSCRIPT_EDIT_HISTORY_LIMIT = 100;
@@ -401,33 +424,194 @@ function patch(id: string, update: Partial<StoredJob>) {
   persist(job.id);
 }
 
-function wavFilename(filename: string): string {
-  const ext = extname(filename);
-  return ext ? `${filename.slice(0, -ext.length)}.wav` : `${filename}.wav`;
+/**
+ * Appends new parts to an existing completed meeting and invalidates the
+ * transcript, which the caller then regenerates via `runJob`. Returns null
+ * when the job is missing or mid-flight.
+ */
+export function appendJobParts(id: string, parts: StoredPart[]): StoredJob | null {
+  const job = jobs.get(id);
+  if (!job || job.status !== 'completed') return null;
+  job.audios.push(...parts);
+  invalidateTranscript(job);
+  job.updatedAt = new Date().toISOString();
+  persist(job.id);
+  return job;
+}
+
+/**
+ * Removes a part from an existing meeting (re-transcription regenerates the
+ * timeline). The last remaining part can't be removed — delete the workspace
+ * instead. Returns null when the part can't be removed.
+ */
+export function removeJobPart(id: string, partId: string): StoredJob | null {
+  const job = jobs.get(id);
+  if (!job || job.status !== 'completed') return null;
+  if (job.audios.length <= 1) return null;
+  const index = job.audios.findIndex((part) => part.id === partId);
+  if (index === -1) return null;
+  const [removed] = job.audios.splice(index, 1);
+  if (removed.filePath) void unlink(removed.filePath).catch(() => {});
+  if (removed.storagePath) void deleteAudioObject(job.ownerId, removed.storagePath);
+  invalidateTranscript(job);
+  job.updatedAt = new Date().toISOString();
+  persist(job.id);
+  return job;
+}
+
+/** A timeline change discards transcript edits and stales generated minutes. */
+function invalidateTranscript(job: StoredJob): void {
+  job.transcript = null;
+  job.transcriptEdits = [];
+  if (job.structuredMinutes) job.structuredMinutesStale = true;
+  job.status = 'queued';
+  job.error = null;
+}
+
+/**
+ * Moves one part to a new start time and shifts every part after it by the
+ * same delta, so gaps between recordings are preserved but nothing overlaps.
+ * Transcript segments are re-mapped into their new time range and generated
+ * minutes are marked stale. The job stays `completed` — nothing is
+ * re-transcribed. Returns null when the move is impossible.
+ */
+export function retimeJobPart(id: string, partId: string, startOffsetMs: number): StoredJob | null {
+  const job = jobs.get(id);
+  if (!job || job.status !== 'completed') return null;
+  if (!Number.isFinite(startOffsetMs) || startOffsetMs < 0) return null;
+
+  const index = job.audios.findIndex((part) => part.id === partId);
+  if (index === -1) return null;
+
+  // A part can never start before the previous section ends (or 0 for part 0).
+  const prevEnd =
+    index === 0 ? 0 : job.audios[index - 1].startOffsetMs + (job.audios[index - 1].durationMs ?? 0);
+  if (startOffsetMs < prevEnd) return null;
+  const delta = startOffsetMs - job.audios[index].startOffsetMs;
+
+  // Nothing to do when the time didn't actually change.
+  if (delta === 0) return job;
+
+  const oldAudios = job.audios;
+  const audios = oldAudios.map((part, i) => {
+    if (i < index) return part;
+    const startMs = i === index ? startOffsetMs : part.startOffsetMs + delta;
+    return { ...part, startOffsetMs: startMs, autoOffset: undefined };
+  });
+
+  const transcript = job.transcript ? retimedTranscript(job.transcript, oldAudios, audios) : null;
+
+  job.audios = audios;
+  job.transcript = transcript;
+  if (job.structuredMinutes) job.structuredMinutesStale = true;
+  job.updatedAt = new Date().toISOString();
+  persist(job.id);
+  return job;
+}
+
+/** Re-keys a transcript's segment timestamps into a shifted set of audio ranges. */
+function retimedTranscript(
+  transcript: NonNullable<StoredJob['transcript']>,
+  oldAudios: StoredPart[],
+  newAudios: StoredPart[],
+): NonNullable<StoredJob['transcript']> {
+  const ranges = oldAudios.map((part, i) => ({
+    oldStart: part.startOffsetMs,
+    oldEnd: part.startOffsetMs + (part.durationMs ?? 0),
+    newStart: newAudios[i].startOffsetMs,
+  }));
+
+  const segments = transcript.segments.map((segment) => {
+    // Which recording contains this segment's start? Default to the last one
+    // when the timestamp falls in a gap (silence between parts).
+    const range =
+      ranges.find((r) => segment.startMs >= r.oldStart && segment.startMs < r.oldEnd) ??
+      ranges.find((r) => r.oldStart > segment.startMs) ??
+      ranges[ranges.length - 1];
+    const newStartMs = Math.max(
+      range.newStart,
+      range.newStart + (segment.startMs - range.oldStart),
+    );
+    const newEndMs = Math.max(newStartMs, newStartMs + (segment.endMs - segment.startMs));
+    return { ...segment, startMs: newStartMs, endMs: newEndMs };
+  });
+
+  return {
+    ...transcript,
+    segments,
+    durationMs: meetingDurationMs(newAudios) ?? transcript.durationMs,
+  };
+}
+
+/** For a single-file meeting, the audio; first part's filename otherwise. */
+export function audioDisplayName(job: Job): string {
+  return job.audios[0]?.filename ?? '';
 }
 
 export async function runJob(id: string): Promise<void> {
   const job = getJob(id);
   if (!job) return;
 
-  patch(id, { status: 'transcribing', error: null });
-  let wavPath: string | null = null;
+  patch(id, { status: 'transcribing', error: null, transcript: null, transcriptEdits: [] });
+  const cleaned: string[] = [];
   try {
-    try {
-      wavPath = await toSpeechWav(job.audio.filePath);
-    } catch (err) {
-      if (err instanceof AudioConvertError && err.notFound) {
-        console.error(`[convert] job ${id}: ffmpeg unavailable — sending the raw upload`, err);
-      } else {
-        // ffmpeg ran but couldn't decode the file, so it isn't playable audio.
+    // Decode each part to canonical PCM, measure its real length, and lay the
+    // meeting timeline out in order: parts with an explicit offset keep it
+    // (a gap is allowed, overlap is not); parts the client left auto-placed
+    // start exactly where the previous section ends.
+    const schedule: { path: string; startOffsetMs: number }[] = [];
+    const partDurations = new Map<string, number>();
+    const resolvedStart = new Map<string, number>();
+    let cursorMs = 0;
+    for (const part of job.audios) {
+      let source = part.filePath;
+      if (!source && part.storagePath) {
+        source = await fetchAudioObject(job, part);
+        cleaned.push(source);
+      }
+      if (!source) {
+        throw new AudioConvertError(
+          `The audio for "${part.filename}" is no longer available. Delete this recording and upload it again.`,
+        );
+      }
+      let raw: Awaited<ReturnType<typeof toRawSpeech>>;
+      try {
+        raw = await toRawSpeech(source);
+      } catch (err) {
+        if (err instanceof AudioConvertError) {
+          throw new AudioConvertError(
+            `"${part.filename}" is not playable audio: ${err.message}`,
+            err.notFound,
+            err.code,
+          );
+        }
         throw err;
       }
+      cleaned.push(raw.path);
+      partDurations.set(part.id, raw.durationMs);
+
+      if (!part.autoOffset) {
+        if (part.startOffsetMs < cursorMs) {
+          throw new AudioConvertError(
+            `"${part.filename}" starts at ${formatTime(part.startOffsetMs)}, overlapping the previous section which ends at ${formatTime(cursorMs)}. Set its continue-at time to ${formatTime(cursorMs)} or later.`,
+            false,
+            'overlap',
+          );
+        }
+        cursorMs = part.startOffsetMs;
+      }
+      resolvedStart.set(part.id, cursorMs);
+      schedule.push({ path: raw.path, startOffsetMs: cursorMs });
+      cursorMs += raw.durationMs;
     }
 
+    const merged = await mergeSchedule(schedule);
+    cleaned.push(merged.path);
+
     const result = await transcriptionService.transcribe({
-      filePath: wavPath ?? job.audio.filePath,
-      filename: wavPath ? wavFilename(job.audio.filename) : job.audio.filename,
-      mimeType: job.audio.mimeType,
+      filePath: merged.path,
+      filename: mergedAudioFilename(job),
+      mimeType: null,
     });
 
     patch(id, {
@@ -440,38 +624,59 @@ export async function runJob(id: string): Promise<void> {
         source: result.source,
         createdAt: new Date().toISOString(),
       },
-      audio: { ...job.audio, durationMs: result.durationMs },
+      audios: job.audios.map((part) => ({
+        ...part,
+        durationMs: partDurations.get(part.id) ?? part.durationMs,
+        startOffsetMs: resolvedStart.get(part.id) ?? part.startOffsetMs,
+        autoOffset: undefined,
+      })),
     });
-    // The audio file is no longer needed once we have a transcript.
-    await unlink(job.audio.filePath).catch(() => {});
   } catch (err) {
     const error = err as Error;
     // A file ffmpeg can't decode is not playable audio; nothing will ever fix
-    // it, so drop the file and mark it non-retryable.
+    // it, so mark it non-retryable.
     const invalidAudio = error instanceof AudioConvertError;
+    const overlap = invalidAudio && error.code === 'overlap';
     const unavailable = error instanceof TranscriptionUnavailableError;
     patch(id, {
       status: 'failed',
       error: {
-        code: invalidAudio
-          ? 'invalid_audio'
-          : unavailable
-            ? 'transcription_unavailable'
-            : error instanceof TranscriptionFailedError
-              ? error.code
-              : 'transcription_failed',
-        message: invalidAudio
-          ? 'The file does not appear to be playable audio. Please upload a recording in a supported format.'
-          : error.message,
+        code: overlap
+          ? 'overlapping_parts'
+          : invalidAudio
+            ? 'invalid_audio'
+            : unavailable
+              ? 'transcription_unavailable'
+              : error instanceof TranscriptionFailedError
+                ? error.code
+                : 'transcription_failed',
+        message: overlap
+          ? `The recordings overlap on the timeline. ${error.message}`
+          : invalidAudio
+            ? 'One of the recordings does not appear to be playable audio. Please upload recordings in a supported format.'
+            : error.message,
         retryable: !invalidAudio,
       },
     });
-    if (invalidAudio) {
-      await unlink(job.audio.filePath).catch(() => {});
-    }
   } finally {
-    if (wavPath) await unlink(wavPath).catch(() => {});
+    for (const path of cleaned) await unlink(path).catch(() => {});
   }
+}
+
+/** Fetches a part from the bucket when no local copy survived a cold start. */
+async function fetchAudioObject(job: StoredJob, part: StoredPart): Promise<string> {
+  const bytes = await downloadAudioObject(job.ownerId, part.storagePath ?? '');
+  const dir = join(config.storage.dir, 'audio', job.id);
+  await mkdir(dir, { recursive: true });
+  const path = join(dir, `${part.id}${extname(part.storagePath ?? part.filename) || '.wav'}`);
+  // The restored copy becomes the retained local source for this process.
+  await writeFile(path, bytes);
+  part.filePath = path;
+  return path;
+}
+
+function mergedAudioFilename(job: StoredJob): string {
+  return `meeting-${job.id.slice(0, 8)}.wav`;
 }
 
 export function canRetry(job: Job): boolean {
@@ -487,8 +692,8 @@ export async function retryJob(id: string): Promise<boolean> {
 
 /** Owner id never leaves the server: the same shape is served to owners and
  * over share links, so it must not leak the account that owns the workspace. */
-export type PublicJob = Omit<Job, 'audio' | 'sharePasswordHash' | 'ownerId'> & {
-  audio: AudioMeta;
+export type PublicJob = Omit<Job, 'audios' | 'sharePasswordHash' | 'ownerId'> & {
+  audios: MeetingPart[];
   /** True when link sharing is enabled for this job. */
   shareEnabled: boolean;
   /** True when the share link is gated behind a password. */
@@ -509,12 +714,7 @@ export function toPublicJob(job: StoredJob): PublicJob {
     error: job.error,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
-    audio: {
-      filename: job.audio.filename,
-      size: job.audio.size,
-      mimeType: job.audio.mimeType,
-      durationMs: job.audio.durationMs,
-    },
+    audios: job.audios.map((part) => toPublicPart(part)),
     shareEnabled: job.shareToken !== null,
     shareRequiresPassword: job.sharePasswordHash !== null,
   };

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import type { StoredJob } from './jobs';
+import { normaliseParts } from './audioParts';
 import { config } from './config';
 
 /**
@@ -11,8 +12,11 @@ import { config } from './config';
  * SECURITY DEFINER functions verify themselves.
  *
  * A job's `data` jsonb column is the whole StoredJob minus `ownerId`,
- * `shareToken`, `sharePasswordHash`, the local audio `filePath` and the two
- * derived share flags — the pieces that must never be public.
+ * `shareToken`, `sharePasswordHash`, the local audio `filePath`s and the two
+ * derived share flags — the pieces that must never be public. Part
+ * `storagePath`s (owner-scoped bucket objects retained for re-transcription)
+ * are persisted but stripped again at every public boundary, since they embed
+ * the owning account's id.
  */
 
 type JobRow = {
@@ -43,6 +47,11 @@ function ownerToken(ownerId: string): string | null {
   return ownerTokens.get(ownerId) ?? null;
 }
 
+/** The account's recorded access token, or null when unknown/stale. */
+export function ownerAccessToken(ownerId: string | null): string | null {
+  return ownerId ? (ownerTokens.get(ownerId) ?? null) : null;
+}
+
 function client(token: string | null): SupabaseClient {
   return createClient(config.supabase.url, config.supabase.publishableKey, {
     auth: {
@@ -55,47 +64,53 @@ function client(token: string | null): SupabaseClient {
 }
 
 /** Serializes a job to its `jobs` row. Owner id and share fields become real
- * columns (RLS keys); the local audio path and derived share flags never
- * leave the server. Exported for testing. */
+ * columns (RLS keys); local audio paths never leave the server. Part storage
+ * paths stay in `data` (needed to re-fetch retained objects after a cold
+ * start) and are stripped at the public boundary in `toPublicJob`. Exported
+ * for testing. */
 export function jobToRow(job: StoredJob): JobRow {
   const {
     id,
     ownerId,
     shareToken,
     sharePasswordHash,
-    audio,
+    audios,
     shareEnabled,
     shareRequiresPassword,
     ...data
   } = job;
   void shareEnabled;
   void shareRequiresPassword;
-  const { filePath, ...audioData } = audio;
-  void filePath;
+  const cleanAudios = audios.map((part) => {
+    const { filePath, ...meta } = part;
+    void filePath;
+    return meta;
+  });
   return {
     id,
     owner_id: ownerId,
     share_token: shareToken,
     share_password_hash: sharePasswordHash,
-    data: { ...data, id, audio: audioData },
+    data: { ...data, id, audios: cleanAudios },
     created_at: job.createdAt,
     updated_at: job.updatedAt,
   };
 }
 
-/** Rebuilds a job from a row. The staging file path is never persisted, so it
- * comes back empty. Exported for testing. */
+/** Rebuilds a job from a row. Local staging file paths are never persisted,
+ * so they come back empty; storage paths are retained for re-fetching. */
 export function rowToJob(row: JobRow): StoredJob {
-  const { audio, ...rest } = row.data as unknown as Omit<
-    StoredJob,
-    'ownerId' | 'shareToken' | 'sharePasswordHash' | 'audio'
-  > & { audio: Omit<StoredJob['audio'], 'filePath'> };
+  const data = row.data as Record<string, unknown>;
+  const { ownerId, shareToken, sharePasswordHash, ...rest } = data;
+  void ownerId;
+  void shareToken;
+  void sharePasswordHash;
   return {
-    ...rest,
+    ...(rest as Omit<StoredJob, 'ownerId' | 'shareToken' | 'sharePasswordHash' | 'audios'>),
     ownerId: row.owner_id,
     shareToken: row.share_token,
     sharePasswordHash: row.share_password_hash,
-    audio: { ...audio, filePath: '' },
+    audios: normaliseParts({ audios: data.audios, audio: data.audio }),
   } as StoredJob;
 }
 
@@ -155,6 +170,32 @@ export async function deleteOwnedJob(ownerId: string, id: string): Promise<boole
   return !error;
 }
 
+/** Downloads a retained audio object from the owner-scoped bucket. */
+export async function downloadAudioObject(
+  ownerId: string | null,
+  path: string,
+): Promise<Uint8Array> {
+  const token = ownerAccessToken(ownerId);
+  const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
+    headers,
+  });
+  if (!res.ok) throw new Error(`audio download failed: ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Best-effort removal of a retained audio object from the bucket. */
+export async function deleteAudioObject(ownerId: string | null, path: string): Promise<void> {
+  const token = ownerAccessToken(ownerId);
+  const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
+    method: 'DELETE',
+    headers,
+  }).catch(() => {});
+}
+
 /** Public job for a share token, or null when no job shares it. */
 export async function getSharedJob(token: string): Promise<Record<string, unknown> | null> {
   const { data, error } = await client(null).rpc('get_shared_job', {
@@ -198,15 +239,19 @@ export async function writeSharedJob(
   return (data as Record<string, unknown> | null) ?? null;
 }
 
-/** The public share shape from a shared-job RPC result. */
+/** The public share shape from a shared-job RPC result. Local paths and
+ * owner-scoped storage paths never leave the server. */
 export function sharedJobFromRpc(value: Record<string, unknown>): StoredJob | null {
-  const audio = value.audio as (Omit<StoredJob['audio'], 'filePath'> & object) | undefined;
-  if (!audio) return null;
+  const parts = normaliseParts({ audios: value.audios, audio: value.audio }).map((part) => ({
+    ...part,
+    storagePath: undefined,
+  }));
   return {
     ...(value as object),
     ownerId: null,
     shareToken: null,
     sharePasswordHash: null,
-    audio: { ...audio, filePath: '' },
+    audios: parts,
+    audio: undefined,
   } as unknown as StoredJob;
 }

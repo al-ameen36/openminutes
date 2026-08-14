@@ -49,12 +49,19 @@ export function JobProgress({ job }: { job: Job }) {
         </header>
 
         <div className="flex flex-1 flex-col justify-center py-12 fade-up">
-          <div className="mb-8 flex items-center gap-3 text-desk-400">
-            <FileAudio className="size-4" aria-hidden />
-            <span className="truncate text-sm">
-              {job.audio.filename}
-              {job.audio.size ? ` · ${formatBytes(job.audio.size)}` : ''}
-            </span>
+          <div className="mb-8 space-y-1.5">
+            {job.audios.map((audio, i) => (
+              <div key={audio.id} className="flex items-center gap-3 text-desk-400">
+                <FileAudio className="size-4 shrink-0" aria-hidden />
+                <span className="truncate text-sm">
+                  {i > 0 && (
+                    <span className="tabular-nums">{formatMs(audio.startOffsetMs)} · </span>
+                  )}
+                  {audio.filename}
+                  {audio.size ? ` · ${formatBytes(audio.size)}` : ''}
+                </span>
+              </div>
+            ))}
           </div>
 
           <h1 className="font-display text-3xl font-medium leading-tight tracking-tight text-white sm:text-4xl">

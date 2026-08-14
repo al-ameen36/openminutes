@@ -17,6 +17,25 @@ export function formatMs(ms: number | null | undefined): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+/** 62000 -> "00:01:02" — the value format for <input type="time">. */
+export function msToTimeInput(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '00:00:00';
+  const sign = ms < 0 ? '-' : '';
+  const total = Math.floor(Math.abs(ms) / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${sign}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/** "01:02" or "01:02:03" -> milliseconds, or null when unparseable. */
+export function timeInputToMs(value: string): number | null {
+  const match = /^(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)$/.exec(value.trim());
+  if (!match) return null;
+  const h = match[1] ? Number(match[1]) : 0;
+  return (h * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000;
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '';
   const units = ['B', 'KB', 'MB', 'GB'];
