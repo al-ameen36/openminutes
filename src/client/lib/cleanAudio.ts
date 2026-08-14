@@ -204,7 +204,7 @@ export async function cleanAudioFile(
   );
   const base = file.name.slice(0, file.name.lastIndexOf('.')) || 'audio';
   const inName = `in${file.name.slice(file.name.lastIndexOf('.')) || '.wav'}`;
-  const outName = `${base}.wav`;
+  const outName = `${base}.ogg`;
 
   await ffmpeg.writeFile(inName, await (await import('@ffmpeg/util')).fetchFile(file));
   const handler = ({ progress }: { progress: number }) => {
@@ -224,12 +224,16 @@ export async function cleanAudioFile(
       '16000',
       '-ac',
       '1',
+      // Re-encode the cleaned audio to Opus (24 kbps) instead of raw WAV so
+      // uploads stay tiny — a 40-minute meeting drops from ~77 MB to ~7 MB.
       '-c:a',
-      'pcm_s16le',
+      'libopus',
+      '-b:a',
+      '24k',
       outName,
     ]);
     const data = await ffmpeg.readFile(outName);
-    return new File([data as BlobPart], outName, { type: 'audio/wav' });
+    return new File([data as BlobPart], outName, { type: 'audio/ogg' });
   } catch (err) {
     throw new CleanAudioError(
       `Audio cleaning failed: ${messageOf(err, 'the recording could not be processed.')}`,

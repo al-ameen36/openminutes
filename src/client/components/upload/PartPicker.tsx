@@ -103,7 +103,8 @@ export function PartPicker({
     setPrep(null);
     try {
       // Clean each recording in the browser (ffmpeg.wasm) before anything is
-      // uploaded, so the server only ever sees canonical 16 kHz mono WAV.
+      // uploaded. The cleaned output is re-encoded to Opus (small uploads); the
+      // server decodes it back to canonical 16 kHz mono WAV before transcribing.
       const cleaned: { file: File }[] = [];
       // Downloading and cleaning are independent phases, each 0→100%. The
       // download only appears when the core is actually being fetched (first

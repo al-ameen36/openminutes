@@ -11,6 +11,7 @@ import {
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
 import { readWavInfo, mergeSchedule, AudioConvertError } from './convert';
+import { decodeOpusToWav, isOggOpusPath } from './opusDecode';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config } from './config';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
@@ -596,7 +597,16 @@ export async function runJob(id: string): Promise<void> {
         durationMs = info.durationMs;
       } catch (err) {
         if (!(err instanceof AudioConvertError)) throw err;
-        if (job.audios.length > 1) {
+        if (isOggOpusPath(part.filename)) {
+          // Client-encoded Opus (kept small so uploads are cheap): decode it
+          // back to canonical WAV so the duration/merge/transcribe path below
+          // works exactly as it does for browser-cleaned recordings.
+          const decodedPath = `${source}.decoded.wav`;
+          await decodeOpusToWav(source, decodedPath);
+          cleaned.push(decodedPath);
+          source = decodedPath;
+          durationMs = (await readWavInfo(decodedPath)).durationMs;
+        } else if (job.audios.length > 1) {
           throw new AudioConvertError(`"${part.filename}" is not playable audio: ${err.message}`);
         }
         // A single non-WAV part is sent straight through below.
