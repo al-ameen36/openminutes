@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   AlertTriangle,
   AudioLines,
   CheckCircle2,
   Clock,
   FileAudio,
+  Loader2,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -34,6 +35,18 @@ export const Route = createFileRoute('/')({
 
 function LandingPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const search = location.search as Record<string, unknown>;
+  // Resume the page requested before sign-in: the sign-in page forwards Google
+  // OAuth here with ?next=, so we don't bounce the code exchange through the
+  // login form. Only a local, non-root path is accepted.
+  const next =
+    typeof search.next === 'string' &&
+    search.next.startsWith('/') &&
+    !search.next.startsWith('/sign-in') &&
+    search.next !== '/'
+      ? search.next
+      : null;
   const { maxUploadBytes } = Route.useLoaderData();
   const auth = useRequireAuth();
   const jobsQuery = useJobs();
@@ -41,6 +54,8 @@ function LandingPage() {
 
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
   const hasRecordings = (jobsQuery.data?.length ?? 0) > 0;
+  const processingCount =
+    jobsQuery.data?.filter((j) => j.status === 'queued' || j.status === 'transcribing').length ?? 0;
 
   useEffect(() => {
     if (!isReady(auth)) return;
@@ -49,6 +64,13 @@ function LandingPage() {
     const timer = window.setTimeout(() => setTourOpen(true), 650);
     return () => window.clearTimeout(timer);
   }, [auth, accountKey]);
+
+  // Forward to the pre-sign-in destination once the session is resolved
+  // (Google OAuth lands here with ?next= to skip the sign-in page flash).
+  useEffect(() => {
+    if (!next || !isReady(auth)) return;
+    window.location.assign(next);
+  }, [auth, next]);
 
   const replayTour = () => {
     resetTour('home', accountKey);
@@ -115,16 +137,38 @@ function LandingPage() {
           </div>
         </main>
 
-        {jobsQuery.data && jobsQuery.data.length > 0 && (
-          <section
-            data-tour="recordings"
-            className="fade-up mb-10"
-            style={{ animationDelay: '340ms' }}
-          >
-            <p className="mb-4 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-desk-500">
-              <span className="h-px w-6 bg-honey-400/60" aria-hidden />
-              Your recordings
-            </p>
+        <section
+          data-tour="recordings"
+          className="fade-up mb-10"
+          style={{ animationDelay: '340ms' }}
+        >
+          <p className="mb-4 inline-flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-desk-500">
+            <span className="h-px w-6 bg-honey-400/60" aria-hidden />
+            Your recordings
+            {jobsQuery.isFetching && (
+              <Loader2
+                className="size-3.5 animate-spin text-desk-400"
+                aria-label="Refreshing recordings"
+              />
+            )}
+            {processingCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 normal-case tracking-normal text-honey-400">
+                <AudioLines className="size-3.5 animate-pulse" aria-hidden />
+                {processingCount} processing…
+              </span>
+            )}
+          </p>
+
+          {jobsQuery.isLoading ? (
+            <ul className="space-y-2.5">
+              {[0, 1, 2].map((i) => (
+                <li
+                  key={i}
+                  className="h-[89px] animate-pulse rounded-2xl border border-desk-line bg-white/[0.03]"
+                />
+              ))}
+            </ul>
+          ) : jobsQuery.data && jobsQuery.data.length > 0 ? (
             <ul className="space-y-2.5">
               {jobsQuery.data.map((job) => (
                 <li key={job.id}>
@@ -132,8 +176,12 @@ function LandingPage() {
                 </li>
               ))}
             </ul>
-          </section>
-        )}
+          ) : (
+            <p className="rounded-2xl border border-dashed border-desk-line px-4 py-6 text-center text-sm text-desk-500">
+              No recordings yet — upload your first meeting above.
+            </p>
+          )}
+        </section>
 
         <footer
           className="fade-up flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-desk-500"

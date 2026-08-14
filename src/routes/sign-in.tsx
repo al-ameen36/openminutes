@@ -20,6 +20,15 @@ function SignInPage() {
   const next = typeof search.next === 'string' ? search.next : null;
   const auth = useAuth();
 
+  // Where Google OAuth should return the browser. Landing back on /sign-in
+  // would just flash the login form and forward on; instead the code exchange
+  // happens on the home page, which renders straight to the dashboard (and
+  // honors `next` for deep links). The share page keeps its own redirect.
+  const oauthTarget = new URL(window.location.origin);
+  if (next && next.startsWith('/') && !next.startsWith('/sign-in') && next !== '/') {
+    oauthTarget.searchParams.set('next', next);
+  }
+
   // Once booted (or a Google redirect exchanges the code), head to the
   // originally requested page — but never bounce back into the sign-in page,
   // which would just reload it forever.
@@ -68,7 +77,7 @@ function SignInPage() {
           </p>
         </div>
 
-        <AuthForm oauthRedirectTo={window.location.href} onModeChange={setMode} />
+        <AuthForm oauthRedirectTo={oauthTarget.toString()} onModeChange={setMode} />
 
         <p className="mt-6 text-center text-xs text-desk-500">
           Sign-in is handled by Supabase. Passwords are never sent to this server.
