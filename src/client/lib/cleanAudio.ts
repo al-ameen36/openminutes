@@ -21,12 +21,16 @@ const FFMPEG_CORE_BASE = `https://unpkg.com/@ffmpeg/core@${FFMPEG_CORE_VERSION}/
 const KNOWN_CORE_WASM_BYTES = 32_232_419;
 
 /**
- * Denoise (afftdn at a fixed noise floor), a light non-local-means pass, then
- * a gentle compressor — the same chain the server used to run, before the
- * resample so cleaning happens at full fidelity.
+ * Downmix to the canonical 16 kHz mono first so the (CPU-bound) denoise
+ * filters run on a fraction of the samples: denoising a 48 kHz stereo source
+ * is ~6x slower with no audible benefit for speech.
+ *
+ * Then denoise (afftdn at a fixed noise floor), a light non-local-means pass
+ * with a halved research window (r is a duration in seconds), then a gentle
+ * compressor.
  */
 const DENOISE_FILTERS =
-  'afftdn=nf=-25,anlmdn=s=0.001,acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3';
+  'aresample=16000,aformat=channel_layouts=mono,afftdn=nf=-25,anlmdn=s=0.001:r=0.003,acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3';
 
 export class CleanAudioError extends Error {
   constructor(message: string) {
@@ -72,7 +76,9 @@ async function downloadWithProgress(
   onProgress: (p: DownloadProgress) => void,
   fallbackTotal?: number,
 ): Promise<Blob> {
-  const res = await fetch(url);
+  // force-cache: the core is pinned to an immutable version, so repeated
+  // upload sessions skip the ~32 MB download entirely.
+  const res = await fetch(url, { cache: 'force-cache' });
   if (!res.ok) throw new Error(`The download failed (HTTP ${res.status}).`);
   const headerTotal = res.headers.get('Content-Length');
   const totalBytes = headerTotal ? Number(headerTotal) : (fallbackTotal ?? null);
