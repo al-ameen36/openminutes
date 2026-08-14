@@ -1,12 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs';
-import { config } from '~/server/config';
+import { config, supabaseMode } from '~/server/config';
 import { verifySharePassword } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
 import { apiError, shareNotFound } from '~/server/http';
-
-const supabaseMode = config.storage.mode === 'supabase';
 
 export const Route = createFileRoute('/api/share/$token/verify')({
   server: {

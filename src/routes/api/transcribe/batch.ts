@@ -1,15 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 
-import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types';
+import { SUPPORTED_AUDIO_LABEL } from '~/shared/types';
+import { formatBytes } from '~/shared/format';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
 import { apiError } from '~/server/http';
 import { userRateLimitKey } from '~/server/rateLimit';
+import { audioExtension, isAllowedAudioExtension } from '~/server/audioFiles';
 import type { StoredPart } from '~/server/audioParts';
 
 const MAX_PARTS = 12;
@@ -71,7 +73,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           }
           for (const part of rawParts) {
             const filename = part.filename ?? '';
-            if (!isAllowed(extensionOf(filename))) {
+            if (!isAllowedAudioExtension(audioExtension(filename))) {
               return apiError(
                 415,
                 'unsupported_type',
@@ -101,7 +103,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           const parts: StoredPart[] = [];
           for (const spec of rawParts) {
             const partId = spec.partId ?? randomUUID();
-            const ext = extensionOf(spec.filename ?? '');
+            const ext = audioExtension(spec.filename ?? '');
             const targetPath = join(audioDir, `${partId}${ext}`);
 
             if (spec.storagePath) {
@@ -207,17 +209,4 @@ class BatchError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-function extensionOf(name: string): string {
-  return extname(name).toLowerCase();
-}
-
-function isAllowed(ext: string): boolean {
-  return (ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext);
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)} GB`;
-  return `${Math.round(bytes / (1024 * 1024))} MB`;
 }

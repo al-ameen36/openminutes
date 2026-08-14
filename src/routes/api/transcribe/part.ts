@@ -2,15 +2,17 @@ import { createFileRoute } from '@tanstack/react-router';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types';
+import { SUPPORTED_AUDIO_LABEL } from '~/shared/types';
+import { formatBytes } from '~/shared/format';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError } from '~/server/http';
 import { userRateLimitKey } from '~/server/rateLimit';
+import { audioExtension, isAllowedAudioExtension } from '~/server/audioFiles';
 
 /**
  * Stages one meeting audio part for a follow-up /api/transcribe/batch call.
@@ -33,8 +35,8 @@ export const Route = createFileRoute('/api/transcribe/part')({
         if (!uploadId || !filename) {
           return apiError(400, 'missing_metadata', 'Missing upload id or filename.');
         }
-        const ext = extensionOf(filename);
-        if (!isAllowed(ext)) {
+        const ext = audioExtension(filename);
+        if (!isAllowedAudioExtension(ext)) {
           return apiError(
             415,
             'unsupported_type',
@@ -75,16 +77,3 @@ export const Route = createFileRoute('/api/transcribe/part')({
     },
   },
 });
-
-function extensionOf(name: string): string {
-  return extname(name).toLowerCase();
-}
-
-function isAllowed(ext: string): boolean {
-  return (ALLOWED_AUDIO_EXTENSIONS as readonly string[]).includes(ext);
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)} GB`;
-  return `${Math.round(bytes / (1024 * 1024))} MB`;
-}

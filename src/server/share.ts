@@ -1,12 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 
-import { config } from './config';
+import { config, supabaseMode } from './config';
 import { authenticate, digest, tryAuthenticate } from './auth';
 import { sharePasswordMatches, type StoredJob } from './jobs';
 import { verifySharePassword } from './supabaseStore';
 import { apiError } from './http';
-
-const supabaseMode = config.storage.mode === 'supabase';
 
 /**
  * Gates a shared-workspace write.

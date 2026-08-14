@@ -6,11 +6,13 @@ import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 
 import { config } from '~/server/config';
+import { formatMs } from '~/shared/format';
 
 /** The transcription pipeline speaks one, consistent format: 16 kHz mono s16. */
 export const SAMPLE_RATE = 16_000;
-const CHANNELS = 1;
-const BYTES_PER_SAMPLE = 2; // s16le
+export const CHANNELS = 1;
+export const BYTES_PER_SAMPLE = 2; // s16le
+export const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE; // 32000
 /** 32000 B/s -> exactly 32 bytes per millisecond. */
 const BYTES_PER_MS = BYTES_PER_SECOND / 1000;
@@ -169,8 +171,6 @@ export async function mergeSchedule(
   return { path: outPath, durationMs: cursorMs };
 }
 
-const WAV_HEADER_BYTES = 44;
-
 async function writeMergedWav(
   outPath: string,
   schedule: { path: string; padBytes: number; dataOffset: number; dataBytes: number }[],
@@ -216,7 +216,7 @@ function zeros(length: number): NodeJS.ReadableStream {
   );
 }
 
-function wavHeader(dataBytes: number, totalBytes: number): Buffer {
+export function wavHeader(dataBytes: number, totalBytes: number): Buffer {
   const buf = Buffer.alloc(WAV_HEADER_BYTES);
   buf.write('RIFF', 0, 'ascii');
   buf.writeUInt32LE(totalBytes - 8, 4);
@@ -232,12 +232,4 @@ function wavHeader(dataBytes: number, totalBytes: number): Buffer {
   buf.write('data', 36, 'ascii');
   buf.writeUInt32LE(dataBytes, 40);
   return buf;
-}
-
-function formatMs(ms: number): string {
-  const total = Math.round(ms / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${s}`;
 }

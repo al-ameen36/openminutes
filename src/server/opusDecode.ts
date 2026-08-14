@@ -1,11 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { open, unlink } from 'node:fs/promises';
 
-import { AudioConvertError, SAMPLE_RATE } from './convert';
-
-const CHANNELS = 1;
-const BYTES_PER_SAMPLE = 2; // s16le
-const WAV_HEADER_BYTES = 44;
+import { AudioConvertError, SAMPLE_RATE, WAV_HEADER_BYTES, wavHeader } from './convert';
 
 /** Client-encoded Opus parts arrive as .ogg/.opus; these are decoded first. */
 export function isOggOpusPath(filename: string): boolean {
@@ -35,10 +31,10 @@ export async function decodeOpusToWav(inputPath: string, outputPath: string): Pr
   }
 
   let dataBytes = 0;
-  let offset = WAV_HEADER.length;
+  let offset = WAV_HEADER_BYTES;
   try {
     // Header with placeholder sizes; patched once the data length is known.
-    await handle.write(WAV_HEADER, 0, WAV_HEADER.length, 0);
+    await handle.write(wavHeader(0, WAV_HEADER_BYTES), 0, WAV_HEADER_BYTES, 0);
 
     const stream = createReadStream(inputPath, { highWaterMark: 256 * 1024 });
     for await (const chunk of stream) {
@@ -119,20 +115,3 @@ async function writeAll(
     written += bytesWritten;
   }
 }
-
-/** Canonical RIFF/WAVE header: PCM, mono, 16 kHz, s16le, 44 bytes total. */
-const WAV_HEADER = (() => {
-  const buf = Buffer.alloc(WAV_HEADER_BYTES);
-  buf.write('RIFF', 0, 'ascii');
-  buf.write('WAVE', 8, 'ascii');
-  buf.write('fmt ', 12, 'ascii');
-  buf.writeUInt32LE(16, 16); // fmt chunk size
-  buf.writeUInt16LE(1, 20); // audio format: PCM
-  buf.writeUInt16LE(CHANNELS, 22);
-  buf.writeUInt32LE(SAMPLE_RATE, 24);
-  buf.writeUInt32LE(SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE, 28); // byte rate
-  buf.writeUInt16LE(CHANNELS * BYTES_PER_SAMPLE, 32); // block align
-  buf.writeUInt16LE(BYTES_PER_SAMPLE * 8, 34); // bits per sample
-  buf.write('data', 36, 'ascii');
-  return buf;
-})();

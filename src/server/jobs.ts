@@ -5,6 +5,7 @@ import { hashSync } from 'bcryptjs';
 
 import type { Job, JobSummary, MeetingPart } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
+import { formatMs } from '~/shared/format';
 import { transcriptionService } from './transcription';
 import {
   TranscriptionFailedError,
@@ -13,7 +14,7 @@ import {
 import { readWavInfo, mergeSchedule, AudioConvertError } from './convert';
 import { decodeOpusToWav, isOggOpusPath } from './opusDecode';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
-import { config } from './config';
+import { config, supabaseMode } from './config';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
 import {
   deleteAudioObject,
@@ -25,8 +26,6 @@ import {
   sharedJobFromRpc,
   upsertOwnedJob,
 } from './supabaseStore';
-
-const supabaseMode = config.storage.mode === 'supabase';
 
 export type StoredJob = Omit<Job, 'audios'> & { audios: StoredPart[] };
 
@@ -351,15 +350,6 @@ function jobSummary(job: StoredJob): JobSummary {
   };
 }
 
-/** "mm:ss" / "h:mm:ss" for error copy about the meeting timeline. */
-function formatTime(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${s}`;
-}
-
 const TRANSCRIPT_EDIT_HISTORY_LIMIT = 100;
 
 /** Replaces the transcript of a completed job (used for user corrections),
@@ -615,7 +605,7 @@ export async function runJob(id: string): Promise<void> {
       if (!part.autoOffset) {
         if (part.startOffsetMs < cursorMs) {
           throw new AudioConvertError(
-            `"${part.filename}" starts at ${formatTime(part.startOffsetMs)}, overlapping the previous section which ends at ${formatTime(cursorMs)}. Set its continue-at time to ${formatTime(cursorMs)} or later.`,
+            `"${part.filename}" starts at ${formatMs(part.startOffsetMs)}, overlapping the previous section which ends at ${formatMs(cursorMs)}. Set its continue-at time to ${formatMs(cursorMs)} or later.`,
             'overlap',
           );
         }

@@ -1,21 +1,13 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
+import { formatBytes, formatMs } from '~/shared/format';
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/** 62000 -> "1:02", 3742000 -> "1:02:22" */
-export function formatMs(ms: number | null | undefined): string {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return '';
-  const total = Math.round(ms / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
-  const ss = String(s).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
+export { formatBytes, formatMs };
 
 /** 62000 -> "00:01:02" — the value format for <input type="time">. */
 export function msToTimeInput(ms: number | null | undefined): string {
@@ -34,19 +26,6 @@ export function timeInputToMs(value: string): number | null {
   if (!match) return null;
   const h = match[1] ? Number(match[1]) : 0;
   return (h * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000;
-}
-
-export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let i = 0;
-  let value = bytes;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i++;
-  }
-  const digits = value >= 100 || i === 0 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)} ${units[i]}`;
 }
 
 export function stripExt(name: string): string {

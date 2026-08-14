@@ -5,11 +5,9 @@ import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs';
 import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions';
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { tryAuthenticate } from '~/server/auth';
-import { config } from '~/server/config';
+import { supabaseMode } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 import { apiError, notTranscribed, shareNotFound } from '~/server/http';
-
-const supabaseMode = config.storage.mode === 'supabase';
 
 export const Route = createFileRoute('/api/share/$token')({
   server: {

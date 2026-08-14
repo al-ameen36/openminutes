@@ -4,12 +4,10 @@ import type { MeetingMinutes } from '~/shared/types';
 import { getJobByShareToken } from '~/server/jobs';
 import { structuredMinutesForJob } from '~/server/jobActions';
 import { requireShareWrite } from '~/server/share';
-import { config } from '~/server/config';
+import { config, supabaseMode } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
 import { readRegenerateFlag, shareNotFound } from '~/server/http';
-
-const supabaseMode = config.storage.mode === 'supabase';
 
 export const Route = createFileRoute('/api/share/$token/structured-minutes')({
   server: {

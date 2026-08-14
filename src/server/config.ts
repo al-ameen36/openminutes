@@ -36,6 +36,9 @@ function intNonNegative(name: string, fallback: number): number {
 /** Supabase is wired up when the project URL and publishable key are both set. */
 const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''));
 
+/** True when jobs are durably backed by Supabase (rows + RLS) rather than the local snapshot. */
+export const supabaseMode = supabaseEnabled;
+
 export const config = {
   speechmatics: {
     apiKey: str('SPEECHMATICS_API_KEY', ''),
