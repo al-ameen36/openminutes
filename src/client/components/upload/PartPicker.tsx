@@ -223,8 +223,8 @@ export function PartPicker({
                 {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(maxBytes)} each
               </span>
               <span className="text-xs text-ink-400">
-                Recordings are cleaned and compressed in your browser before upload — your audio
-                stays on this device.
+                Recordings are cleaned and compressed in your browser before upload — your audio is
+                not stored.
               </span>
             </button>
           ) : (
