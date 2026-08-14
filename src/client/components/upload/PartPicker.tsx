@@ -7,12 +7,7 @@ import {
   SUPPORTED_AUDIO_UPPER,
 } from '~/shared/types';
 import { ApiError, createMeetingFromParts, type MeetingUploadProgress } from '~/client/lib/api';
-import {
-  cleanAudioFile,
-  CleanAudioError,
-  disposeFfmpeg,
-  type CleanAudioProgress,
-} from '~/client/lib/cleanAudio';
+import { cleanAudioFile, CleanAudioError, type CleanAudioProgress } from '~/client/lib/cleanAudio';
 import { cn, formatBytes, stripExt } from '~/client/lib/format';
 import { Button } from '~/client/components/ui/Button';
 
@@ -110,9 +105,23 @@ export function PartPicker({
       // Clean each recording in the browser (ffmpeg.wasm) before anything is
       // uploaded, so the server only ever sees canonical 16 kHz mono WAV.
       const cleaned: { file: File }[] = [];
+      // Downloading and cleaning are independent phases, each 0→100%. The
+      // download only appears when the core is actually being fetched (first
+      // time per browser); once it's cached or already loaded, no download
+      // events fire and we go straight to cleaning. Cleaning progress is
+      // aggregated across parts so it climbs 0→100% once.
       for (let i = 0; i < parts.length; i++) {
+        setPrep({ phase: 'cleaning', partIndex: i, ratio: i / parts.length });
         const file = await cleanAudioFile(parts[i].file, (p) => {
-          setPrep(p.phase === 'downloading' ? { ...p } : { ...p, partIndex: i });
+          setPrep(
+            p.phase === 'downloading'
+              ? { ...p }
+              : {
+                  phase: 'cleaning',
+                  partIndex: i,
+                  ratio: p.ratio != null ? (i + p.ratio) / parts.length : null,
+                },
+          );
         });
         cleaned.push({ file });
       }
@@ -126,8 +135,6 @@ export function PartPicker({
           : 'The upload failed. Check your connection and try again.';
       setError(message);
       setUploading(false);
-    } finally {
-      disposeFfmpeg();
     }
   }, [parts, uploading, addToJobId, onProgress, onSubmitted]);
 
@@ -269,7 +276,7 @@ export function PartPicker({
                             ? `${formatBytes(prep.loadedBytes)} / ${formatBytes(prep.totalBytes)}`
                             : formatBytes(prep.loadedBytes)
                         : prep?.phase === 'cleaning'
-                          ? prep.ratio != null && prep.ratio > 0
+                          ? prep.ratio != null
                             ? `${Math.round(prep.ratio * 100)}%`
                             : ''
                           : percent != null
@@ -279,10 +286,10 @@ export function PartPicker({
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-paper-200">
                     {prep ? (
-                      prep.ratio != null && prep.ratio > 0 ? (
+                      prep.ratio != null ? (
                         <div
                           className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
-                          style={{ width: `${Math.min(100, prep.ratio * 100)}%` }}
+                          style={{ width: `${Math.max(0, Math.min(100, prep.ratio * 100))}%` }}
                         />
                       ) : (
                         <div className="progress-indeterminate h-full w-full" aria-hidden />

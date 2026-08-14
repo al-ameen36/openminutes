@@ -1,8 +1,10 @@
 /**
  * In-browser audio cleaning via ffmpeg.wasm. The ffmpeg core (~31 MB, single
- * thread) is fetched lazily from a pinned CDN and kept warm for the upload
- * session, so the server never needs an ffmpeg binary: recordings are denoised
- * and downmixed to the canonical 16 kHz mono s16 WAV right here, then uploaded.
+ * thread) is fetched lazily from a pinned CDN, stashed in the Cache API, and
+ * kept warm for the whole page session, so the server never needs an ffmpeg
+ * binary: recordings are denoised and downmixed to the canonical 16 kHz mono
+ * s16 WAV right here, then uploaded. A cached core means repeat uploads skip
+ * straight to cleaning instead of re-showing the download phase.
  *
  * The `dist/esm` core build is required: the worker that `@ffmpeg/ffmpeg`
  * spawns is an ES module, so it can only load a core with a real
@@ -111,17 +113,15 @@ function loadFfmpeg(
   if (!ffmpegPromise) {
     ffmpegPromise = (async () => {
       const { FFmpeg } = await import('@ffmpeg/ffmpeg');
-      const jsBlob = await downloadWithProgress(
-        `${FFMPEG_CORE_BASE}/ffmpeg-core.js`,
-        'text/javascript',
-        onDownload ?? (() => {}),
-      );
-      const wasmBlob = await downloadWithProgress(
-        `${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`,
-        'application/wasm',
-        onDownload ?? (() => {}),
-        KNOWN_CORE_WASM_BYTES,
-      );
+      const [jsBlob, wasmBlob] = await Promise.all([
+        getCoreBlob(`${FFMPEG_CORE_BASE}/ffmpeg-core.js`, 'text/javascript', onDownload),
+        getCoreBlob(
+          `${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`,
+          'application/wasm',
+          onDownload,
+          KNOWN_CORE_WASM_BYTES,
+        ),
+      ]);
       const ffmpeg = new FFmpeg();
       await ffmpeg.load({
         coreURL: URL.createObjectURL(jsBlob),
@@ -139,7 +139,47 @@ function loadFfmpeg(
   return ffmpegPromise;
 }
 
-/** Frees the wasm core (and its worker) after an upload session. */
+/** Cache name is versioned so a core upgrade re-downloads instead of reusing. */
+const CORE_CACHE_NAME = `openminutes-core-v${FFMPEG_CORE_VERSION}`;
+
+/**
+ * Returns the core file, pulling it from the Cache API when already stored so
+ * repeat page loads skip the download phase entirely. Falls back to a normal
+ * download (with progress) when the cache is unavailable or misses.
+ */
+async function getCoreBlob(
+  url: string,
+  mime: string,
+  onDownload?: (p: DownloadProgress) => void,
+  fallbackTotal?: number,
+): Promise<Blob> {
+  const report = onDownload ?? (() => {});
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(CORE_CACHE_NAME);
+      const hit = await cache.match(url);
+      if (hit) return await hit.blob();
+    } catch {
+      // cache is best-effort; fall through to a plain download
+    }
+  }
+  const blob = await downloadWithProgress(url, mime, report, fallbackTotal);
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(CORE_CACHE_NAME);
+      await cache.put(url, new Response(blob, { headers: { 'Content-Type': mime } }));
+    } catch {
+      // caching is best-effort
+    }
+  }
+  return blob;
+}
+
+/**
+ * Opt-in: frees the wasm core (and its worker). Not called automatically —
+ * the core stays warm across uploads and cached across page loads, so the
+ * download phase only appears once per browser.
+ */
 export function disposeFfmpeg(): void {
   void ffmpegPromise?.then((ffmpeg) => ffmpeg.terminate()).catch(() => {});
   ffmpegPromise = null;
