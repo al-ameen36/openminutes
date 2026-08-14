@@ -48,6 +48,9 @@ function WorkspacePage() {
   const auth = useRequireAuth();
 
   const job = jobQuery.data ?? null;
+  // Fall back to the server's copy while the local editing state syncs in, so a
+  // completed job never flashes the progress screen on first render.
+  const currentTranscript = transcript ?? job?.transcript ?? null;
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
 
   // One-shot workspace tour, triggered once a completed workspace is on
@@ -214,13 +217,13 @@ function WorkspacePage() {
     );
   }
 
-  if (job.status === 'completed' && transcript) {
+  if (job.status === 'completed' && currentTranscript) {
     return (
       <>
         <WorkspaceView
           job={job}
           minutes={activeMinutes}
-          transcript={transcript}
+          transcript={currentTranscript}
           onCorrectWords={correctWords}
           onRenameTitle={handleRenameTitle}
           onRenameSpeaker={handleRenameSpeaker}
