@@ -256,49 +256,60 @@ function RecordingItem({ job }: { job: JobSummary }) {
         </div>
       </Link>
 
-      {confirming ? (
-        <div className="flex shrink-0 items-center gap-1 rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-1.5">
-          <span className="text-sm font-medium text-berry-200">Permanently delete?</span>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={deleteJobMutation.isPending}
-            aria-label="Confirm delete"
-            title="Confirm delete"
-            className="grid size-8 place-items-center rounded-lg text-leaf-400 transition-colors hover:bg-white/5 hover:text-leaf-300 disabled:opacity-40"
-          >
-            {deleteJobMutation.isPending ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-            ) : (
+      <div className="flex items-center gap-2 pr-2.5">
+        <StatusBadge status={job.status} />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setConfirming(true);
+          }}
+          title="Delete recording"
+          className="grid size-8 place-items-center rounded-xl border border-transparent text-desk-500 transition-colors hover:border-berry-500/30 hover:bg-berry-500/10 hover:text-berry-400"
+        >
+          <Trash2 className="size-4" aria-hidden />
+        </button>
+      </div>
+
+      {confirming && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm delete"
+          className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-desk-950/80 p-4 backdrop-blur-sm"
+        >
+          <div className="fade-up flex items-center gap-3 rounded-2xl border border-berry-500/30 bg-desk-900/90 px-4 py-3 shadow-raise">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-berry-500/15 text-berry-400">
+              {deleteJobMutation.isPending ? (
+                <Loader2 className="size-5 animate-spin" aria-hidden />
+              ) : (
+                <Trash2 className="size-5" aria-hidden />
+              )}
+            </span>
+            <span className="text-sm font-medium text-white">
+              Permanently delete this recording?
+            </span>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={deleteJobMutation.isPending}
+              aria-label="Confirm delete"
+              title="Confirm delete"
+              className="grid size-9 place-items-center rounded-xl bg-berry-500/20 text-berry-300 transition-colors hover:bg-berry-500/30 hover:text-berry-200 disabled:opacity-40"
+            >
               <Check className="size-4" aria-hidden />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(false)}
-            disabled={deleteJobMutation.isPending}
-            aria-label="Cancel delete"
-            title="Cancel"
-            className="grid size-8 place-items-center rounded-lg text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 pr-2.5">
-          <StatusBadge status={job.status} />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setConfirming(true);
-            }}
-            title="Delete recording"
-            className="grid size-8 place-items-center rounded-xl border border-transparent text-desk-500 transition-colors hover:border-berry-500/30 hover:bg-berry-500/10 hover:text-berry-400"
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </button>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={deleteJobMutation.isPending}
+              aria-label="Cancel delete"
+              title="Cancel"
+              className="grid size-9 place-items-center rounded-xl bg-white/5 text-desk-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
         </div>
       )}
     </div>
