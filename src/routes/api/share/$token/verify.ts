@@ -4,6 +4,7 @@ import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs';
 import { config } from '~/server/config';
 import { verifySharePassword } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
+import { apiError, shareNotFound } from '~/server/http';
 
 const supabaseMode = config.storage.mode === 'supabase';
 
@@ -20,16 +21,7 @@ export const Route = createFileRoute('/api/share/$token/verify')({
 
         const job = await getJobByShareToken(params.token);
         if (!job) {
-          return Response.json(
-            {
-              error: {
-                code: 'share_not_found',
-                message:
-                  'This share link is invalid or sharing has been turned off for this workspace.',
-              },
-            },
-            { status: 404 },
-          );
+          return shareNotFound();
         }
 
         let password = '';
@@ -51,15 +43,7 @@ export const Route = createFileRoute('/api/share/$token/verify')({
           ? await verifySharePassword(params.token, password)
           : sharePasswordMatches(job.sharePasswordHash!, password);
         if (!ok) {
-          return Response.json(
-            {
-              error: {
-                code: 'share_password_invalid',
-                message: 'That password is incorrect.',
-              },
-            },
-            { status: 403 },
-          );
+          return apiError(403, 'share_password_invalid', 'That password is incorrect.');
         }
         return Response.json({ ok: true });
       },

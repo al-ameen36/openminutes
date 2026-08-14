@@ -1,19 +1,12 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 import { config } from './config';
-import { authenticate, tryAuthenticate } from './auth';
+import { authenticate, digest, tryAuthenticate } from './auth';
 import { sharePasswordMatches, type StoredJob } from './jobs';
 import { verifySharePassword } from './supabaseStore';
+import { apiError } from './http';
 
 const supabaseMode = config.storage.mode === 'supabase';
-
-function shareError(code: string, message: string): Response {
-  return Response.json({ error: { code, message } }, { status: 401 });
-}
-
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
-}
 
 /**
  * Gates a shared-workspace write.
@@ -60,13 +53,14 @@ export async function requireShareWrite(
     const provided = request.headers.get('x-share-password');
     if (job.shareRequiresPassword) {
       if (!provided) {
-        return shareError(
+        return apiError(
+          401,
           'share_password_required',
           'This workspace requires a password to edit. Send it in the x-share-password header.',
         );
       }
       if (!(await verifySharePassword(shareToken, provided))) {
-        return shareError('share_password_invalid', 'The share password was rejected.');
+        return apiError(401, 'share_password_invalid', 'The share password was rejected.');
       }
     }
     return null;
@@ -76,13 +70,14 @@ export async function requireShareWrite(
 
   const provided = request.headers.get('x-share-password');
   if (!provided) {
-    return shareError(
+    return apiError(
+      401,
       'share_password_required',
       'This workspace requires a password to edit. Send it in the x-share-password header.',
     );
   }
   if (!sharePasswordMatches(job.sharePasswordHash, provided)) {
-    return shareError('share_password_invalid', 'The share password was rejected.');
+    return apiError(401, 'share_password_invalid', 'The share password was rejected.');
   }
   return null;
 }

@@ -7,6 +7,7 @@ import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { tryAuthenticate } from '~/server/auth';
 import { config } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
+import { apiError, notTranscribed, shareNotFound } from '~/server/http';
 
 const supabaseMode = config.storage.mode === 'supabase';
 
@@ -50,15 +51,7 @@ export const Route = createFileRoute('/api/share/$token')({
               speakerNames?: Record<string, string>;
             };
           } catch {
-            return Response.json(
-              {
-                error: {
-                  code: 'invalid_body',
-                  message: 'Could not read the request body.',
-                },
-              },
-              { status: 400 },
-            );
+            return apiError(400, 'invalid_body', 'Could not read the request body.');
           }
 
           // Supabase mode: the row belongs to another account, so the patch is
@@ -84,14 +77,10 @@ export const Route = createFileRoute('/api/share/$token')({
               changes,
             );
             if (!updated) {
-              return Response.json(
-                {
-                  error: {
-                    code: 'share_write_failed',
-                    message: 'The shared workspace could not be updated.',
-                  },
-                },
-                { status: 500 },
+              return apiError(
+                500,
+                'share_write_failed',
+                'The shared workspace could not be updated.',
               );
             }
             return Response.json(updated);
@@ -112,15 +101,7 @@ export const Route = createFileRoute('/api/share/$token')({
           try {
             body = (await request.json()) as { template?: string };
           } catch {
-            return Response.json(
-              {
-                error: {
-                  code: 'invalid_body',
-                  message: 'Could not read the request body.',
-                },
-              },
-              { status: 400 },
-            );
+            return apiError(400, 'invalid_body', 'Could not read the request body.');
           }
 
           const result = await generateTemplateMinutes(job, body.template ?? 'formal');
@@ -144,28 +125,4 @@ async function handleWrite(
   if (denied) return denied;
 
   return run(job);
-}
-
-function shareNotFound() {
-  return Response.json(
-    {
-      error: {
-        code: 'share_not_found',
-        message: 'This share link is invalid or sharing has been turned off for this workspace.',
-      },
-    },
-    { status: 404 },
-  );
-}
-
-function notTranscribed() {
-  return Response.json(
-    {
-      error: {
-        code: 'not_transcribed',
-        message: 'This job has not finished transcribing yet.',
-      },
-    },
-    { status: 409 },
-  );
 }

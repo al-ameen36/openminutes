@@ -4,6 +4,7 @@ import type { Transcript } from '~/shared/types';
 import { authenticate } from '~/server/auth';
 import { deleteJob, getJobForUser, toPublicJob } from '~/server/jobs';
 import { generateTemplateMinutes, patchJob } from '~/server/jobActions';
+import { apiError, notFound, notTranscribed } from '~/server/http';
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
@@ -27,30 +28,14 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
           return notFound();
         }
         if (job.status !== 'completed' || !job.transcript) {
-          return Response.json(
-            {
-              error: {
-                code: 'not_transcribed',
-                message: 'This job has not finished transcribing yet.',
-              },
-            },
-            { status: 409 },
-          );
+          return notTranscribed();
         }
 
         let body: { template?: string };
         try {
           body = (await request.json()) as { template?: string };
         } catch {
-          return Response.json(
-            {
-              error: {
-                code: 'invalid_body',
-                message: 'Could not read the request body.',
-              },
-            },
-            { status: 400 },
-          );
+          return apiError(400, 'invalid_body', 'Could not read the request body.');
         }
 
         const result = await generateTemplateMinutes(job, body.template ?? 'formal');
@@ -87,15 +72,7 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
             speakerNames?: Record<string, string>;
           };
         } catch {
-          return Response.json(
-            {
-              error: {
-                code: 'invalid_body',
-                message: 'Could not read the request body.',
-              },
-            },
-            { status: 400 },
-          );
+          return apiError(400, 'invalid_body', 'Could not read the request body.');
         }
 
         const result = patchJob(job, body, auth.email);
@@ -104,15 +81,3 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
     },
   },
 });
-
-function notFound() {
-  return Response.json(
-    {
-      error: {
-        code: 'not_found',
-        message: 'This job no longer exists. It may have expired or been removed.',
-      },
-    },
-    { status: 404 },
-  );
-}

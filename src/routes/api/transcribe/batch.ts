@@ -4,11 +4,12 @@ import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types';
-import { authenticate } from '~/server/auth';
+import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
-import { enforceRateLimit, userRateLimitKey } from '~/server/rateLimit';
+import { apiError } from '~/server/http';
+import { userRateLimitKey } from '~/server/rateLimit';
 import type { StoredPart } from '~/server/audioParts';
 
 const MAX_PARTS = 12;
@@ -25,15 +26,10 @@ export const Route = createFileRoute('/api/transcribe/batch')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await authenticate(request);
-        if (auth instanceof Response) return auth;
-
-        const limited = enforceRateLimit(
-          request,
-          userRateLimitKey(auth.id, request),
-          config.rateLimit.transcribe,
+        const auth = await authorize(request, config.rateLimit.transcribe, (id) =>
+          userRateLimitKey(id, request),
         );
-        if (limited) return limited;
+        if (auth instanceof Response) return auth;
 
         let body: {
           uploadId?: string;
@@ -48,12 +44,12 @@ export const Route = createFileRoute('/api/transcribe/batch')({
         try {
           body = (await request.json()) as typeof body;
         } catch {
-          return jsonError(400, 'invalid_body', 'Could not read the request body.');
+          return apiError(400, 'invalid_body', 'Could not read the request body.');
         }
 
         const rawParts = Array.isArray(body.parts) ? body.parts : [];
         if (rawParts.length === 0 || rawParts.length > MAX_PARTS) {
-          return jsonError(
+          return apiError(
             400,
             'invalid_parts',
             `A meeting needs between 1 and ${MAX_PARTS} audio parts.`,
@@ -61,7 +57,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
         }
         const uploadId = body.uploadId;
         if (!uploadId) {
-          return jsonError(400, 'missing_upload', 'The upload id is required.');
+          return apiError(400, 'missing_upload', 'The upload id is required.');
         }
 
         try {
@@ -76,7 +72,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           for (const part of rawParts) {
             const filename = part.filename ?? '';
             if (!isAllowed(extensionOf(filename))) {
-              return jsonError(
+              return apiError(
                 415,
                 'unsupported_type',
                 `"${filename}" is not a supported audio format. Supported: ${SUPPORTED_AUDIO_LABEL}.`,
@@ -87,7 +83,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
               Number.isFinite(part.size) &&
               part.size > config.uploads.maxBytes
             ) {
-              return jsonError(
+              return apiError(
                 413,
                 'file_too_large',
                 `Audio files must be smaller than ${formatBytes(config.uploads.maxBytes)}.`,
@@ -110,7 +106,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
 
             if (spec.storagePath) {
               if (!config.supabase.enabled || !auth.token) {
-                return jsonError(
+                return apiError(
                   400,
                   'storage_unavailable',
                   'Storage uploads are not supported on this server.',
@@ -144,7 +140,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
                 filePath: targetPath,
               });
             } else {
-              return jsonError(
+              return apiError(
                 400,
                 'missing_source',
                 'Each part needs a storage path or staged upload.',
@@ -156,7 +152,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
             ? appendJobParts(body.jobId, parts)
             : createJob({ ownerId: auth.id, id: jobId, parts });
           if (!job) {
-            return jsonError(
+            return apiError(
               409,
               'not_completed',
               'This workspace cannot accept new recordings right now.',
@@ -167,7 +163,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           return Response.json({ jobId: job.id });
         } catch (err) {
           if (err instanceof BatchError) {
-            return jsonError(err.status, err.code, err.message);
+            return apiError(err.status, err.code, err.message);
           }
           throw err;
         } finally {
@@ -224,8 +220,4 @@ function isAllowed(ext: string): boolean {
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)} GB`;
   return `${Math.round(bytes / (1024 * 1024))} MB`;
-}
-
-function jsonError(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status });
 }

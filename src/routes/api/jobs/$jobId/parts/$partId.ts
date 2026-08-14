@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { authenticate } from '~/server/auth';
 import { getJobForUser, removeJobPart, retimeJobPart, runJob, toPublicJob } from '~/server/jobs';
+import { apiError, notFound } from '~/server/http';
 
 /**
  * Removes one audio part from a completed meeting and re-transcribes the
@@ -19,28 +20,19 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
         if (!job) return notFound();
 
         if (job.status !== 'completed') {
-          return Response.json(
-            {
-              error: {
-                code: 'not_completed',
-                message: 'Wait for the current transcription to finish before removing recordings.',
-              },
-            },
-            { status: 409 },
+          return apiError(
+            409,
+            'not_completed',
+            'Wait for the current transcription to finish before removing recordings.',
           );
         }
 
         const updated = removeJobPart(job.id, params.partId);
         if (!updated) {
-          return Response.json(
-            {
-              error: {
-                code: 'cannot_remove',
-                message:
-                  'This recording cannot be removed. A meeting needs at least one audio part.',
-              },
-            },
-            { status: 400 },
+          return apiError(
+            400,
+            'cannot_remove',
+            'This recording cannot be removed. A meeting needs at least one audio part.',
           );
         }
 
@@ -61,14 +53,10 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
         if (!job) return notFound();
 
         if (job.status !== 'completed') {
-          return Response.json(
-            {
-              error: {
-                code: 'not_completed',
-                message: 'Finish the transcription before re-arranging the recordings.',
-              },
-            },
-            { status: 409 },
+          return apiError(
+            409,
+            'not_completed',
+            'Finish the transcription before re-arranging the recordings.',
           );
         }
 
@@ -76,10 +64,7 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
         try {
           body = (await request.json()) as typeof body;
         } catch {
-          return Response.json(
-            { error: { code: 'invalid_body', message: 'Could not read the request body.' } },
-            { status: 400 },
-          );
+          return apiError(400, 'invalid_body', 'Could not read the request body.');
         }
 
         const { startOffsetMs } = body;
@@ -88,27 +73,15 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
           !Number.isFinite(startOffsetMs) ||
           startOffsetMs < 0
         ) {
-          return Response.json(
-            {
-              error: {
-                code: 'invalid_offset',
-                message: 'The start time must be a positive value.',
-              },
-            },
-            { status: 400 },
-          );
+          return apiError(400, 'invalid_offset', 'The start time must be a positive value.');
         }
 
         const updated = retimeJobPart(job.id, params.partId, startOffsetMs);
         if (!updated) {
-          return Response.json(
-            {
-              error: {
-                code: 'overlapping_parts',
-                message: 'A recording can\u2019t start before the previous one ends.',
-              },
-            },
-            { status: 400 },
+          return apiError(
+            400,
+            'overlapping_parts',
+            'A recording can\u2019t start before the previous one ends.',
           );
         }
 
@@ -117,15 +90,3 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
     },
   },
 });
-
-function notFound() {
-  return Response.json(
-    {
-      error: {
-        code: 'not_found',
-        message: 'This workspace no longer exists. It may have expired or been removed.',
-      },
-    },
-    { status: 404 },
-  );
-}

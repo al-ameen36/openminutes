@@ -7,6 +7,7 @@ import { requireShareWrite } from '~/server/share';
 import { config } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
+import { readRegenerateFlag, shareNotFound } from '~/server/http';
 
 const supabaseMode = config.storage.mode === 'supabase';
 
@@ -23,28 +24,13 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
 
         const job = await getJobByShareToken(params.token);
         if (!job) {
-          return Response.json(
-            {
-              error: {
-                code: 'share_not_found',
-                message:
-                  'This share link is invalid or sharing has been turned off for this workspace.',
-              },
-            },
-            { status: 404 },
-          );
+          return shareNotFound();
         }
 
         const denied = await requireShareWrite(request, job, params.token);
         if (denied) return denied;
 
-        let regenerate = false;
-        try {
-          const body = (await request.json()) as { regenerate?: boolean };
-          regenerate = body?.regenerate === true;
-        } catch {
-          // Empty body means "give me the stored result if there is one".
-        }
+        const regenerate = await readRegenerateFlag(request);
 
         // Read-only viewers may read persisted minutes, but generating fresh
         // ones consumes the LLM, so that write is gated by the password above.

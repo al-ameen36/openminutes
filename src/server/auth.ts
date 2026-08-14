@@ -4,13 +4,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import { config } from './config';
 import { rememberOwnerToken } from './supabaseStore';
+import { apiError } from './http';
+import { enforceRateLimit, type RateLimitOptions } from './rateLimit';
 
-function digest(value: string): Buffer {
+export function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest();
-}
-
-function authError(code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status: 401 });
 }
 
 /** The signed-in account (or guest/system identity when Supabase is off). */
@@ -97,11 +95,11 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
     const header = request.headers.get('authorization');
     const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) {
-      return authError('auth_required', 'Please sign in to continue.');
+      return apiError(401, 'auth_required', 'Please sign in to continue.');
     }
     const user = await verifySupabaseUser(token);
     if (!user) {
-      return authError('auth_invalid', 'Your session is invalid or expired.');
+      return apiError(401, 'auth_invalid', 'Your session is invalid or expired.');
     }
     // Record the account's access token so Supabase-mode jobs writes (owner
     // routes and the background transcription run) keep the RLS identity.
@@ -112,16 +110,34 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
   const provided = request.headers.get('x-openminutes-token');
   if (config.security.token) {
     if (!provided) {
-      return authError(
+      return apiError(
+        401,
         'auth_required',
         'This server requires an access token. Send it in the x-openminutes-token header.',
       );
     }
     if (!timingSafeEqual(digest(provided), digest(config.security.token))) {
-      return authError('auth_invalid', 'The access token was rejected.');
+      return apiError(401, 'auth_invalid', 'The access token was rejected.');
     }
   }
   return SYSTEM_USER;
+}
+
+/**
+ * Authenticates a request and applies a rate limit in one step for
+ * account-gated routes. Returns the identity on success, or an error Response
+ * (401/429) to short-circuit the handler.
+ */
+export async function authorize(
+  request: Request,
+  limits: RateLimitOptions,
+  keyFor: (ownerId: string | null) => string,
+): Promise<AuthUser | Response> {
+  const auth = await authenticate(request);
+  if (auth instanceof Response) return auth;
+  const limited = enforceRateLimit(request, keyFor(auth.id), limits);
+  if (limited) return limited;
+  return auth;
 }
 
 /**

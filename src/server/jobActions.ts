@@ -1,6 +1,7 @@
 import type { MeetingMinutes, Transcript } from '~/shared/types';
 import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
 import { listAiTemplates } from './templates';
+import { apiError, notTranscribed } from './http';
 import {
   audioDisplayName,
   toPublicJob,
@@ -13,10 +14,6 @@ import {
 } from './jobs';
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; response: Response };
-
-function errResponse(code: string, message: string, status: number): Response {
-  return Response.json({ error: { code, message } }, { status });
-}
 
 /** Body accepted by the owner and shared PATCH handlers. */
 type PatchBody = {
@@ -46,7 +43,7 @@ export function validatePatch(
     if (!trimmed || trimmed.length > 120) {
       return {
         ok: false,
-        response: errResponse('invalid_body', 'Title must be 1–120 characters.', 400),
+        response: notTranscribed(),
       };
     }
     changes.title = trimmed;
@@ -56,22 +53,14 @@ export function validatePatch(
     if (typeof body.speakerNames !== 'object' || Array.isArray(body.speakerNames)) {
       return {
         ok: false,
-        response: errResponse(
-          'invalid_body',
-          'speakerNames must be an object of label to name.',
-          400,
-        ),
+        response: apiError(400, 'invalid_body', 'speakerNames must be an object of label to name.'),
       };
     }
     for (const [label, name] of Object.entries(body.speakerNames)) {
       if (typeof label !== 'string' || typeof name !== 'string') {
         return {
           ok: false,
-          response: errResponse(
-            'invalid_body',
-            'speakerNames must map labels to name strings.',
-            400,
-          ),
+          response: apiError(400, 'invalid_body', 'speakerNames must map labels to name strings.'),
         };
       }
     }
@@ -82,10 +71,10 @@ export function validatePatch(
     if (!body.transcript || !Array.isArray(body.transcript.segments)) {
       return {
         ok: false,
-        response: errResponse(
+        response: apiError(
+          400,
           'invalid_body',
           'The request must include a transcript with segments.',
-          400,
         ),
       };
     }
@@ -112,7 +101,7 @@ export function patchJob(
   if (validated.value.transcript != null && job.status !== 'completed') {
     return {
       ok: false,
-      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+      response: notTranscribed(),
     };
   }
 
@@ -129,7 +118,7 @@ export function patchJob(
   if (!updated) {
     return {
       ok: false,
-      response: errResponse('invalid_body', 'No valid fields provided (title or transcript).', 400),
+      response: apiError(400, 'invalid_body', 'No valid fields provided (title or transcript).'),
     };
   }
 
@@ -144,10 +133,10 @@ export async function generateTemplateMinutes(
   if (!listAiTemplates().some((t) => t.id === templateId)) {
     return {
       ok: false,
-      response: errResponse(
+      response: apiError(
+        404,
         'template_not_found',
         `No template named "${templateId}" is available for LLM minutes.`,
-        404,
       ),
     };
   }
@@ -155,7 +144,7 @@ export async function generateTemplateMinutes(
   if (job.status !== 'completed' || !job.transcript) {
     return {
       ok: false,
-      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+      response: notTranscribed(),
     };
   }
 
@@ -169,10 +158,10 @@ export async function generateTemplateMinutes(
     if (!result) {
       return {
         ok: false,
-        response: errResponse(
+        response: apiError(
+          404,
           'template_not_found',
           `No template named "${templateId}" is available for LLM minutes.`,
-          404,
         ),
       };
     }
@@ -181,17 +170,17 @@ export async function generateTemplateMinutes(
     if (err instanceof AiUnconfiguredError) {
       return {
         ok: false,
-        response: errResponse(
+        response: apiError(
+          503,
           'ai_unconfigured',
           'LLM minutes are not configured. Set OPENAI_API_KEY on the server to enable them.',
-          503,
         ),
       };
     }
     if (err instanceof Error) {
       return {
         ok: false,
-        response: errResponse('ai_failed', err.message, 502),
+        response: apiError(502, 'ai_failed', err.message),
       };
     }
     throw err;
@@ -211,7 +200,7 @@ export async function structuredMinutesForJob(
   if (job.status !== 'completed' || !job.transcript) {
     return {
       ok: false,
-      response: errResponse('not_transcribed', 'This job has not finished transcribing yet.', 409),
+      response: notTranscribed(),
     };
   }
 
@@ -232,7 +221,7 @@ export async function structuredMinutesForJob(
       console.error('[structured-minutes] generation failed:', err);
       return {
         ok: false,
-        response: errResponse('ai_failed', err.message, 502),
+        response: apiError(502, 'ai_failed', err.message),
       };
     }
     throw err;
