@@ -34,7 +34,7 @@ export type TranscriptEdit = {
   by: string | null;
 };
 
-export type JobStatus = 'queued' | 'transcribing' | 'completed' | 'failed';
+export type JobStatus = 'queued' | 'cleaning' | 'transcribing' | 'completed' | 'failed';
 
 export type JobError = {
   code: string;

@@ -29,7 +29,7 @@ export class AudioConvertError extends Error {
   }
 }
 
-function run(cmd: string, args: string[]): Promise<void> {
+function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
@@ -42,7 +42,7 @@ function run(cmd: string, args: string[]): Promise<void> {
       }
     });
     child.on('close', (code) => {
-      if (code === 0) resolve();
+      if (code === 0) resolve(stderr);
       else
         reject(
           new AudioConvertError(
@@ -52,6 +52,48 @@ function run(cmd: string, args: string[]): Promise<void> {
         );
     });
   });
+}
+
+/** afftdn noise-floor used when the per-file estimate can't be read. */
+const DEFAULT_NOISE_FLOOR = -25;
+
+/**
+ * Measures the file's signal-to-noise ratio with ffmpeg's astats filter and
+ * maps it to an afftdn noise-floor setting: noisier files get a deeper
+ * threshold, clean ones a light touch.
+ */
+async function estimateNoiseFloor(inputPath: string): Promise<number> {
+  const output = await run(config.audio.ffmpeg, [
+    '-i',
+    inputPath,
+    '-af',
+    'astats=metadata=0:reset=0',
+    '-f',
+    'null',
+    '-',
+  ]);
+  const lastMatch = (regex: RegExp) => {
+    const matches = [...output.matchAll(regex)];
+    return matches.length ? parseFloat(matches[matches.length - 1][1]) : null;
+  };
+  const rms = lastMatch(/RMS level dB:\s*(-?\d+(?:\.\d+)?)/g);
+  const noiseFloor = lastMatch(/Noise floor dB:\s*(-?\d+(?:\.\d+)?)/g);
+  if (rms === null || noiseFloor === null) return DEFAULT_NOISE_FLOOR;
+  const snrDb = rms - noiseFloor;
+  if (snrDb < 10) return -35;
+  if (snrDb < 18) return -28;
+  return -20;
+}
+
+/** ffmpeg filters: denoise (afftdn at the estimated floor), then a light
+ * non-local-means pass, then a gentle compressor. Runs before the resample
+ * so cleaning happens at full fidelity. */
+function denoiseFilters(nf: number): string {
+  return [
+    `afftdn=nf=${nf}`,
+    'anlmdn=s=0.001',
+    'acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3',
+  ].join(',');
 }
 
 /**
@@ -67,18 +109,13 @@ export async function toRawSpeech(
   await mkdir(workDir, { recursive: true });
 
   const outPath = join(workDir, `${randomUUID()}-16k.pcm`);
-  await run(config.audio.ffmpeg, [
-    '-y',
-    '-i',
-    inputPath,
-    '-ar',
-    String(SAMPLE_RATE),
-    '-ac',
-    String(CHANNELS),
-    '-f',
-    's16le',
-    outPath,
-  ]);
+  const args = ['-y', '-i', inputPath];
+  if (config.audio.denoise) {
+    const nf = await estimateNoiseFloor(inputPath).catch(() => DEFAULT_NOISE_FLOOR);
+    args.push('-af', denoiseFilters(nf));
+  }
+  args.push('-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS), '-f', 's16le', outPath);
+  await run(config.audio.ffmpeg, args);
   const info = await stat(outPath);
   return { path: outPath, durationMs: Math.round(info.size / BYTES_PER_SECOND) * 1000 };
 }

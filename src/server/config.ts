@@ -54,6 +54,8 @@ export const config = {
   audio: {
     /** ffmpeg binary used to convert uploads to the optimal 16 kHz mono WAV input. */
     ffmpeg: str('FFMPEG_BIN', 'ffmpeg'),
+    /** Denoise and compress each part (afftdn/anlmdn/acompressor) before conversion. */
+    denoise: str('DENOISE', 'true') !== 'false',
   },
   security: {
     /** Shared-secret API token; empty disables auth. */

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 vi.mock('~/server/config', () => ({
   config: {
-    audio: { ffmpeg: 'openminutes-no-such-ffmpeg-binary' },
+    audio: { ffmpeg: 'openminutes-no-such-ffmpeg-binary', denoise: true },
     storage: { dir: '/tmp/openminutes-convert-test' },
   },
 }));

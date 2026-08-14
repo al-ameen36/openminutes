@@ -98,7 +98,7 @@ process.on('exit', () => {
  */
 function finalizeRestored(restored: StoredJob): StoredJob {
   const job = { ...restored, audios: normaliseParts(restored) };
-  if (job.status === 'queued' || job.status === 'transcribing') {
+  if (job.status === 'queued' || job.status === 'cleaning' || job.status === 'transcribing') {
     job.status = 'failed';
     job.error = {
       code: 'interrupted',
@@ -562,7 +562,7 @@ export async function runJob(id: string): Promise<void> {
   const job = getJob(id);
   if (!job) return;
 
-  patch(id, { status: 'transcribing', error: null, transcript: null, transcriptEdits: [] });
+  patch(id, { status: 'cleaning', error: null, transcript: null, transcriptEdits: [] });
   const cleaned: string[] = [];
   try {
     // Decode each part to canonical PCM, measure its real length, and lay the
@@ -617,6 +617,8 @@ export async function runJob(id: string): Promise<void> {
 
     const merged = await mergeSchedule(schedule);
     cleaned.push(merged.path);
+
+    patch(id, { status: 'transcribing' });
 
     const result = await transcriptionService.transcribe({
       filePath: merged.path,
