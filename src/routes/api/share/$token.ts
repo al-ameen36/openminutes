@@ -1,13 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import type { Transcript } from '~/shared/types';
 import { getJobByShareToken, toPublicJob, type StoredJob } from '~/server/jobs';
-import { validatePatch, generateTemplateMinutes, patchJob } from '~/server/jobActions';
+import {
+  generateTemplateMinutes,
+  patchJob,
+  type PatchBody,
+  validatePatch,
+} from '~/server/jobActions';
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { tryAuthenticate } from '~/server/auth';
 import { supabaseMode } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
-import { apiError, notTranscribed, shareNotFound } from '~/server/http';
+import { apiError, notTranscribed, readJson, shareNotFound } from '~/server/http';
 
 export const Route = createFileRoute('/api/share/$token')({
   server: {
@@ -37,20 +41,8 @@ export const Route = createFileRoute('/api/share/$token')({
       },
       PATCH: async ({ params, request }) => {
         return handleWrite(params.token, request, async (job) => {
-          let body: {
-            transcript?: Transcript;
-            title?: string;
-            speakerNames?: Record<string, string>;
-          };
-          try {
-            body = (await request.json()) as {
-              transcript?: Transcript;
-              title?: string;
-              speakerNames?: Record<string, string>;
-            };
-          } catch {
-            return apiError(400, 'invalid_body', 'Could not read the request body.');
-          }
+          const body = await readJson<PatchBody>(request);
+          if (!body) return apiError(400, 'invalid_body', 'Could not read the request body.');
 
           // Supabase mode: the row belongs to another account, so the patch is
           // applied in-database under the share token + password.
@@ -95,12 +87,8 @@ export const Route = createFileRoute('/api/share/$token')({
             return notTranscribed();
           }
 
-          let body: { template?: string };
-          try {
-            body = (await request.json()) as { template?: string };
-          } catch {
-            return apiError(400, 'invalid_body', 'Could not read the request body.');
-          }
+          const body = await readJson<{ template?: string }>(request);
+          if (!body) return apiError(400, 'invalid_body', 'Could not read the request body.');
 
           const result = await generateTemplateMinutes(job, body.template ?? 'formal');
           return result.ok ? Response.json(result.value) : result.response;

@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import type { Transcript } from '~/shared/types';
 import { authenticate } from '~/server/auth';
 import { deleteJob, getJobForUser, toPublicJob } from '~/server/jobs';
-import { generateTemplateMinutes, patchJob } from '~/server/jobActions';
-import { apiError, notFound, notTranscribed } from '~/server/http';
+import { generateTemplateMinutes, patchJob, type PatchBody } from '~/server/jobActions';
+import { apiError, notFound, notTranscribed, readJson } from '~/server/http';
 
 export const Route = createFileRoute('/api/jobs/$jobId')({
   server: {
@@ -31,12 +30,8 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
           return notTranscribed();
         }
 
-        let body: { template?: string };
-        try {
-          body = (await request.json()) as { template?: string };
-        } catch {
-          return apiError(400, 'invalid_body', 'Could not read the request body.');
-        }
+        const body = await readJson<{ template?: string }>(request);
+        if (!body) return apiError(400, 'invalid_body', 'Could not read the request body.');
 
         const result = await generateTemplateMinutes(job, body.template ?? 'formal');
         return result.ok ? Response.json(result.value) : result.response;
@@ -60,20 +55,8 @@ export const Route = createFileRoute('/api/jobs/$jobId')({
           return notFound();
         }
 
-        let body: {
-          transcript?: Transcript;
-          title?: string;
-          speakerNames?: Record<string, string>;
-        };
-        try {
-          body = (await request.json()) as {
-            transcript?: Transcript;
-            title?: string;
-            speakerNames?: Record<string, string>;
-          };
-        } catch {
-          return apiError(400, 'invalid_body', 'Could not read the request body.');
-        }
+        const body = await readJson<PatchBody>(request);
+        if (!body) return apiError(400, 'invalid_body', 'Could not read the request body.');
 
         const result = patchJob(job, body, auth.email);
         return result.ok ? Response.json(result.value) : result.response;

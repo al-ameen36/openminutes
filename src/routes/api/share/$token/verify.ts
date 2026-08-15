@@ -4,7 +4,7 @@ import { getJobByShareToken } from '~/server/jobs';
 import { config } from '~/server/config';
 import { sharedViewAccessOk } from '~/server/share';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
-import { apiError, shareNotFound } from '~/server/http';
+import { apiError, readJson, shareNotFound } from '~/server/http';
 
 export const Route = createFileRoute('/api/share/$token/verify')({
   server: {
@@ -21,13 +21,8 @@ export const Route = createFileRoute('/api/share/$token/verify')({
           return shareNotFound();
         }
 
-        let password = '';
-        try {
-          const body = (await request.json()) as { password?: string };
-          password = body?.password ?? '';
-        } catch {
-          // treat as empty
-        }
+        const body = await readJson<{ password?: string }>(request);
+        const password = body?.password ?? '';
 
         // Unlocked links accept anything; verifying against a null hash would
         // otherwise reject every password.

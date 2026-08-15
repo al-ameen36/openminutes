@@ -3,6 +3,15 @@ export function apiError(status: number, code: string, message: string): Respons
   return Response.json({ error: { code, message } }, { status });
 }
 
+/** Parses a request body as JSON, or null when it isn't valid JSON. */
+export async function readJson<T>(request: Request): Promise<T | null> {
+  try {
+    return (await request.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 /** 404 for an owner job/workspace that no longer exists. */
 export function notFound(): Response {
   return apiError(
@@ -28,12 +37,6 @@ export function notTranscribed(): Response {
 
 /** Whether the request body asked for a fresh structured-minutes pass. */
 export async function readRegenerateFlag(request: Request): Promise<boolean> {
-  let regenerate = false;
-  try {
-    const body = (await request.json()) as { regenerate?: boolean };
-    regenerate = body?.regenerate === true;
-  } catch {
-    // Empty body means "give me the stored result if there is one".
-  }
-  return regenerate;
+  const body = await readJson<{ regenerate?: boolean }>(request);
+  return body?.regenerate === true;
 }

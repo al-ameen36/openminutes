@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { authenticate } from '~/server/auth';
 import { getJobForUser, removeJobPart, retimeJobPart, runJob, toPublicJob } from '~/server/jobs';
-import { apiError, notFound } from '~/server/http';
+import { apiError, notFound, readJson } from '~/server/http';
 
 /**
  * Removes one audio part from a completed meeting and re-transcribes the
@@ -60,12 +60,7 @@ export const Route = createFileRoute('/api/jobs/$jobId/parts/$partId')({
           );
         }
 
-        let body: { startOffsetMs?: number };
-        try {
-          body = (await request.json()) as typeof body;
-        } catch {
-          return apiError(400, 'invalid_body', 'Could not read the request body.');
-        }
+        const body = (await readJson<{ startOffsetMs?: number }>(request)) ?? {};
 
         const { startOffsetMs } = body;
         if (

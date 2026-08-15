@@ -17,7 +17,7 @@ import {
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; response: Response };
 
 /** Body accepted by the owner and shared PATCH handlers. */
-type PatchBody = {
+export type PatchBody = {
   transcript?: Transcript;
   title?: string;
   speakerNames?: Record<string, string>;

@@ -183,16 +183,6 @@ export async function getShareOwner(shareToken: string): Promise<string | null> 
   return !error && typeof data === 'string' && data ? data : null;
 }
 
-/** Hard credit gate for generating minutes from a shared workspace. */
-export async function assertShareOwnerCredits(
-  shareToken: string,
-  needed: number,
-): Promise<Response | null> {
-  if (!billingEnabled()) return null;
-  const owner = await getShareOwner(shareToken);
-  return assertCredits(owner ?? '', needed);
-}
-
 /**
  * Applies a usage charge (positive minutes) or refund (negative minutes).
  * Idempotent on the reference server-side, so a retried run never double-charges.

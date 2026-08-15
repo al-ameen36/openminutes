@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
-import { apiError } from '~/server/http';
+import { apiError, readJson } from '~/server/http';
 import { createPayment, FlutterwaveError } from '~/server/flutterwave';
 import { createPendingPayment, getFxRate, minutesForUsd, nairaAmountFor } from '~/server/billing';
 
@@ -31,12 +31,8 @@ export const Route = createFileRoute('/api/billing/checkout')({
           return apiError(400, 'email_required', 'An account email is required to pay.');
         }
 
-        let body: { bundleUsd?: number; usdAmount?: number };
-        try {
-          body = (await request.json()) as typeof body;
-        } catch {
-          return apiError(400, 'invalid_body', 'Could not read the request body.');
-        }
+        const body = await readJson<{ bundleUsd?: number; usdAmount?: number }>(request);
+        if (!body) return apiError(400, 'invalid_body', 'Could not read the request body.');
 
         const bundleUsd = body.bundleUsd;
         const customUsd = body.usdAmount;
