@@ -100,6 +100,10 @@ export const config = {
     url: str('SUPABASE_URL', ''),
     /** Public publishable key (the old "anon" key). Safe to expose to the browser. */
     publishableKey: str('SUPABASE_PUBLISHABLE_KEY', ''),
+    /** Server-only service role key; empty falls back to the recorded owner
+     * access token for background job writes. Recommended so a long
+     * transcription never fails its upsert when the owner's token expired. */
+    serviceRoleKey: str('SUPABASE_SERVICE_ROLE_KEY', ''),
     /** True when account auth is wired up (URL + publishable key both set). */
     enabled: supabaseEnabled,
   },

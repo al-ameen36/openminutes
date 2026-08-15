@@ -61,6 +61,30 @@ function client(token: string | null): SupabaseClient {
   });
 }
 
+/** The service-role client, or null when no service role key is configured.
+ * Background writes that must outlive a signed-in session (the transcription
+ * pipeline's debounced upsert) go through this so an expired owner access
+ * token can never strand a job. */
+function systemClient(): SupabaseClient | null {
+  if (!config.supabase.serviceRoleKey) return null;
+  return createClient(config.supabase.url, config.supabase.serviceRoleKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+/** Bearer headers for storage-bucket calls: the service role key when
+ * configured (long-lived), otherwise the account's access token. */
+function bearerHeaders(ownerId: string | null): Record<string, string> {
+  const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
+  const token = config.supabase.serviceRoleKey || ownerAccessToken(ownerId);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 /** Serializes a job to its `jobs` row. Owner id and share fields become real
  * columns (RLS keys); local audio paths never leave the server. Part storage
  * paths stay in `data` (needed to re-fetch retained objects after a cold
@@ -112,9 +136,19 @@ export function rowToJob(row: JobRow): StoredJob {
   } as StoredJob;
 }
 
-/** Inserts or replaces the row for an owner-owned job, scoped by RLS.
+/** Inserts or replaces the row for an owner-owned job. Uses the service role
+ * key when configured (no token expiry), otherwise the owner's access token.
  * Returns false when the write didn't reach the database. */
 export async function upsertOwnedJob(job: StoredJob): Promise<boolean> {
+  const system = systemClient();
+  if (system) {
+    const { error } = await system.from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
+    if (error) {
+      console.error(`[supabase] upsert job ${job.id} failed:`, error.message);
+      return false;
+    }
+    return true;
+  }
   const token = job.ownerId ? ownerToken(job.ownerId) : null;
   if (!token) return false;
   const { error } = await client(token).from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
@@ -173,11 +207,8 @@ export async function downloadAudioObject(
   ownerId: string | null,
   path: string,
 ): Promise<Uint8Array> {
-  const token = ownerAccessToken(ownerId);
-  const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
-  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
-    headers,
+    headers: bearerHeaders(ownerId),
   });
   if (!res.ok) throw new Error(`audio download failed: ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());
@@ -185,13 +216,23 @@ export async function downloadAudioObject(
 
 /** Best-effort removal of a retained audio object from the bucket. */
 export async function deleteAudioObject(ownerId: string | null, path: string): Promise<void> {
-  const token = ownerAccessToken(ownerId);
-  const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
-  if (token) headers.Authorization = `Bearer ${token}`;
   await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
     method: 'DELETE',
-    headers,
+    headers: bearerHeaders(ownerId),
   }).catch(() => {});
+}
+
+/** Fails rows still mid-flight after a restart, so the client's poll stops and
+ * the owner can retry. See migration 0007. */
+export async function failStaleJobs(cutoff: Date): Promise<number> {
+  const { data, error } = await client(null).rpc('jobs_fail_stale', {
+    p_cutoff: cutoff.toISOString(),
+  });
+  if (error) {
+    console.error('[supabase] fail stale jobs:', error.message);
+    return 0;
+  }
+  return Number(data) || 0;
 }
 
 /** Public job for a share token, or null when no job shares it. */

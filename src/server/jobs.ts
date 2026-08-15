@@ -20,6 +20,7 @@ import {
   deleteAudioObject,
   deleteOwnedJob,
   downloadAudioObject,
+  failStaleJobs,
   getOwnedJob,
   getSharedJob,
   listOwnedJobs,
@@ -32,6 +33,8 @@ export type StoredJob = Omit<Job, 'audios'> & { audios: StoredPart[] };
 const jobs = new Map<string, StoredJob>();
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const PERSIST_DEBOUNCE_MS = 500;
+/** In-flight jobs older than this at boot are orphans of a dead process. */
+const STALE_JOB_GRACE_MS = 5 * 60 * 1000;
 
 const jobsSnapshot = () => [...jobs.values()];
 
@@ -83,6 +86,13 @@ if (!supabaseMode) {
     const job = finalizeRestored(restored as StoredJob);
     jobs.set(job.id, job);
   }
+} else {
+  // A restart orphans every job that was mid-flight: no process is running it
+  // anymore. Fail them so the client's poll stops and the owner can retry. A
+  // short grace keeps a zero-downtime deploy (new instance booting while the
+  // old one is still running) from killing the old instance's in-flight work.
+  const staleCutoff = new Date(Date.now() - STALE_JOB_GRACE_MS);
+  void failStaleJobs(staleCutoff).catch(() => {});
 }
 
 void sweepAll();
