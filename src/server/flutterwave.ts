@@ -71,6 +71,7 @@ export async function createPayment(
     '/payments',
     {
       method: 'POST',
+      headers: { 'X-Idempotency-Key': input.txRef },
       body: JSON.stringify({
         tx_ref: input.txRef,
         amount: String(input.amountNgn),
@@ -118,6 +119,37 @@ export async function verifyTransactionByReference(
 /** HMAC-SHA256 hex signature Flutterwave signs webhook bodies with. */
 export function flutterwaveSignature(body: string, secret: string): string {
   return createHmac('sha256', secret).update(body).digest('hex');
+}
+
+/**
+ * The fields of a payment-charge webhook, normalized across the three payload
+ * shapes Flutterwave has shipped: the legacy flat form (`txRef` / `status` at
+ * the top level, no event name), the legacy v3 wrapper (`event` +
+ * `data.tx_ref` / `data.status`) and the current wrapper (`type` +
+ * `data.reference` / `data.status: "succeeded"`).
+ */
+export function chargeFromWebhook(payload: {
+  id?: number | string;
+  event?: string;
+  type?: string;
+  txRef?: string;
+  tx_ref?: string;
+  status?: string;
+  currency?: string;
+  data?: {
+    id?: number | string;
+    tx_ref?: string;
+    reference?: string;
+    status?: string;
+    currency?: string;
+  };
+}): { event: string | null; txRef: string | null; status: string | null; currency: string | null } {
+  const nested = payload.data;
+  const event = payload.type ?? payload.event ?? null;
+  const txRef = nested?.reference ?? nested?.tx_ref ?? payload.txRef ?? payload.tx_ref ?? null;
+  const status = nested?.status ?? payload.status ?? null;
+  const currency = nested?.currency ?? payload.currency ?? null;
+  return { event, txRef, status, currency };
 }
 
 /** Current Flutterwave USD->NGN transfer rate (NGN needed per 1 USD). */

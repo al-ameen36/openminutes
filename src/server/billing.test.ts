@@ -68,6 +68,10 @@ describe('shouldCredit', () => {
     expect(shouldCredit(tx, 'om-1', 1500)).toBe(true);
   });
 
+  it('credits the current webhook status spelling (succeeded)', () => {
+    expect(shouldCredit({ ...tx, status: 'succeeded' }, 'om-1', 1500)).toBe(true);
+  });
+
   it('skips the amount check when the expected amount is unknown', () => {
     expect(shouldCredit(tx, 'om-1', null)).toBe(true);
     expect(shouldCredit(tx, 'om-1', 0)).toBe(true);

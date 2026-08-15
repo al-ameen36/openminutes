@@ -7,6 +7,10 @@ import { nitro } from 'nitro/vite';
 export default defineConfig({
   server: {
     port: 3000,
+    // Flutterwave posts webhooks to the ngrok tunnel during local testing;
+    // Vite blocks hosts not on this list (DNS-rebinding guard). The leading
+    // dot matches any *.ngrok-free.app subdomain.
+    allowedHosts: ['.ngrok-free.app'],
   },
   resolve: {
     tsconfigPaths: true,

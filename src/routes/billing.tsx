@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Coins, Loader2, ShieldCheck, XCircle } from 'lucide-react';
 
 import { useRequireAuth } from '~/client/auth/session';
@@ -15,35 +16,58 @@ export const Route = createFileRoute('/billing')({
 
 const MAX_CUSTOM_USD = 500;
 
+/** How long the balance keeps polling after a successful payment redirect. */
+const SETTLE_POLL_MS = 3000;
+const SETTLE_POLL_WINDOW_MS = 90_000;
+
 function BillingPage() {
   const auth = useRequireAuth();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const search = location.search as Record<string, unknown>;
   const paymentStatus = typeof search.status === 'string' ? search.status : null;
+  const wasSuccessful = paymentStatus === 'successful' || paymentStatus === 'completed';
   // Right after a successful redirect the webhook may still be settling, so
-  // poll the balance until it catches up.
-  const refreshing = paymentStatus === 'successful' || paymentStatus === 'completed' ? 3000 : false;
-  const billing = useBilling(refreshing);
+  // poll the balance until it catches up. Kept in state (not derived from the
+  // URL) because the effect below drops ?status= to keep the URL clean — and
+  // that must not cancel the poll before the webhook lands.
+  const [settling, setSettling] = useState(wasSuccessful);
+  const billing = useBilling(settling ? SETTLE_POLL_MS : false);
   const checkout = useCreateCheckout();
   const resolveCheckout = useResolveCheckout();
 
   const [selectedUsd, setSelectedUsd] = useState<number | null>(null);
   const [customUsd, setCustomUsd] = useState('');
 
-  // Drop the ?status= query so the poll doesn't run forever.
+  // Drop the ?status= query so the URL stays clean; the poll window is bounded
+  // by state instead so it can't run forever.
   useEffect(() => {
     if (paymentStatus && window.history.replaceState) {
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, [paymentStatus]);
 
+  // Stop polling once the settlement window has elapsed.
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), SETTLE_POLL_WINDOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
+
   // Backup reconciliation: settle any checkout Flutterwave reports as paid but
   // the webhook hasn't credited yet, so a late/lost webhook can't strand it.
+  // Fires only once signed in: a tokenless request sent while the session was
+  // still loading would get a 401 that — arriving after sign-in — could boot
+  // the just-signed-in user back to /sign-in.
   useEffect(() => {
-    if (paymentStatus === 'successful' || paymentStatus === 'completed') {
-      resolveCheckout.mutate();
+    if (wasSuccessful && auth.status === 'signed-in') {
+      resolveCheckout.mutate(undefined, {
+        onSettled: () => {
+          queryClient.invalidateQueries({ queryKey: ['billing'] });
+        },
+      });
     }
-  }, [paymentStatus]);
+  }, [wasSuccessful, auth.status, resolveCheckout, queryClient]);
 
   const customNumber = Number.parseFloat(customUsd);
   const minPurchaseUsd = billing.data?.minPurchaseUsd ?? 0;

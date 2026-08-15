@@ -56,7 +56,9 @@ export function shouldCredit(
   txRef: string,
   expectedNaira: number | null,
 ): boolean {
-  if (tx.status !== 'successful' || tx.tx_ref !== txRef) return false;
+  if (!(tx.status === 'successful' || tx.status === 'succeeded') || tx.tx_ref !== txRef) {
+    return false;
+  }
   if (tx.currency !== config.flutterwave.currency) return false;
   if (expectedNaira != null && expectedNaira > 0 && Math.round(tx.amount) !== expectedNaira) {
     return false;

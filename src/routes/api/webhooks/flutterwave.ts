@@ -2,14 +2,31 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { config } from '~/server/config';
 import { secureEquals } from '~/server/auth';
-import { flutterwaveSignature, verifyTransaction } from '~/server/flutterwave';
+import {
+  chargeFromWebhook,
+  flutterwaveSignature,
+  verifyTransactionByReference,
+} from '~/server/flutterwave';
 import { expectedNairaFor, markPaymentFailed, settlePayment, shouldCredit } from '~/server/billing';
 
+/**
+ * Flutterwave webhook payload. Accepts every shape the API has shipped:
+ * the legacy flat form (`txRef` / `status` at the top level, no `event`),
+ * the legacy v3 wrapper (`event` / `data.tx_ref` / `data.status`) and the
+ * current wrapper (`type` / `data.reference` / `data.status: "succeeded"`).
+ */
 type FlutterwaveWebhook = {
   event?: string;
+  type?: string;
+  id?: number | string;
+  txRef?: string;
+  tx_ref?: string;
+  status?: string;
+  currency?: string;
   data?: {
-    id?: number;
+    id?: number | string;
     tx_ref?: string;
+    reference?: string;
     status?: string;
     currency?: string;
   };
@@ -59,17 +76,27 @@ export const Route = createFileRoute('/api/webhooks/flutterwave')({
           return new Response(null, { status: 400 });
         }
 
-        const txRef = body.data?.tx_ref;
-        if (body.event === 'charge.completed' && txRef) {
-          if (body.data?.status === 'successful') {
+        // The flat shape carries no event name at all; a trusted payload with a
+        // reference is enough to treat it as a charge notification, since the
+        // API re-verification below is the real gate.
+        const { event, txRef, status, currency } = chargeFromWebhook(body);
+        const isCharge =
+          event === 'charge.completed' ||
+          (event == null &&
+            (body.txRef != null || body.data?.tx_ref != null || body.data?.reference != null));
+        const id = body.data?.id ?? body.id;
+        console.log(
+          `[billing] webhook: event=${event ?? 'none'} status=${status} ` +
+            `txRef=${txRef} id=${id} currency=${currency}`,
+        );
+        if (isCharge && txRef) {
+          if (status === 'successful' || status === 'succeeded') {
             try {
-              const tx = await verifyTransaction(body.data.id ?? 0);
+              const tx = await verifyTransactionByReference(txRef);
               const expected = await expectedNairaFor(txRef);
               if (shouldCredit(tx, txRef, expected)) {
                 const credited = await settlePayment(txRef);
-                if (credited > 0) {
-                  console.log(`[billing] settled ${txRef}: +${credited} credits`);
-                }
+                console.log(`[billing] settled ${txRef}: +${credited} credits`);
               } else {
                 console.log(`[billing] webhook ignored: transaction mismatch for ${txRef}`);
               }
@@ -77,9 +104,15 @@ export const Route = createFileRoute('/api/webhooks/flutterwave')({
               console.error('[billing] webhook verification failed:', err);
               return new Response(null, { status: 500 });
             }
-          } else if (body.data?.status === 'failed') {
+          } else if (status === 'failed') {
             await markPaymentFailed(txRef);
+          } else {
+            console.log(`[billing] webhook unhandled status for ${txRef}: ${status ?? 'none'}`);
           }
+        } else {
+          console.log(
+            `[billing] webhook skipped: event=${event ?? 'none'} txRef=${txRef ?? 'none'}`,
+          );
         }
 
         return new Response(null, { status: 200 });

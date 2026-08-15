@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { config } from './config';
 import {
+  chargeFromWebhook,
   createPayment,
   FlutterwaveError,
   fetchUsdToNgnRate,
@@ -141,6 +142,37 @@ describe('flutterwaveSignature', () => {
     const base = flutterwaveSignature('{"a":1}', 'secret');
     expect(flutterwaveSignature('{"a":2}', 'secret')).not.toBe(base);
     expect(flutterwaveSignature('{"a":1}', 'other')).not.toBe(base);
+  });
+});
+
+describe('chargeFromWebhook', () => {
+  it('reads the flat shape (no event name)', () => {
+    expect(
+      chargeFromWebhook({
+        id: 10435216,
+        txRef: 'om-1',
+        status: 'successful',
+        currency: 'NGN',
+      }),
+    ).toEqual({ event: null, txRef: 'om-1', status: 'successful', currency: 'NGN' });
+  });
+
+  it('reads the legacy v3 wrapper', () => {
+    expect(
+      chargeFromWebhook({
+        event: 'charge.completed',
+        data: { tx_ref: 'om-2', status: 'successful', currency: 'NGN' },
+      }),
+    ).toEqual({ event: 'charge.completed', txRef: 'om-2', status: 'successful', currency: 'NGN' });
+  });
+
+  it('reads the current wrapper', () => {
+    expect(
+      chargeFromWebhook({
+        type: 'charge.completed',
+        data: { reference: 'om-3', status: 'succeeded', currency: 'NGN' },
+      }),
+    ).toEqual({ event: 'charge.completed', txRef: 'om-3', status: 'succeeded', currency: 'NGN' });
   });
 });
 
