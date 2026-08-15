@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { config } from './config';
 import { apiError } from './http';
 import { ownerAccessToken } from './supabaseStore';
-import { fetchUsdToNgnRate } from './flutterwave';
+import {
+  fetchUsdToNgnRate,
+  verifyTransactionByReference,
+  type FlutterwaveTransaction,
+} from './flutterwave';
 import type { BillingSnapshot } from '~/shared/billing';
 
 /**
@@ -40,11 +44,34 @@ export function fxStale(fetchedAt: number, now: number, ttlMs: number): boolean 
   return now - fetchedAt >= ttlMs;
 }
 
+/**
+ * Whether a verified Flutterwave transaction matches the checkout we recorded:
+ * it must be successful, carry the same reference and currency, and — when the
+ * checkout recorded a Naira amount — be for exactly that amount. A null or
+ * zero expected amount (checkouts created before migration 0006) skips the
+ * amount check.
+ */
+export function shouldCredit(
+  tx: FlutterwaveTransaction,
+  txRef: string,
+  expectedNaira: number | null,
+): boolean {
+  if (tx.status !== 'successful' || tx.tx_ref !== txRef) return false;
+  if (tx.currency !== config.flutterwave.currency) return false;
+  if (expectedNaira != null && expectedNaira > 0 && Math.round(tx.amount) !== expectedNaira) {
+    return false;
+  }
+  return true;
+}
+
 // The daily rate is persisted in Supabase so a single fetch serves every
 // serverless instance; the short in-memory cache just spares the DB between
 // requests within one process.
 const FX_TTL_MS = 24 * 60 * 60 * 1000;
 const FX_MEMORY_TTL_MS = 5 * 60 * 1000;
+
+/** Cap on how many checkouts a single resolve pass re-verifies. */
+const MAX_RESOLVE_REFS = 100;
 
 let fxMemoryCache: { rate: number; at: number } | null = null;
 
@@ -190,6 +217,7 @@ export async function createPendingPayment(
   txRef: string,
   usdAmount: number,
   minutes: number,
+  nairaAmount: number,
 ): Promise<boolean> {
   if (!billingEnabled() || userId == null) return false;
   const { data, error } = await rpcClient().rpc('billing_create_payment', {
@@ -197,6 +225,7 @@ export async function createPendingPayment(
     p_tx_ref: txRef,
     p_usd_amount: String(usdAmount),
     p_minutes: String(minutes),
+    p_naira_amount: String(nairaAmount),
   });
   if (error) {
     console.error('[billing] create payment failed:', error.message);
@@ -223,6 +252,73 @@ export async function markPaymentFailed(txRef: string): Promise<void> {
   if (!billingEnabled()) return;
   const { error } = await rpcClient().rpc('billing_mark_payment_failed', { p_tx_ref: txRef });
   if (error) console.error('[billing] mark payment failed:', error.message);
+}
+
+/** The Naira amount a checkout was issued at, or null when unknown. */
+export async function expectedNairaFor(txRef: string): Promise<number | null> {
+  if (!billingEnabled()) return null;
+  const { data, error } = await rpcClient().rpc('billing_expected_amount', { p_tx_ref: txRef });
+  if (error || data == null) return null;
+  return Number(data);
+}
+
+/** Settles a verified transaction only when it matches the recorded checkout. */
+async function settleVerified(txRef: string, tx: FlutterwaveTransaction): Promise<number> {
+  const expected = await expectedNairaFor(txRef);
+  return shouldCredit(tx, txRef, expected) ? settlePayment(txRef) : 0;
+}
+
+/** Re-verifies a list of references against Flutterwave and settles matches. */
+async function settleRefs(txRefs: string[]): Promise<{ settled: number }> {
+  let settled = 0;
+  for (const txRef of txRefs) {
+    try {
+      const tx = await verifyTransactionByReference(txRef);
+      settled += await settleVerified(txRef, tx);
+    } catch (err) {
+      console.error(`[billing] resolve ${txRef} failed:`, err);
+    }
+  }
+  return { settled };
+}
+
+/**
+ * Backup reconciliation for the signed-in account: re-checks its pending and
+ * failed checkouts against Flutterwave and settles any that actually went
+ * through. Called right after a payment redirect (in case the webhook was
+ * late or lost), as a complement to the hourly sweep.
+ */
+export async function resolvePendingPayments(userId: string): Promise<{ settled: number }> {
+  if (!billingEnabled() || userId == null) return { settled: 0 };
+  const token = ownerAccessToken(userId);
+  if (!token) return { settled: 0 };
+  const { data, error } = await rpcClient(token)
+    .from('billing_payments')
+    .select('tx_ref')
+    .eq('user_id', userId)
+    .in('status', ['pending', 'failed']);
+  if (error) {
+    console.error('[billing] resolve list failed:', error.message);
+    return { settled: 0 };
+  }
+  return settleRefs((data ?? []).map((row) => row.tx_ref as string).slice(0, MAX_RESOLVE_REFS));
+}
+
+/**
+ * Hourly sweep: re-verifies every pending/failed checkout older than
+ * `olderThanMinutes` across all accounts and settles those that succeeded.
+ */
+export async function resolveStalePayments(olderThanMinutes: number): Promise<{ settled: number }> {
+  if (!billingEnabled()) return { settled: 0 };
+  const { data, error } = await rpcClient().rpc('billing_stale_payments', {
+    p_older_than_minutes: String(olderThanMinutes),
+  });
+  if (error) {
+    console.error('[billing] stale payments list failed:', error.message);
+    return { settled: 0 };
+  }
+  const refs = Array.isArray(data) ? (data as string[]) : [];
+  return settleRefs(refs.slice(0, MAX_RESOLVE_REFS));
 }
 
 /**

@@ -5,7 +5,9 @@ import {
   createPayment,
   FlutterwaveError,
   fetchUsdToNgnRate,
+  flutterwaveSignature,
   verifyTransaction,
+  verifyTransactionByReference,
 } from './flutterwave';
 
 const ORIGINAL_SECRET = config.flutterwave.secretKey;
@@ -90,6 +92,55 @@ describe('verifyTransaction', () => {
     );
     const tx = await verifyTransaction(42);
     expect(tx).toMatchObject({ id: 42, tx_ref: 'om-1', status: 'successful', currency: 'NGN' });
+  });
+});
+
+describe('verifyTransactionByReference', () => {
+  it('queries verify_by_reference with the tx_ref', async () => {
+    const fetchMock = vi.fn(async (input: unknown) => {
+      expect(String(input)).toBe(
+        'https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=om-1',
+      );
+      return jsonResponse({
+        status: 'success',
+        data: { id: 42, tx_ref: 'om-1', amount: 1500, currency: 'NGN', status: 'successful' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const tx = await verifyTransactionByReference('om-1');
+    expect(tx).toMatchObject({ tx_ref: 'om-1', status: 'successful' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('URL-encodes the reference', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          status: 'success',
+          data: { id: 1, tx_ref: 'om-1', amount: 1, currency: 'NGN', status: 'successful' },
+        }),
+      ),
+    );
+    await verifyTransactionByReference('om a b');
+    expect(String((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toBe(
+      'https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=om%20a%20b',
+    );
+  });
+});
+
+describe('flutterwaveSignature', () => {
+  it('is the HMAC-SHA256 hex of the body', () => {
+    expect(flutterwaveSignature('{"event":"charge.completed"}', 'shh')).toBe(
+      'd9da9cf4e9182dc0b2d017d415fa088daac8ede30e91daec168a965a79b95a56',
+    );
+  });
+
+  it('differs when the body or secret changes', () => {
+    const base = flutterwaveSignature('{"a":1}', 'secret');
+    expect(flutterwaveSignature('{"a":2}', 'secret')).not.toBe(base);
+    expect(flutterwaveSignature('{"a":1}', 'other')).not.toBe(base);
   });
 });
 

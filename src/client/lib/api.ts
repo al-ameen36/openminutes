@@ -512,3 +512,11 @@ export async function createCheckout(input: {
 }): Promise<CheckoutResult> {
   return jobMutation<CheckoutResult>('/api/billing/checkout', 'POST', authHeaders(), input);
 }
+
+/** Backup reconciliation: settles this account's checkouts that Flutterwave reports as paid. */
+export async function resolveCheckout(): Promise<{ settled: number }> {
+  return jsonRequest<{ settled: number }>('/api/billing/resolve', {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+}

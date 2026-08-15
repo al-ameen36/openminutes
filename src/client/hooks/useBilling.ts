@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { isReady, useAuth } from '~/client/auth/session';
-import { createCheckout, getBilling } from '~/client/lib/api';
+import { createCheckout, getBilling, resolveCheckout } from '~/client/lib/api';
 
 /**
  * Live billing view (balance, FX rate, bundles). Pass a refetch interval so
@@ -20,4 +20,9 @@ export function useBilling(refetchIntervalMs: number | false = false) {
 
 export function useCreateCheckout() {
   return useMutation({ mutationFn: createCheckout });
+}
+
+/** One-shot backup reconciliation, fired after a successful payment redirect. */
+export function useResolveCheckout() {
+  return useMutation({ mutationFn: resolveCheckout });
 }

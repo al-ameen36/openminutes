@@ -91,6 +91,10 @@ export const config = {
     /** Shared-secret API token; empty disables auth. */
     token: str('OPENMINUTES_TOKEN', ''),
   },
+  cron: {
+    /** Secret guarding scheduled sweeps (Vercel cron); empty disables them. */
+    secret: str('CRON_SECRET', ''),
+  },
   supabase: {
     /** Project URL, e.g. https://abc.supabase.co. Empty disables Supabase auth. */
     url: str('SUPABASE_URL', ''),

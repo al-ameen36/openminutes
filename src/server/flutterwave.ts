@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { config } from './config';
 
 const FW_BASE_URL = 'https://api.flutterwave.com/v3';
@@ -99,6 +101,23 @@ export async function verifyTransaction(
     {},
     fetchFn,
   );
+}
+
+/** Re-queries a transaction by its checkout reference (no transaction id). */
+export async function verifyTransactionByReference(
+  txRef: string,
+  fetchFn: Fetcher = fetch,
+): Promise<FlutterwaveTransaction> {
+  return fwRequest<FlutterwaveTransaction>(
+    `/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`,
+    {},
+    fetchFn,
+  );
+}
+
+/** HMAC-SHA256 hex signature Flutterwave signs webhook bodies with. */
+export function flutterwaveSignature(body: string, secret: string): string {
+  return createHmac('sha256', secret).update(body).digest('hex');
 }
 
 /** Current Flutterwave USD->NGN transfer rate (NGN needed per 1 USD). */

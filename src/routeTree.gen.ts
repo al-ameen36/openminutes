@@ -16,6 +16,8 @@ import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
+import { Route as ApiBillingResolveRouteImport } from './routes/api/billing/resolve'
+import { Route as ApiBillingSweepRouteImport } from './routes/api/billing/sweep'
 import { Route as ApiJobsIndexRouteImport } from './routes/api/jobs/index'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs/$jobId'
 import { Route as ApiShareTokenRouteImport } from './routes/api/share/$token'
@@ -62,6 +64,16 @@ const WorkspaceJobIdRoute = WorkspaceJobIdRouteImport.update({
 const ApiBillingCheckoutRoute = ApiBillingCheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
+  getParentRoute: () => ApiBillingRoute,
+} as any)
+const ApiBillingResolveRoute = ApiBillingResolveRouteImport.update({
+  id: '/resolve',
+  path: '/resolve',
+  getParentRoute: () => ApiBillingRoute,
+} as any)
+const ApiBillingSweepRoute = ApiBillingSweepRouteImport.update({
+  id: '/sweep',
+  path: '/sweep',
   getParentRoute: () => ApiBillingRoute,
 } as any)
 const ApiJobsIndexRoute = ApiJobsIndexRouteImport.update({
@@ -135,6 +147,8 @@ export interface FileRoutesByFullPath {
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
+  '/api/billing/resolve': typeof ApiBillingResolveRoute
+  '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
@@ -156,6 +170,8 @@ export interface FileRoutesByTo {
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
+  '/api/billing/resolve': typeof ApiBillingResolveRoute
+  '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
@@ -178,6 +194,8 @@ export interface FileRoutesById {
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
+  '/api/billing/resolve': typeof ApiBillingResolveRoute
+  '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
@@ -201,6 +219,8 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
+    | '/api/billing/resolve'
+    | '/api/billing/sweep'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
@@ -222,6 +242,8 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
+    | '/api/billing/resolve'
+    | '/api/billing/sweep'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
@@ -243,6 +265,8 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
+    | '/api/billing/resolve'
+    | '/api/billing/sweep'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
@@ -321,6 +345,20 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/api/billing/checkout'
       preLoaderRoute: typeof ApiBillingCheckoutRouteImport
+      parentRoute: typeof ApiBillingRoute
+    }
+    '/api/billing/resolve': {
+      id: '/api/billing/resolve'
+      path: '/resolve'
+      fullPath: '/api/billing/resolve'
+      preLoaderRoute: typeof ApiBillingResolveRouteImport
+      parentRoute: typeof ApiBillingRoute
+    }
+    '/api/billing/sweep': {
+      id: '/api/billing/sweep'
+      path: '/sweep'
+      fullPath: '/api/billing/sweep'
+      preLoaderRoute: typeof ApiBillingSweepRouteImport
       parentRoute: typeof ApiBillingRoute
     }
     '/api/jobs/': {
@@ -412,10 +450,14 @@ declare module '@tanstack/react-router' {
 
 interface ApiBillingRouteChildren {
   ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
+  ApiBillingResolveRoute: typeof ApiBillingResolveRoute
+  ApiBillingSweepRoute: typeof ApiBillingSweepRoute
 }
 
 const ApiBillingRouteChildren: ApiBillingRouteChildren = {
   ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
+  ApiBillingResolveRoute: ApiBillingResolveRoute,
+  ApiBillingSweepRoute: ApiBillingSweepRoute,
 }
 
 const ApiBillingRouteWithChildren = ApiBillingRoute._addFileChildren(

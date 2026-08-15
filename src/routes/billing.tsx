@@ -7,7 +7,7 @@ import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
 import { Logo } from '~/client/components/ui/Logo';
 import { UserMenu } from '~/client/components/ui/UserMenu';
 import { cn } from '~/client/lib/format';
-import { useBilling, useCreateCheckout } from '~/client/hooks/useBilling';
+import { useBilling, useCreateCheckout, useResolveCheckout } from '~/client/hooks/useBilling';
 
 export const Route = createFileRoute('/billing')({
   component: BillingPage,
@@ -25,6 +25,7 @@ function BillingPage() {
   const refreshing = paymentStatus === 'successful' || paymentStatus === 'completed' ? 3000 : false;
   const billing = useBilling(refreshing);
   const checkout = useCreateCheckout();
+  const resolveCheckout = useResolveCheckout();
 
   const [selectedUsd, setSelectedUsd] = useState<number | null>(null);
   const [customUsd, setCustomUsd] = useState('');
@@ -33,6 +34,14 @@ function BillingPage() {
   useEffect(() => {
     if (paymentStatus && window.history.replaceState) {
       window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [paymentStatus]);
+
+  // Backup reconciliation: settle any checkout Flutterwave reports as paid but
+  // the webhook hasn't credited yet, so a late/lost webhook can't strand it.
+  useEffect(() => {
+    if (paymentStatus === 'successful' || paymentStatus === 'completed') {
+      resolveCheckout.mutate();
     }
   }, [paymentStatus]);
 

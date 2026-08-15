@@ -8,6 +8,7 @@ import {
   getFxRate,
   minutesForUsd,
   nairaAmountFor,
+  shouldCredit,
 } from './billing';
 
 describe('effectiveRate', () => {
@@ -51,6 +52,36 @@ describe('fxStale', () => {
   it('is stale at the window boundary and beyond', () => {
     expect(fxStale(0, DAY_MS, DAY_MS)).toBe(true);
     expect(fxStale(0, DAY_MS + 1, DAY_MS)).toBe(true);
+  });
+});
+
+describe('shouldCredit', () => {
+  const tx = {
+    id: 42,
+    tx_ref: 'om-1',
+    amount: 1500,
+    currency: 'NGN' as const,
+    status: 'successful',
+  };
+
+  it('credits a successful matching charge', () => {
+    expect(shouldCredit(tx, 'om-1', 1500)).toBe(true);
+  });
+
+  it('skips the amount check when the expected amount is unknown', () => {
+    expect(shouldCredit(tx, 'om-1', null)).toBe(true);
+    expect(shouldCredit(tx, 'om-1', 0)).toBe(true);
+  });
+
+  it('rejects a non-successful or mismatched transaction', () => {
+    expect(shouldCredit({ ...tx, status: 'pending' }, 'om-1', 1500)).toBe(false);
+    expect(shouldCredit({ ...tx, status: 'failed' }, 'om-1', 1500)).toBe(false);
+    expect(shouldCredit({ ...tx, tx_ref: 'om-2' }, 'om-1', 1500)).toBe(false);
+    expect(shouldCredit({ ...tx, currency: 'USD' }, 'om-1', 1500)).toBe(false);
+  });
+
+  it('rejects a charge for the wrong amount', () => {
+    expect(shouldCredit({ ...tx, amount: 1499 }, 'om-1', 1500)).toBe(false);
   });
 });
 

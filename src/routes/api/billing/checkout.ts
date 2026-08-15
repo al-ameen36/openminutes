@@ -79,7 +79,13 @@ export const Route = createFileRoute('/api/billing/checkout')({
         const nairaAmount = nairaAmountFor(usdAmount, fxRate);
         const txRef = `om-${randomUUID()}`;
 
-        const recorded = await createPendingPayment(auth.id, txRef, usdAmount, minutes);
+        const recorded = await createPendingPayment(
+          auth.id,
+          txRef,
+          usdAmount,
+          minutes,
+          nairaAmount,
+        );
         if (!recorded) {
           return apiError(
             409,
