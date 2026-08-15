@@ -2,6 +2,7 @@ import type { MeetingMinutes, Transcript } from '~/shared/types';
 import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
 import { listAiTemplates } from './templates';
 import { apiError, notTranscribed } from './http';
+import { chargeAiRun, refundAiRun } from './billing';
 import {
   audioDisplayName,
   toPublicJob,
@@ -226,4 +227,27 @@ export async function structuredMinutesForJob(
     }
     throw err;
   }
+}
+
+/**
+ * The shared fresh-structured-minutes flow: a stored result is served without
+ * charging, otherwise the run is billed to `payerId` up front and refunded when
+ * generation fails. Used by the owner and shared-workspace routes.
+ */
+export async function runStructuredMinutes(input: {
+  job: StoredJob;
+  regenerate: boolean;
+  payerId: string;
+  persist?: (minutes: MeetingMinutes) => Promise<void> | void;
+}): Promise<Response> {
+  if (!input.regenerate && input.job.structuredMinutes) {
+    return Response.json(input.job.structuredMinutes);
+  }
+
+  const charge = await chargeAiRun(input.payerId, input.job.id);
+  if (!charge.ok) return charge.response;
+
+  const result = await structuredMinutesForJob(input.job, input.regenerate, input.persist);
+  if (!result.ok) await refundAiRun(charge.ownerId, charge.reference);
+  return result.ok ? Response.json(result.value) : result.response;
 }

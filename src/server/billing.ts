@@ -5,6 +5,7 @@ import { config } from './config';
 import { apiError } from './http';
 import { ownerAccessToken } from './supabaseStore';
 import { fetchUsdToNgnRate } from './flutterwave';
+import type { BillingSnapshot } from '~/shared/billing';
 
 /**
  * Billing for prepaid minute credits (Flutterwave, charged in Naira).
@@ -248,17 +249,7 @@ export async function refundAiRun(userId: string, reference: string): Promise<vo
   await debitUsage(userId, `ai:refund:${reference}`, -config.flutterwave.aiRunCredits, 'ai');
 }
 
-export type BillingSnapshot = {
-  enabled: boolean;
-  balanceMinutes: number;
-  currency: string;
-  /** Effective Naira-per-USD rate (raw + margin), or null when unavailable. */
-  fxRateNgn: number | null;
-  creditsPerUsd: number;
-  aiRunCredits: number;
-  minPurchaseUsd: number;
-  bundlesUsd: { usd: number; minutes: number; naira: number | null }[];
-};
+export type { BillingSnapshot };
 
 /** Full billing view for the signed-in account (balance + pricing + FX). */
 export async function getBilling(userId: string): Promise<BillingSnapshot> {

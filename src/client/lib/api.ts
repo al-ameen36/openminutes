@@ -1,5 +1,6 @@
 import type { Job, JobSummary, Transcript } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
+import type { BillingSnapshot } from '~/shared/billing';
 import { fileExtension } from '~/client/lib/format';
 import {
   getAccessToken,
@@ -502,17 +503,7 @@ export async function setShareConfig(
 
 /* ── Billing (prepaid credits, paid in Naira via Flutterwave) ─────────── */
 
-export type BillingSnapshot = {
-  enabled: boolean;
-  balanceMinutes: number;
-  currency: string;
-  /** Effective Naira-per-USD rate (raw + margin), or null when unavailable. */
-  fxRateNgn: number | null;
-  creditsPerUsd: number;
-  aiRunCredits: number;
-  minPurchaseUsd: number;
-  bundlesUsd: { usd: number; minutes: number; naira: number | null }[];
-};
+export type { BillingSnapshot };
 
 export async function getBilling(): Promise<BillingSnapshot> {
   const res = await fetch('/api/billing', { headers: authHeaders() });

@@ -3,8 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { SUPPORTED_AUDIO_LABEL } from '~/shared/types';
-import { formatBytes } from '~/shared/format';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { assertCredits } from '~/server/billing';
@@ -12,7 +10,7 @@ import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs'
 import { downloadAudioObject } from '~/server/supabaseStore';
 import { apiError } from '~/server/http';
 import { userRateLimitKey } from '~/server/rateLimit';
-import { audioExtension, isAllowedAudioExtension } from '~/server/audioFiles';
+import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
 import type { StoredPart } from '~/server/audioParts';
 
 const MAX_PARTS = 12;
@@ -77,24 +75,10 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           }
           for (const part of rawParts) {
             const filename = part.filename ?? '';
-            if (!isAllowedAudioExtension(audioExtension(filename))) {
-              return apiError(
-                415,
-                'unsupported_type',
-                `"${filename}" is not a supported audio format. Supported: ${SUPPORTED_AUDIO_LABEL}.`,
-              );
-            }
-            if (
-              part.size != null &&
-              Number.isFinite(part.size) &&
-              part.size > config.uploads.maxBytes
-            ) {
-              return apiError(
-                413,
-                'file_too_large',
-                `Audio files must be smaller than ${formatBytes(config.uploads.maxBytes)}.`,
-              );
-            }
+            const unsupported = audioExtensionError(filename);
+            if (unsupported) return unsupported;
+            const tooLarge = audioSizeError(part.size, config.uploads.maxBytes);
+            if (tooLarge) return tooLarge;
           }
 
           const jobId = body.jobId ?? randomUUID();

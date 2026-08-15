@@ -23,3 +23,12 @@ export function formatBytes(bytes: number | null | undefined): string {
   const digits = value >= 100 || i === 0 ? 0 : value >= 10 ? 1 : 2;
   return `${value.toFixed(digits)} ${units[i]}`;
 }
+
+/** HTML-escapes a string for use in text/interpolated content. */
+export const esc = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');

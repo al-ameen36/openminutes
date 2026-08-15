@@ -27,6 +27,14 @@ export class AudioConvertError extends Error {
   }
 }
 
+/** Message for a recording that starts before the previous section ends. */
+export function overlapMessage(startMs: number, cursorMs: number, filename?: string): string {
+  const subject = filename
+    ? `"${filename}" starts at ${formatMs(startMs)}, overlapping the previous section which ends at ${formatMs(cursorMs)}`
+    : `A recording starting at ${formatMs(startMs)} overlaps the previous section, which ends at ${formatMs(cursorMs)}`;
+  return `${subject}. Set its continue-at time to ${formatMs(cursorMs)} or later.`;
+}
+
 export type WavInfo = {
   /** Byte offset where the audio samples start in the file. */
   dataOffset: number;
@@ -146,10 +154,7 @@ export async function mergeSchedule(
   for (const part of parts) {
     const startMs = Math.max(0, Math.round(part.startOffsetMs));
     if (startMs < cursorMs) {
-      throw new AudioConvertError(
-        `A recording starting at ${formatMs(startMs)} overlaps the previous section, which ends at ${formatMs(cursorMs)}. Set its continue-at time to ${formatMs(cursorMs)} or later.`,
-        'overlap',
-      );
+      throw new AudioConvertError(overlapMessage(startMs, cursorMs), 'overlap');
     }
     const padBytes = Math.round((startMs - cursorMs) * BYTES_PER_MS);
     const info = await readWavInfo(part.path);

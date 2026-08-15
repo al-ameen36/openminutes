@@ -2,9 +2,9 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import type { MeetingMinutes } from '~/shared/types';
 import { getJobByShareToken } from '~/server/jobs';
-import { structuredMinutesForJob } from '~/server/jobActions';
+import { runStructuredMinutes } from '~/server/jobActions';
 import { requireShareWrite } from '~/server/share';
-import { chargeAiRun, getShareOwner, refundAiRun } from '~/server/billing';
+import { getShareOwner } from '~/server/billing';
 import { config, supabaseMode } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
@@ -37,17 +37,6 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
           return Response.json(job.structuredMinutes);
         }
 
-        // Supabase mode: the new minutes are persisted through the SQL share
-        // write (the row isn't the caller's own account).
-        const persist = supabaseMode
-          ? async (minutes: MeetingMinutes) => {
-              await writeSharedJob(params.token, request.headers.get('x-share-password'), {
-                structuredMinutes: minutes,
-                structuredMinutesStale: false,
-              });
-            }
-          : undefined;
-
         // Fresh AI runs are billed to the workspace owner, not the visitor.
         let payer = null;
         if (config.flutterwave.enabled) {
@@ -60,12 +49,19 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
             );
           }
         }
-        const charge = await chargeAiRun(payer ?? '', job.id);
-        if (!charge.ok) return charge.response;
 
-        const result = await structuredMinutesForJob(job, regenerate, persist);
-        if (!result.ok) await refundAiRun(charge.ownerId, charge.reference);
-        return result.ok ? Response.json(result.value) : result.response;
+        // Supabase mode: the new minutes are persisted through the SQL share
+        // write (the row isn't the caller's own account).
+        const persist = supabaseMode
+          ? async (minutes: MeetingMinutes) => {
+              await writeSharedJob(params.token, request.headers.get('x-share-password'), {
+                structuredMinutes: minutes,
+                structuredMinutesStale: false,
+              });
+            }
+          : undefined;
+
+        return runStructuredMinutes({ job, regenerate, payerId: payer ?? '', persist });
       },
     },
   },

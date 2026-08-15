@@ -6,13 +6,11 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { SUPPORTED_AUDIO_LABEL } from '~/shared/types';
-import { formatBytes } from '~/shared/format';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError } from '~/server/http';
 import { userRateLimitKey } from '~/server/rateLimit';
-import { audioExtension, isAllowedAudioExtension } from '~/server/audioFiles';
+import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
 
 /**
  * Stages one meeting audio part for a follow-up /api/transcribe/batch call.
@@ -36,26 +34,16 @@ export const Route = createFileRoute('/api/transcribe/part')({
           return apiError(400, 'missing_metadata', 'Missing upload id or filename.');
         }
         const ext = audioExtension(filename);
-        if (!isAllowedAudioExtension(ext)) {
-          return apiError(
-            415,
-            'unsupported_type',
-            `"${filename}" is not a supported audio format. Supported: ${SUPPORTED_AUDIO_LABEL}.`,
-          );
-        }
+        const unsupported = audioExtensionError(filename);
+        if (unsupported) return unsupported;
 
         const declaredSize = request.headers.get('content-length');
         const size = declaredSize == null ? null : Number(declaredSize);
         if (size === 0) {
           return apiError(400, 'empty_file', 'The audio file is empty.');
         }
-        if (size != null && Number.isFinite(size) && size > config.uploads.maxBytes) {
-          return apiError(
-            413,
-            'file_too_large',
-            `Audio files must be smaller than ${formatBytes(config.uploads.maxBytes)}.`,
-          );
-        }
+        const tooLarge = audioSizeError(size, config.uploads.maxBytes);
+        if (tooLarge) return tooLarge;
 
         const partId = randomUUID();
         const dir = join(config.storage.dir, 'staging', uploadId);

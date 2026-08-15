@@ -1,8 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { timingSafeEqual } from 'node:crypto';
 
 import { config } from '~/server/config';
-import { digest } from '~/server/auth';
+import { secureEquals } from '~/server/auth';
 import { verifyTransaction } from '~/server/flutterwave';
 import { markPaymentFailed, settlePayment } from '~/server/billing';
 
@@ -32,7 +31,7 @@ export const Route = createFileRoute('/api/webhooks/flutterwave')({
           !config.flutterwave.enabled ||
           !config.flutterwave.webhookSecretHash ||
           !hash ||
-          !timingSafeEqual(digest(hash), digest(config.flutterwave.webhookSecretHash))
+          !secureEquals(hash, config.flutterwave.webhookSecretHash)
         ) {
           return new Response(null, { status: 401 });
         }

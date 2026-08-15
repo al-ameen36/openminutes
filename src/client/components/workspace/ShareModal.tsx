@@ -4,6 +4,7 @@ import { Check, Copy, Link2, Shield, X } from 'lucide-react';
 import type { Job } from '~/shared/types';
 import { setShareConfig } from '~/client/lib/api';
 import { cn } from '~/client/lib/format';
+import { copyText } from '~/client/lib/browser';
 import { Button } from '~/client/components/ui/Button';
 
 export function ShareModal({
@@ -88,7 +89,7 @@ export function ShareModal({
 
   const copyLink = () => {
     if (!shareUrl) return;
-    void navigator.clipboard?.writeText(shareUrl);
+    void copyText(shareUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

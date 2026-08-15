@@ -90,6 +90,19 @@ export function formatDay(iso: string): string {
   });
 }
 
+/** ISO timestamp -> "12 Aug 2026, 14:32"; empty string for invalid input. */
+export function formatDayTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 /** "just now", "7m ago", "3h ago", "2d ago" or the date, from an ISO timestamp. */
 export function formatRelativeTime(iso: string, now = Date.now()): string {
   const time = Date.parse(iso);

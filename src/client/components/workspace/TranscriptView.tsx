@@ -3,7 +3,14 @@ import { ChevronDown, ChevronUp, Download, PenLine, Search } from 'lucide-react'
 
 import type { Transcript, TranscriptEdit } from '~/shared/types';
 import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel';
-import { cn, formatMs, formatRelativeTime, speakerDisplayName } from '~/client/lib/format';
+import {
+  cn,
+  formatDayTime,
+  formatMs,
+  formatRelativeTime,
+  speakerDisplayName,
+} from '~/client/lib/format';
+import { downloadBlob } from '~/client/lib/browser';
 import { Badge } from '~/client/components/ui/Badge';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
 
@@ -184,12 +191,7 @@ export function TranscriptView({
     const blob = new Blob([`${transcriptHeader()}\n\n${text}\n`], {
       type: 'text/plain;charset=utf-8',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(downloadTitle ?? transcript.id ?? 'transcript').slice(0, 8)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(`${(downloadTitle ?? transcript.id ?? 'transcript').slice(0, 8)}.txt`, blob);
   };
 
   function transcriptHeader() {
@@ -313,7 +315,7 @@ export function TranscriptView({
                       >
                         <span className="truncate font-medium text-white">{e.by ?? 'Guest'}</span>
                         <time className="shrink-0 tabular-nums text-desk-500">
-                          {formatEditTime(e.at)}
+                          {formatDayTime(e.at)}
                         </time>
                       </li>
                     ))}
@@ -591,17 +593,4 @@ function markedRanges(text: string, query: string): boolean[] | null {
     from = idx + needle.length;
   }
   return marked;
-}
-
-/** "12 Aug 2026, 14:32" for an ISO edit timestamp; empty string when invalid. */
-function formatEditTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }

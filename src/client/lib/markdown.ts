@@ -1,3 +1,5 @@
+import { esc } from '~/shared/format';
+
 /** Inline run inside a block (markdown `**bold**`, `*italic*`, `` `code` ``). */
 export type MarkdownRun = { text: string; bold?: boolean; italic?: boolean };
 
@@ -8,10 +10,6 @@ export type MarkdownBlock =
   | { type: 'ordered'; items: MarkdownRun[][] }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'hr' };
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 /** Parses **bold**, *italic* and `code` spans into runs. */
 function parseInline(text: string): MarkdownRun[] {
@@ -134,7 +132,7 @@ export function parseMarkdown(md: string): MarkdownBlock[] {
 function runsToHtml(runs: MarkdownRun[]): string {
   return runs
     .map((run) => {
-      let html = escapeHtml(run.text);
+      let html = esc(run.text);
       if (run.italic) html = `<em>${html}</em>`;
       if (run.bold) html = `<strong>${html}</strong>`;
       return html;
@@ -160,10 +158,10 @@ export function markdownToHtml(md: string): string {
         case 'table':
           return (
             `<table><thead><tr>${block.headers
-              .map((h) => `<th>${escapeHtml(h)}</th>`)
+              .map((h) => `<th>${esc(h)}</th>`)
               .join('')}</tr></thead>` +
             `<tbody>${block.rows
-              .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+              .map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`)
               .join('')}</tbody></table>`
           );
       }

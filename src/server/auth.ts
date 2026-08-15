@@ -11,6 +11,11 @@ export function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest();
 }
 
+/** Constant-time comparison of two plain strings (safe against timing leaks). */
+export function secureEquals(a: string, b: string): boolean {
+  return timingSafeEqual(digest(a), digest(b));
+}
+
 /** The signed-in account (or guest/system identity when Supabase is off). */
 export type AuthUser = {
   /** Supabase user id, or null for guest/system mode. */
@@ -116,7 +121,7 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
         'This server requires an access token. Send it in the x-openminutes-token header.',
       );
     }
-    if (!timingSafeEqual(digest(provided), digest(config.security.token))) {
+    if (!secureEquals(provided, config.security.token)) {
       return apiError(401, 'auth_invalid', 'The access token was rejected.');
     }
   }

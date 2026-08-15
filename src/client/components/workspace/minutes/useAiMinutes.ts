@@ -8,6 +8,7 @@ import {
 } from '~/client/lib/api';
 import { buildMarkdownDocxBlob } from '~/client/lib/minutesDocx';
 import { minutesExportName } from '~/client/lib/minutesExport';
+import { copyText, downloadBlob } from '~/client/lib/browser';
 
 export type AiTemplateState = {
   loading: boolean;
@@ -59,7 +60,7 @@ export function useAiMinutes(
   const copyAi = (template: string) => {
     const content = aiState[template]?.result?.content;
     if (!content) return;
-    void navigator.clipboard?.writeText(content);
+    void copyText(content);
     setCopiedId(template);
     setTimeout(() => setCopiedId((cur) => (cur === template ? null : cur)), 1500);
   };
@@ -68,12 +69,7 @@ export function useAiMinutes(
     const content = aiState[template]?.result?.content;
     if (!content) return;
     const blob = await buildMarkdownDocxBlob(content);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = minutesExportName(minutes, 'docx');
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(minutesExportName(minutes, 'docx'), blob);
   };
 
   return {

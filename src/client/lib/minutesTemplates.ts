@@ -1,4 +1,5 @@
 import type { MeetingMinutes, Point } from '~/shared/types';
+import { esc } from '~/shared/format';
 import { formatMs, languageLabel, speakerDisplayName } from '~/client/lib/format';
 
 export type MinutesTemplateId = 'compact' | 'formal';
@@ -23,13 +24,7 @@ export const MINUTES_TEMPLATES: {
 /** Marker used wherever the transcript did not yield a value the template needs. */
 export const PLACEHOLDER = '[to be confirmed]';
 
-export const esc = (value: string): string =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export { esc };
 
 /** Resolved participant + meta info shared by all export renderers. */
 export type MinutesDocument = {

@@ -1,7 +1,5 @@
-import { timingSafeEqual } from 'node:crypto';
-
 import { config, supabaseMode } from './config';
-import { authenticate, digest, tryAuthenticate } from './auth';
+import { authenticate, secureEquals, tryAuthenticate } from './auth';
 import { sharePasswordMatches, type StoredJob } from './jobs';
 import { verifySharePassword } from './supabaseStore';
 import { apiError } from './http';
@@ -34,7 +32,7 @@ export async function requireShareWrite(
   // Legacy shared-secret owner bypass (local mode only).
   if (!supabaseMode && config.security.token) {
     const provided = request.headers.get('x-openminutes-token');
-    if (provided && timingSafeEqual(digest(provided), digest(config.security.token))) {
+    if (provided && secureEquals(provided, config.security.token)) {
       return null;
     }
   }

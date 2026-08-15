@@ -5,13 +5,12 @@ import { hashSync } from 'bcryptjs';
 
 import type { Job, JobSummary, MeetingPart } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
-import { formatMs } from '~/shared/format';
 import { transcriptionService } from './transcription';
 import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
-import { readWavInfo, mergeSchedule, AudioConvertError } from './convert';
+import { readWavInfo, mergeSchedule, AudioConvertError, overlapMessage } from './convert';
 import { decodeOpusToWav, isOggOpusPath } from './opusDecode';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config, supabaseMode } from './config';
@@ -606,7 +605,7 @@ export async function runJob(id: string): Promise<void> {
       if (!part.autoOffset) {
         if (part.startOffsetMs < cursorMs) {
           throw new AudioConvertError(
-            `"${part.filename}" starts at ${formatMs(part.startOffsetMs)}, overlapping the previous section which ends at ${formatMs(cursorMs)}. Set its continue-at time to ${formatMs(cursorMs)} or later.`,
+            overlapMessage(part.startOffsetMs, cursorMs, part.filename),
             'overlap',
           );
         }
