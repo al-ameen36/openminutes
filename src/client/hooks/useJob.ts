@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { Job, Transcript } from '~/shared/types';
 import { isReady, useAuth } from '~/client/auth/session';
+import { pollUntilDone, syncJob } from '~/client/hooks/jobCache';
 import {
   deleteJob,
   deleteJobPart,
@@ -43,7 +44,7 @@ export function useDeleteJobPart(jobId: string | null) {
   return useMutation({
     mutationFn: (partId: string) => deleteJobPart(jobId!, partId),
     onSuccess: (job) => {
-      queryClient.setQueryData(['job', jobId], job);
+      syncJob(queryClient, jobId!, job);
       queryClient.invalidateQueries({ queryKey: ['jobs'] });
     },
   });
@@ -56,7 +57,7 @@ export function useRetimeJobPart(jobId: string | null) {
     mutationFn: ({ partId, startOffsetMs }: { partId: string; startOffsetMs: number }) =>
       retimeJobPart(jobId!, partId, startOffsetMs),
     onSuccess: (job) => {
-      queryClient.setQueryData(['job', jobId], job);
+      syncJob(queryClient, jobId!, job);
       queryClient.invalidateQueries({ queryKey: ['jobs'] });
     },
   });
@@ -68,14 +69,7 @@ export function useJob(jobId: string | null) {
     queryKey: ['job', jobId],
     queryFn: () => getJob(jobId!),
     enabled: Boolean(jobId) && isReady(auth),
-    refetchInterval: (query) => {
-      // A failed lookup (e.g. a 404 for a job that no longer exists) should
-      // not keep polling forever — nothing will change server-side.
-      if (query.state.error) return false;
-      const status = query.state.data?.status;
-      if (status === 'completed' || status === 'failed') return false;
-      return 1500;
-    },
+    refetchInterval: (query) => pollUntilDone(query.state.data?.status, Boolean(query.state.error)),
   });
 }
 
@@ -92,7 +86,7 @@ export function useSaveTranscript(jobId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (transcript: Transcript) => saveTranscript(jobId!, transcript),
-    onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
+    onSuccess: (job) => syncJob(queryClient, jobId!, job),
   });
 }
 
@@ -113,7 +107,7 @@ export function useRenameJob(jobId: string | null) {
         queryClient.setQueryData(['job', jobId], context.previous);
       }
     },
-    onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
+    onSuccess: (job) => syncJob(queryClient, jobId!, job),
   });
 }
 
@@ -122,7 +116,7 @@ export function useSaveSpeakerNames(jobId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (speakerNames: Record<string, string>) => saveSpeakerNames(jobId!, speakerNames),
-    onSuccess: (job) => queryClient.setQueryData(['job', jobId], job),
+    onSuccess: (job) => syncJob(queryClient, jobId!, job),
   });
 }
 

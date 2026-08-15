@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { getJobByShareToken, sharePasswordMatches } from '~/server/jobs';
-import { config, supabaseMode } from '~/server/config';
-import { verifySharePassword } from '~/server/supabaseStore';
+import { getJobByShareToken } from '~/server/jobs';
+import { config } from '~/server/config';
+import { sharedViewAccessOk } from '~/server/share';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
 import { apiError, shareNotFound } from '~/server/http';
 
@@ -11,7 +11,6 @@ export const Route = createFileRoute('/api/share/$token/verify')({
     handlers: {
       POST: async ({ params, request }) => {
         const limited = enforceRateLimit(
-          request,
           shareRateLimitKey(params.token, request),
           config.rateLimit.shareVerify,
         );
@@ -30,16 +29,13 @@ export const Route = createFileRoute('/api/share/$token/verify')({
           // treat as empty
         }
 
-        const locked = supabaseMode
-          ? Boolean(job.shareRequiresPassword)
-          : job.sharePasswordHash !== null;
-        if (!locked) {
+        // Unlocked links accept anything; verifying against a null hash would
+        // otherwise reject every password.
+        if (!(job.shareRequiresPassword ?? job.sharePasswordHash)) {
           return Response.json({ ok: true });
         }
 
-        const ok = supabaseMode
-          ? await verifySharePassword(params.token, password)
-          : sharePasswordMatches(job.sharePasswordHash!, password);
+        const ok = await sharedViewAccessOk(job, params.token, password);
         if (!ok) {
           return apiError(403, 'share_password_invalid', 'That password is incorrect.');
         }

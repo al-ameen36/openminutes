@@ -5,7 +5,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config } from './config';
 import { rememberOwnerToken } from './supabaseStore';
 import { apiError } from './http';
-import { enforceRateLimit, type RateLimitOptions } from './rateLimit';
+import { enforceRateLimit, userRateLimitKey, type RateLimitOptions } from './rateLimit';
+import { capMap } from './capMap';
 
 export function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest();
@@ -57,7 +58,7 @@ function jwtExpiry(token: string): number | null {
   }
 }
 
-const SYSTEM_USER: AuthUser = { id: null, email: null, token: null };
+export const SYSTEM_USER: AuthUser = { id: null, email: null, token: null };
 
 async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
   const cached = verifyCache.get(token);
@@ -78,10 +79,7 @@ async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
     user: verified,
     expiresAt: Math.min(expiresAt, Date.now() + VERIFY_TTL_MS),
   });
-  if (verifyCache.size > MAX_VERIFY_ENTRIES) {
-    const oldest = verifyCache.keys().next().value;
-    if (oldest !== undefined) verifyCache.delete(oldest);
-  }
+  capMap(verifyCache, MAX_VERIFY_ENTRIES);
   return verified;
 }
 
@@ -136,11 +134,10 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
 export async function authorize(
   request: Request,
   limits: RateLimitOptions,
-  keyFor: (ownerId: string | null) => string,
 ): Promise<AuthUser | Response> {
   const auth = await authenticate(request);
   if (auth instanceof Response) return auth;
-  const limited = enforceRateLimit(request, keyFor(auth.id), limits);
+  const limited = enforceRateLimit(userRateLimitKey(auth.id, request), limits);
   if (limited) return limited;
   return auth;
 }

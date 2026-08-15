@@ -182,28 +182,23 @@ async function writeMergedWav(
   totalBytes: number,
 ): Promise<void> {
   const ws = createWriteStream(outPath);
-  try {
-    const dataBytes = totalBytes - WAV_HEADER_BYTES;
-    ws.write(wavHeader(dataBytes, totalBytes));
+  const dataBytes = totalBytes - WAV_HEADER_BYTES;
+  ws.write(wavHeader(dataBytes, totalBytes));
 
-    for (const entry of schedule) {
-      if (entry.padBytes > 0) {
-        await pipeline(zeros(entry.padBytes), ws, { end: false });
-      }
-      await pipeline(
-        createReadStream(entry.path, {
-          start: entry.dataOffset,
-          end: entry.dataOffset + entry.dataBytes - 1,
-        }),
-        ws,
-        { end: false },
-      );
+  for (const entry of schedule) {
+    if (entry.padBytes > 0) {
+      await pipeline(zeros(entry.padBytes), ws, { end: false });
     }
-    ws.end();
-  } finally {
-    // Any early error above leaves a partially written file; the caller's
-    // cleanup unlinks outPath regardless.
+    await pipeline(
+      createReadStream(entry.path, {
+        start: entry.dataOffset,
+        end: entry.dataOffset + entry.dataBytes - 1,
+      }),
+      ws,
+      { end: false },
+    );
   }
+  ws.end();
 }
 
 /** A Readable of `length` bytes of digital silence (zeros). */

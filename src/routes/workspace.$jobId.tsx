@@ -16,6 +16,7 @@ import {
   useSaveSpeakerNames,
   useSaveTranscript,
 } from '~/client/hooks/useJob';
+import { withStructuredMinutes } from '~/client/hooks/jobCache';
 import { fetchStructuredMinutes } from '~/client/lib/api';
 import { titleFromFilename } from '~/client/lib/format';
 import { getAppConfig } from '~/server/appConfig';
@@ -102,7 +103,7 @@ function WorkspacePage() {
     mutationFn: (regenerate: boolean) => fetchStructuredMinutes(jobId, { regenerate }),
     onSuccess: (minutes) => {
       queryClient.setQueryData<Job>(['job', jobId], (old) =>
-        old ? { ...old, structuredMinutes: minutes, structuredMinutesStale: false } : old,
+        old ? withStructuredMinutes(old, minutes) : old,
       );
     },
   });

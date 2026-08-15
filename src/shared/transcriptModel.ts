@@ -35,7 +35,7 @@ export type Paragraph = {
 };
 
 /** Joins word text with its trailing punctuation, matching displayed text. */
-export function wordsToText(words: Pick<TranscriptWord, 'text' | 'punctuation'>[]): string {
+function wordsToText(words: Pick<TranscriptWord, 'text' | 'punctuation'>[]): string {
   return words.map((w) => w.text + (w.punctuation ?? '')).join(' ');
 }
 

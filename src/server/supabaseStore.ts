@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { StoredJob } from './jobs';
 import { normaliseParts } from './audioParts';
 import { config } from './config';
+import { capMap } from './capMap';
 
 /**
  * Server-side data access to the `jobs` Supabase table. Only ever used from
@@ -37,10 +38,7 @@ const ownerTokens = new Map<string, string>();
 
 export function rememberOwnerToken(ownerId: string, token: string): void {
   ownerTokens.set(ownerId, token);
-  if (ownerTokens.size > MAX_TOKENS) {
-    const oldest = ownerTokens.keys().next().value;
-    if (oldest !== undefined) ownerTokens.delete(oldest);
-  }
+  capMap(ownerTokens, MAX_TOKENS);
 }
 
 function ownerToken(ownerId: string): string | null {
@@ -205,7 +203,7 @@ export async function getSharedJob(token: string): Promise<Record<string, unknow
     console.error('[supabase] get_shared_job:', error.message);
     return null;
   }
-  return (data as Record<string, unknown> | null) ?? null;
+  return data as Record<string, unknown> | null;
 }
 
 /** Share-password check against the row's bcrypt hash, in SQL. */
@@ -236,7 +234,7 @@ export async function writeSharedJob(
     console.error('[supabase] write_shared_job:', error.message);
     return null;
   }
-  return (data as Record<string, unknown> | null) ?? null;
+  return data as Record<string, unknown> | null;
 }
 
 /** The public share shape from a shared-job RPC result. Local paths and

@@ -15,7 +15,6 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
     handlers: {
       POST: async ({ params, request }) => {
         const limited = enforceRateLimit(
-          request,
           shareRateLimitKey(params.token, request),
           config.rateLimit.shareStructuredMinutes,
         );
@@ -27,7 +26,7 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
         }
 
         const denied = await requireShareWrite(request, job, params.token);
-        if (denied) return denied;
+        if (denied instanceof Response) return denied;
 
         const regenerate = await readRegenerateFlag(request);
 

@@ -9,7 +9,6 @@ import { pipeline } from 'node:stream/promises';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError } from '~/server/http';
-import { userRateLimitKey } from '~/server/rateLimit';
 import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
 
 /**
@@ -23,9 +22,7 @@ export const Route = createFileRoute('/api/transcribe/part')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await authorize(request, config.rateLimit.upload, (id) =>
-          userRateLimitKey(id, request),
-        );
+        const auth = await authorize(request, config.rateLimit.upload);
         if (auth instanceof Response) return auth;
 
         const uploadId = request.headers.get('x-openminutes-upload-id');

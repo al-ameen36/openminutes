@@ -56,7 +56,11 @@ describe('requireShareWrite (account gate)', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
     });
-    expect(await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok')).toBeNull();
+    expect(await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok')).toEqual({
+      id: null,
+      email: null,
+      token: null,
+    });
   });
 
   it('still enforces the link password when account auth is off', async () => {
@@ -70,8 +74,8 @@ describe('requireShareWrite (account gate)', () => {
       job({ sharePasswordHash: localShareHash('s3cret') }),
       'tok',
     );
-    expect(res).not.toBeNull();
-    expect((await res!.json()).error.code).toBe('share_password_required');
+    expect(res).toBeInstanceOf(Response);
+    expect((await (res as Response).json()).error.code).toBe('share_password_required');
   });
 
   it('demands a signed-in account for shared edits when Supabase auth is enabled', async () => {
@@ -85,9 +89,9 @@ describe('requireShareWrite (account gate)', () => {
       headers: { 'Content-Type': 'application/json', 'x-share-password': 's3cret' },
     });
     const res = await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok');
-    expect(res).not.toBeNull();
-    expect(res!.status).toBe(401);
-    expect((await res!.json()).error.code).toBe('auth_required');
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(401);
+    expect((await (res as Response).json()).error.code).toBe('auth_required');
   });
 });
 

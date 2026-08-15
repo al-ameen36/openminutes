@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError } from '~/server/http';
-import { userRateLimitKey } from '~/server/rateLimit';
 import { createPayment, FlutterwaveError } from '~/server/flutterwave';
 import { createPendingPayment, getFxRate, minutesForUsd, nairaAmountFor } from '~/server/billing';
 
@@ -22,9 +21,7 @@ export const Route = createFileRoute('/api/billing/checkout')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await authorize(request, config.rateLimit.billing, (id) =>
-          userRateLimitKey(id, request),
-        );
+        const auth = await authorize(request, config.rateLimit.billing);
         if (auth instanceof Response) return auth;
 
         if (!config.flutterwave.enabled) {

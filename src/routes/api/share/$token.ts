@@ -120,7 +120,7 @@ async function handleWrite(
   if (!job) return shareNotFound();
 
   const denied = await requireShareWrite(request, job, token);
-  if (denied) return denied;
+  if (denied instanceof Response) return denied;
 
   return run(job);
 }

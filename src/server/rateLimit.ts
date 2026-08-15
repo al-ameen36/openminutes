@@ -8,6 +8,8 @@
  * an absolute ceiling across a fleet of instances.
  */
 
+import { capMap } from './capMap';
+
 type Bucket = { count: number; windowStart: number };
 
 const buckets = new Map<string, Bucket>();
@@ -32,10 +34,7 @@ export function checkRateLimit(
   const bucket = buckets.get(key);
   if (!bucket || bucket.windowStart + windowMs <= now) {
     buckets.set(key, { count: 1, windowStart: now });
-    if (buckets.size > MAX_BUCKETS) {
-      const oldest = buckets.keys().next().value;
-      if (oldest !== undefined) buckets.delete(oldest);
-    }
+    capMap(buckets, MAX_BUCKETS);
     return { allowed: true };
   }
   if (bucket.count < limit) {
@@ -62,11 +61,7 @@ export function shareRateLimitKey(token: string, request: Request): string {
  * Enforces a rate limit, returning a 429 Response when the caller is over the
  * cap, or null to let the request proceed. A limit of 0 disables the limiter.
  */
-export function enforceRateLimit(
-  request: Request,
-  key: string,
-  options: RateLimitOptions,
-): Response | null {
+export function enforceRateLimit(key: string, options: RateLimitOptions): Response | null {
   if (options.limit <= 0) return null;
   const result = checkRateLimit(key, options);
   if (result.allowed) return null;

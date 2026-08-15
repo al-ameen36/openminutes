@@ -12,12 +12,11 @@ export { formatBytes, formatMs };
 /** 62000 -> "00:01:02" — the value format for <input type="time">. */
 export function msToTimeInput(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return '00:00:00';
-  const sign = ms < 0 ? '-' : '';
-  const total = Math.floor(Math.abs(ms) / 1000);
+  const total = Math.floor(ms / 1000);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  return `${sign}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 /** "01:02" or "01:02:03" -> milliseconds, or null when unparseable. */

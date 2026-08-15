@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Job, Transcript } from '~/shared/types';
+import { pollUntilDone, withStructuredMinutes } from '~/client/hooks/jobCache';
 import {
   fetchStructuredMinutesShared,
-  generateAiMinutesShared,
   getSharedJob,
   renameJobShared,
   saveSpeakerNamesShared,
@@ -17,13 +17,9 @@ export function useSharedJob(shareToken: string) {
     queryKey: ['share', shareToken],
     queryFn: () => getSharedJob(shareToken),
     refetchInterval: (query) => {
-      if (query.state.error) return false;
-      const job = query.state.data?.job;
       // A null job means the link is password-locked; there's nothing to poll.
-      if (!job) return false;
-      const status = job.status;
-      if (status === 'completed' || status === 'failed') return false;
-      return 1500;
+      if (!query.state.data?.job) return false;
+      return pollUntilDone(query.state.data.job.status, Boolean(query.state.error));
     },
   });
 }
@@ -73,12 +69,6 @@ export function useSaveSpeakersShared(shareToken: string) {
   });
 }
 
-export function useGenerateAiMinutesShared(shareToken: string) {
-  return useMutation({
-    mutationFn: (template: string) => generateAiMinutesShared(shareToken, template),
-  });
-}
-
 export function useGenerateStructuredMinutesShared(shareToken: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -86,14 +76,7 @@ export function useGenerateStructuredMinutesShared(shareToken: string) {
     onSuccess: (minutes) => {
       queryClient.setQueryData<SharedJobResponse>(['share', shareToken], (old) => {
         if (!old?.job) return old;
-        return {
-          ...old,
-          job: {
-            ...old.job,
-            structuredMinutes: minutes,
-            structuredMinutesStale: false,
-          },
-        };
+        return { ...old, job: withStructuredMinutes(old.job, minutes) };
       });
     },
   });

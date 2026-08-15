@@ -33,15 +33,12 @@ describe('checkRateLimit', () => {
 
 describe('enforceRateLimit', () => {
   it('returns null while under the cap', () => {
-    expect(
-      enforceRateLimit(new Request('https://x.test'), 'user:under', { ...options, limit: 5 }),
-    ).toBeNull();
+    expect(enforceRateLimit('user:under', { ...options, limit: 5 })).toBeNull();
   });
 
   it('returns a 429 with Retry-After when capped', async () => {
-    const req = new Request('https://x.test');
-    enforceRateLimit(req, 'user:capped', { ...options, limit: 1 });
-    const response = enforceRateLimit(req, 'user:capped', { ...options, limit: 1 });
+    enforceRateLimit('user:capped', { ...options, limit: 1 });
+    const response = enforceRateLimit('user:capped', { ...options, limit: 1 });
     expect(response?.status).toBe(429);
     expect(response?.headers.get('retry-after')).toBeTruthy();
     const body = await response!.json();
@@ -49,8 +46,7 @@ describe('enforceRateLimit', () => {
   });
 
   it('passes everything through when the limit is 0', () => {
-    const req = new Request('https://x.test');
-    expect(enforceRateLimit(req, 'user:disabled', { ...options, limit: 0 })).toBeNull();
+    expect(enforceRateLimit('user:disabled', { ...options, limit: 0 })).toBeNull();
   });
 });
 

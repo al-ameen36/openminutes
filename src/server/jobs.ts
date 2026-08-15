@@ -152,13 +152,7 @@ function sweepKeepFiles(): Set<string> {
   return keep;
 }
 
-/** Persists any in-memory job change that didn't go through createJob/patch. */
-export function markDirty(id: string): void {
-  persist(id);
-}
-
-/**
- * Creates a meeting/workspace from one or more staged audio parts. Callers
+/** Creates a meeting/workspace from one or more staged audio parts. Callers
  * stage each part (streamed body in legacy mode, storage download in Supabase
  * mode) and provide its timeline offset; transcription starts separately via
  * `runJob`.
@@ -182,7 +176,7 @@ export function createJob(input: {
     structuredMinutesStale: false,
     shareToken: null,
     sharePasswordHash: null,
-    audios: input.parts.map((part) => ({ ...part, durationMs: part.durationMs ?? null })),
+    audios: input.parts.map((part) => ({ ...part })),
     transcript: null,
     transcriptEdits: [],
     error: null,
@@ -677,7 +671,6 @@ export async function runJob(id: string): Promise<void> {
     // it, so mark it non-retryable.
     const invalidAudio = error instanceof AudioConvertError;
     const overlap = invalidAudio && error.code === 'overlap';
-    const unavailable = error instanceof TranscriptionUnavailableError;
     patch(id, {
       status: 'failed',
       error: {
@@ -685,17 +678,20 @@ export async function runJob(id: string): Promise<void> {
           ? 'overlapping_parts'
           : invalidAudio
             ? 'invalid_audio'
-            : unavailable
-              ? 'transcription_unavailable'
-              : error instanceof TranscriptionFailedError
-                ? error.code
-                : 'transcription_failed',
+            : error instanceof TranscriptionUnavailableError ||
+                error instanceof TranscriptionFailedError
+              ? error.code
+              : 'transcription_failed',
         message: overlap
           ? `The recordings overlap on the timeline. ${error.message}`
           : invalidAudio
             ? 'One of the recordings does not appear to be playable audio. Please upload recordings in a supported format.'
             : error.message,
-        retryable: !invalidAudio,
+        retryable:
+          error instanceof TranscriptionUnavailableError ||
+          error instanceof TranscriptionFailedError
+            ? error.retryable
+            : !invalidAudio,
       },
     });
   } finally {
@@ -755,7 +751,7 @@ export function toPublicJob(job: StoredJob): PublicJob {
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     audios: job.audios.map((part) => toPublicPart(part)),
-    shareEnabled: job.shareToken !== null,
-    shareRequiresPassword: job.sharePasswordHash !== null,
+    shareEnabled: job.shareEnabled ?? job.shareToken !== null,
+    shareRequiresPassword: job.shareRequiresPassword ?? job.sharePasswordHash !== null,
   };
 }

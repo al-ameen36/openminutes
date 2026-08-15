@@ -267,12 +267,10 @@ export class SpeechmaticsService {
       metadata?: { transcription_config?: { language?: string } };
       results?: SpeechmaticsResult[];
     };
+    const results = data.results ?? [];
 
-    const segments = this.normalise(data.results ?? []);
-    const lastEndMs = (data.results ?? []).reduce(
-      (max, r) => Math.max(max, (r.end_time ?? 0) * 1000),
-      0,
-    );
+    const segments = normaliseSegments(results);
+    const lastEndMs = results.reduce((max, r) => Math.max(max, (r.end_time ?? 0) * 1000), 0);
 
     return {
       durationMs: lastEndMs > 0 ? Math.round(lastEndMs) : null,
@@ -280,11 +278,6 @@ export class SpeechmaticsService {
       segments,
       source: 'speechmatics',
     };
-  }
-
-  /** @see normaliseSegments */
-  private normalise(results: SpeechmaticsResult[]): TranscriptSegment[] {
-    return normaliseSegments(results);
   }
 
   /**

@@ -28,14 +28,6 @@ export function getToken(): string | null {
   }
 }
 
-export function setToken(token: string): void {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    // Storage unavailable — the next request will fail with auth_required.
-  }
-}
-
 function authHeaders(): Record<string, string> {
   const sessionToken = getAccessToken();
   if (sessionToken) return { Authorization: `Bearer ${sessionToken}` };
@@ -63,11 +55,20 @@ async function readError(res: Response): Promise<never> {
   );
 }
 
-/** fetch + readError + parse as JSON. */
-async function jsonRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, init);
   if (!res.ok) await readError(res);
-  return (await res.json()) as T;
+  return res;
+}
+
+/** fetch + readError + parse as JSON. */
+async function jsonRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await send(path, init)).json() as T;
+}
+
+/** Bodyless request; the server may respond with an empty body. */
+async function request(path: string, init: RequestInit = {}): Promise<void> {
+  await send(path, init);
 }
 
 /** Sends a JSON body to a job-style resource (owner or share) and parses the result. */
@@ -139,7 +140,7 @@ export async function createMeetingFromParts(
     }
   }
 
-  const res = await fetch('/api/transcribe/batch', {
+  const data = await jsonRequest<{ jobId?: string }>('/api/transcribe/batch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({
@@ -148,8 +149,6 @@ export async function createMeetingFromParts(
       parts: manifest,
     }),
   });
-  if (!res.ok) await readError(res);
-  const data = (await res.json()) as { jobId?: string };
   if (!data.jobId) throw new ApiError('missing_job', 'No job was returned.');
   return { jobId: data.jobId };
 }
@@ -249,50 +248,41 @@ function uploadToStorage(
 }
 
 export async function getJob(jobId: string): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+  return jsonRequest<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, {
     headers: authHeaders(),
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export async function listJobs(): Promise<JobSummary[]> {
-  const res = await fetch('/api/jobs', {
+  const data = await jsonRequest<{ jobs?: JobSummary[] }>('/api/jobs', {
     headers: authHeaders(),
   });
-  if (!res.ok) await readError(res);
-  const data = (await res.json()) as { jobs?: JobSummary[] };
   return data.jobs ?? [];
 }
 
 export async function retryTranscription(jobId: string): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
+  return jsonRequest<Job>(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {
     method: 'POST',
     headers: authHeaders(),
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 export async function deleteJob(jobId: string): Promise<void> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+  await request(`/api/jobs/${encodeURIComponent(jobId)}`, {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  if (!res.ok) await readError(res);
 }
 
 /** Removes one audio part from a meeting; the timeline is re-transcribed. */
 export async function deleteJobPart(jobId: string, partId: string): Promise<Job> {
-  const res = await fetch(
+  return jsonRequest<Job>(
     `/api/jobs/${encodeURIComponent(jobId)}/parts/${encodeURIComponent(partId)}`,
     {
       method: 'DELETE',
       headers: authHeaders(),
     },
   );
-  if (!res.ok) await readError(res);
-  return (await res.json()) as Job;
 }
 
 /** Moves a part to a new start time; every part after it shifts along too. */
@@ -403,21 +393,18 @@ export type SharedJobResponse = {
 
 /** Public read of a workspace via its share link. */
 export async function getSharedJob(shareToken: string): Promise<SharedJobResponse> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+  return jsonRequest<SharedJobResponse>(`/api/share/${encodeURIComponent(shareToken)}`, {
     headers: shareHeaders(shareToken),
   });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as SharedJobResponse;
 }
 
 /** Confirms a share password and remembers it for the session. */
 export async function verifySharePassword(shareToken: string, password: string): Promise<void> {
-  const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}/verify`, {
+  await request(`/api/share/${encodeURIComponent(shareToken)}/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   });
-  if (!res.ok) await readError(res);
   setSharePassword(shareToken, password);
 }
 
@@ -506,9 +493,7 @@ export async function setShareConfig(
 export type { BillingSnapshot };
 
 export async function getBilling(): Promise<BillingSnapshot> {
-  const res = await fetch('/api/billing', { headers: authHeaders() });
-  if (!res.ok) await readError(res);
-  return (await res.json()) as BillingSnapshot;
+  return jsonRequest<BillingSnapshot>('/api/billing', { headers: authHeaders() });
 }
 
 export type CheckoutResult = {

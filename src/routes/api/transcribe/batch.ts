@@ -9,7 +9,6 @@ import { assertCredits } from '~/server/billing';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
 import { apiError } from '~/server/http';
-import { userRateLimitKey } from '~/server/rateLimit';
 import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
 import type { StoredPart } from '~/server/audioParts';
 
@@ -27,9 +26,7 @@ export const Route = createFileRoute('/api/transcribe/batch')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await authorize(request, config.rateLimit.transcribe, (id) =>
-          userRateLimitKey(id, request),
-        );
+        const auth = await authorize(request, config.rateLimit.transcribe);
         if (auth instanceof Response) return auth;
 
         const denied = await assertCredits(auth.id ?? '', 1);

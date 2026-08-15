@@ -5,15 +5,12 @@ import { assertCredits } from '~/server/billing';
 import { getJobForUser, retryJob, toPublicJob } from '~/server/jobs';
 import { config } from '~/server/config';
 import { apiError, notFound } from '~/server/http';
-import { userRateLimitKey } from '~/server/rateLimit';
 
 export const Route = createFileRoute('/api/jobs/$jobId/retry')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const auth = await authorize(request, config.rateLimit.retry, (id) =>
-          userRateLimitKey(id, request),
-        );
+        const auth = await authorize(request, config.rateLimit.retry);
         if (auth instanceof Response) return auth;
 
         const denied = await assertCredits(auth.id ?? '', 1);

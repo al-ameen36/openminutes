@@ -5,15 +5,12 @@ import { getJobForUser } from '~/server/jobs';
 import { runStructuredMinutes } from '~/server/jobActions';
 import { config } from '~/server/config';
 import { notFound, readRegenerateFlag } from '~/server/http';
-import { userRateLimitKey } from '~/server/rateLimit';
 
 export const Route = createFileRoute('/api/jobs/$jobId/structured-minutes')({
   server: {
     handlers: {
       POST: async ({ params, request }) => {
-        const auth = await authorize(request, config.rateLimit.structuredMinutes, (id) =>
-          userRateLimitKey(id, request),
-        );
+        const auth = await authorize(request, config.rateLimit.structuredMinutes);
         if (auth instanceof Response) return auth;
 
         const job = await getJobForUser(params.jobId, auth.id);
