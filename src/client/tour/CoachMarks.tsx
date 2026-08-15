@@ -93,7 +93,7 @@ export function CoachMarks({
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [step]);
+  }, [step, onStepChange]);
 
   // Keep the spotlight glued to the target while the page scrolls/resizes.
   useEffect(() => {
