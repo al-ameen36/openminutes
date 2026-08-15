@@ -1,4 +1,4 @@
-import type { MeetingMinutes, Transcript } from '~/shared/types';
+import type { MeetingMinutes, Transcript, TranscriptChange } from '~/shared/types';
 import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
 import { listAiTemplates } from './templates';
 import { apiError, notTranscribed } from './http';
@@ -20,6 +20,8 @@ export type ActionResult<T> = { ok: true; value: T } | { ok: false; response: Re
 /** Body accepted by the owner and shared PATCH handlers. */
 export type PatchBody = {
   transcript?: Transcript;
+  /** The exact word change behind `transcript`, recorded on the edit history. */
+  transcriptChange?: TranscriptChange;
   title?: string;
   speakerNames?: Record<string, string>;
 };
@@ -29,6 +31,7 @@ export type PatchChanges = {
   title?: string;
   speakerNames?: Record<string, string>;
   transcript?: Transcript;
+  transcriptChange?: TranscriptChange;
 };
 
 /**
@@ -83,6 +86,26 @@ export function validatePatch(
     changes.transcript = body.transcript;
   }
 
+  if (body.transcriptChange != null) {
+    const change = body.transcriptChange;
+    if (
+      !Array.isArray(change.covered) ||
+      !Array.isArray(change.before) ||
+      typeof change.after !== 'string' ||
+      change.covered.length === 0
+    ) {
+      return {
+        ok: false,
+        response: apiError(
+          400,
+          'invalid_body',
+          'transcriptChange must include a non-empty covered range, the replaced words, and the replacement text.',
+        ),
+      };
+    }
+    changes.transcriptChange = change;
+  }
+
   return { ok: true, value: changes };
 }
 
@@ -108,13 +131,16 @@ export function patchJob(
     };
   }
 
-  const { title, speakerNames, transcript } = validated.value;
+  const { title, speakerNames, transcript, transcriptChange } = validated.value;
   let updated = false;
   if (title !== undefined && updateJobTitle(job.id, title)) updated = true;
   if (speakerNames !== undefined) {
     if (updateSpeakerNames(job.id, speakerNames)) updated = true;
   }
-  if (transcript !== undefined && updateJobTranscript(job.id, transcript, editedBy)) {
+  if (
+    transcript !== undefined &&
+    updateJobTranscript(job.id, transcript, editedBy, transcriptChange)
+  ) {
     updated = true;
   }
 

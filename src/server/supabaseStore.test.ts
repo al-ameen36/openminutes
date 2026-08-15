@@ -10,7 +10,18 @@ const job: StoredJob = {
   status: 'completed',
   speakerNames: { S1: 'Ada' },
   transcript: null,
-  transcriptEdits: [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }],
+  originalTranscript: null,
+  transcriptEdits: [
+    {
+      by: 'ada@example.com',
+      at: '2026-01-03T00:00:00.000Z',
+      change: {
+        covered: [{ segment: 0, word: 2 }],
+        before: [{ text: 'Wrangling', confidence: 0.92 }],
+        after: 'Meeting',
+      },
+    },
+  ],
   structuredMinutes: null,
   structuredMinutesStale: false,
   shareToken: 'share-tok',
@@ -47,6 +58,48 @@ describe('job row serialization', () => {
     expect(row.data.id).toBe('job-1');
   });
 
+  it('round-trips the pristine transcript and edit history through a row', () => {
+    const transcript = {
+      id: 'job-1',
+      language: 'en',
+      durationMs: 60_000,
+      source: 'mock' as const,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      segments: [
+        {
+          startMs: 0,
+          endMs: 4000,
+          speaker: 'S1',
+          text: 'Meeting today.',
+          words: [
+            { text: 'Meeting', confidence: 0.95 },
+            { text: 'today.', confidence: 0.9, punctuation: '.' },
+          ],
+        },
+      ],
+    };
+    const edited = {
+      ...job,
+      transcript,
+      originalTranscript: transcript,
+      transcriptEdits: [
+        {
+          by: 'ada@example.com',
+          at: '2026-01-03T00:00:00.000Z',
+          change: {
+            covered: [{ segment: 0, word: 2 }],
+            before: [{ text: 'Wrangling', confidence: 0.92 }],
+            after: 'Meeting',
+          },
+        },
+      ],
+    };
+    const rebuilt = rowToJob(jobToRow(edited));
+    expect(rebuilt.transcript).toEqual(transcript);
+    expect(rebuilt.originalTranscript).toEqual(transcript);
+    expect(rebuilt.transcriptEdits).toEqual(edited.transcriptEdits);
+  });
+
   it('round-trips a job through a row', () => {
     const rebuilt = rowToJob(jobToRow(job));
     expect(rebuilt.id).toBe(job.id);
@@ -57,7 +110,8 @@ describe('job row serialization', () => {
     expect(rebuilt.audios[0].filename).toBe(job.audios[0].filename);
     expect(rebuilt.audios[0].durationMs).toBe(job.audios[0].durationMs);
     expect(rebuilt.audios[0].startOffsetMs).toBe(0);
-    // Transcript edit history survives a row round-trip.
+    // Transcript edit history (including the word change detail) survives a
+    // row round-trip.
     expect(rebuilt.transcriptEdits).toEqual(job.transcriptEdits);
     // Stage path is never persisted, so it comes back empty.
     expect(rebuilt.audios[0].filePath).toBe('');

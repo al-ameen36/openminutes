@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Eye, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 
-import type { Transcript } from '~/shared/types';
+import type { Transcript, TranscriptWord } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { cn, titleFromFilename } from '~/client/lib/format';
@@ -103,9 +103,17 @@ function SharePage() {
     (covered: { segment: number; word: number }[], text: string) => {
       if (requireSignIn()) return;
       if (!transcript || covered.length === 0) return;
+      // Capture the exact words being replaced so the edit is reversible and
+      // the pristine transcript stays reconstructible.
+      const before: TranscriptWord[] = [];
+      for (const c of covered) {
+        const word = transcript.segments[c.segment]?.words[c.word];
+        if (!word) return;
+        before.push(word);
+      }
       const updated = applyCorrectedWords(transcript, covered, text);
       setTranscript(updated);
-      save.mutate(updated);
+      save.mutate({ transcript: updated, change: { covered, before, after: text } });
     },
     [transcript, save, requireSignIn],
   );

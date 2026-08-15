@@ -25,6 +25,7 @@ function job(overrides: Partial<StoredJob> = {}): StoredJob {
     status: 'completed',
     speakerNames: {},
     transcript: null,
+    originalTranscript: null,
     transcriptEdits: [],
     structuredMinutes: null,
     structuredMinutesStale: false,

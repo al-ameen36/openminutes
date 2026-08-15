@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { Job, Transcript } from '~/shared/types';
+import type { Job, Transcript, TranscriptChange } from '~/shared/types';
 import { pollUntilDone, withStructuredMinutes } from '~/client/hooks/jobCache';
 import {
   fetchStructuredMinutesShared,
@@ -47,7 +47,8 @@ export function useUnlockShare(shareToken: string) {
 export function useSaveTranscriptShared(shareToken: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (transcript: Transcript) => saveTranscriptShared(shareToken, transcript),
+    mutationFn: ({ transcript, change }: { transcript: Transcript; change?: TranscriptChange }) =>
+      saveTranscriptShared(shareToken, transcript, change),
     onSuccess: (job) => setSharedJob(queryClient, shareToken, job),
   });
 }

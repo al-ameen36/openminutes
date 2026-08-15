@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
-import type { Job, Transcript } from '~/shared/types';
+import type { Job, Transcript, TranscriptWord } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { isReady, useRequireAuth } from '~/client/auth/session';
@@ -140,9 +140,17 @@ function WorkspacePage() {
   const correctWords = useCallback(
     (covered: { segment: number; word: number }[], text: string) => {
       if (!transcript || covered.length === 0) return;
+      // Capture the exact words being replaced so the edit is reversible and
+      // the pristine transcript stays reconstructible.
+      const before: TranscriptWord[] = [];
+      for (const c of covered) {
+        const word = transcript.segments[c.segment]?.words[c.word];
+        if (!word) return;
+        before.push(word);
+      }
       const updated = applyCorrectedWords(transcript, covered, text);
       setTranscript(updated);
-      save.mutate(updated);
+      save.mutate({ transcript: updated, change: { covered, before, after: text } });
     },
     [transcript, save],
   );

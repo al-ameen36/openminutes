@@ -1,4 +1,4 @@
-import type { Job, JobSummary, Transcript } from '~/shared/types';
+import type { Job, JobSummary, Transcript, TranscriptChange } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
 import type { BillingSnapshot } from '~/shared/billing';
 import { fileExtension } from '~/client/lib/format';
@@ -384,9 +384,14 @@ export async function retimeJobPart(
   );
 }
 
-export async function saveTranscript(jobId: string, transcript: Transcript): Promise<Job> {
+export async function saveTranscript(
+  jobId: string,
+  transcript: Transcript,
+  transcriptChange?: TranscriptChange,
+): Promise<Job> {
   return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, 'PATCH', authHeaders(), {
     transcript,
+    ...(transcriptChange ? { transcriptChange } : {}),
   });
 }
 
@@ -496,6 +501,7 @@ export async function verifySharePassword(shareToken: string, password: string):
 export async function saveTranscriptShared(
   shareToken: string,
   transcript: Transcript,
+  transcriptChange?: TranscriptChange,
 ): Promise<Job> {
   return jobMutation<Job>(
     `/api/share/${encodeURIComponent(shareToken)}`,
@@ -503,6 +509,7 @@ export async function saveTranscriptShared(
     shareHeaders(shareToken),
     {
       transcript,
+      ...(transcriptChange ? { transcriptChange } : {}),
     },
   );
 }

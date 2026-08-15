@@ -3,7 +3,7 @@ import { unlink, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { hashSync } from 'bcryptjs';
 
-import type { Job, JobSummary, MeetingPart } from '~/shared/types';
+import type { Job, JobSummary, MeetingPart, TranscriptChange } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
 import { transcriptionService } from './transcription';
 import {
@@ -123,6 +123,7 @@ function finalizeRestored(restored: StoredJob): StoredJob {
     job.structuredMinutes = null;
     job.structuredMinutesStale = false;
   }
+  if (job.originalTranscript === undefined) job.originalTranscript = null;
   if (job.transcriptEdits === undefined) job.transcriptEdits = [];
   if (job.shareToken === undefined || job.sharePasswordHash === undefined) {
     job.shareToken = null;
@@ -188,6 +189,7 @@ export function createJob(input: {
     sharePasswordHash: null,
     audios: input.parts.map((part) => ({ ...part })),
     transcript: null,
+    originalTranscript: null,
     transcriptEdits: [],
     error: null,
     createdAt: now,
@@ -357,21 +359,32 @@ function jobSummary(job: StoredJob): JobSummary {
 const TRANSCRIPT_EDIT_HISTORY_LIMIT = 100;
 
 /** Replaces the transcript of a completed job (used for user corrections),
- * recording who made the change and when. */
+ * recording who made the change, when, and (when captured) the exact words
+ * replaced. The pristine pre-edit transcript is preserved once as
+ * `originalTranscript` — lazily on the first edit for jobs completed before
+ * capture existed, since the transcript currently on the job is the original
+ * if it has never been edited. */
 export function updateJobTranscript(
   id: string,
   transcript: Job['transcript'],
   editedBy?: string | null,
+  change?: TranscriptChange,
 ): boolean {
   const job = jobs.get(id);
   if (!job || job.status !== 'completed' || !transcript) return false;
+  if (!job.originalTranscript && job.transcript) job.originalTranscript = job.transcript;
   job.transcript = transcript;
   // A corrected transcript invalidates whatever structured minutes exist.
   if (job.structuredMinutes) job.structuredMinutesStale = true;
-  job.transcriptEdits = [
-    { by: editedBy ?? null, at: new Date().toISOString() },
-    ...(job.transcriptEdits ?? []),
-  ].slice(0, TRANSCRIPT_EDIT_HISTORY_LIMIT);
+  const entry: Job['transcriptEdits'][number] = {
+    by: editedBy ?? null,
+    at: new Date().toISOString(),
+  };
+  if (change) entry.change = change;
+  job.transcriptEdits = [entry, ...(job.transcriptEdits ?? [])].slice(
+    0,
+    TRANSCRIPT_EDIT_HISTORY_LIMIT,
+  );
   job.updatedAt = new Date().toISOString();
   persist(job.id);
   return true;
@@ -464,9 +477,11 @@ export function removeJobPart(id: string, partId: string): StoredJob | null {
   return job;
 }
 
-/** A timeline change discards transcript edits and stales generated minutes. */
+/** A timeline change discards the transcript (and its history — the next
+ * transcription produces a fresh original) and stales generated minutes. */
 function invalidateTranscript(job: StoredJob): void {
   job.transcript = null;
+  job.originalTranscript = null;
   job.transcriptEdits = [];
   if (job.structuredMinutes) job.structuredMinutesStale = true;
   job.status = 'queued';
@@ -557,7 +572,13 @@ export async function runJob(id: string): Promise<void> {
   const job = getJob(id);
   if (!job) return;
 
-  patch(id, { status: 'queued', error: null, transcript: null, transcriptEdits: [] });
+  patch(id, {
+    status: 'queued',
+    error: null,
+    transcript: null,
+    originalTranscript: null,
+    transcriptEdits: [],
+  });
   const cleaned: string[] = [];
   try {
     // Resolve each part and lay the meeting timeline out in order: parts with
@@ -646,16 +667,20 @@ export async function runJob(id: string): Promise<void> {
       mimeType: null,
     });
 
+    // The provider output is the pristine transcript, kept for later use once
+    // a correction overwrites `transcript`.
+    const transcript = {
+      id: job.id,
+      language: result.language,
+      durationMs: result.durationMs,
+      segments: result.segments,
+      source: result.source,
+      createdAt: new Date().toISOString(),
+    };
     patch(id, {
       status: 'completed',
-      transcript: {
-        id: job.id,
-        language: result.language,
-        durationMs: result.durationMs,
-        segments: result.segments,
-        source: result.source,
-        createdAt: new Date().toISOString(),
-      },
+      transcript,
+      originalTranscript: transcript,
       audios: job.audios.map((part) => ({
         ...part,
         durationMs: partDurations.get(part.id) ?? part.durationMs,
@@ -738,7 +763,10 @@ export async function retryJob(id: string): Promise<boolean> {
 
 /** Owner id never leaves the server: the same shape is served to owners and
  * over share links, so it must not leak the account that owns the workspace. */
-export type PublicJob = Omit<Job, 'audios' | 'sharePasswordHash' | 'ownerId'> & {
+export type PublicJob = Omit<
+  Job,
+  'audios' | 'sharePasswordHash' | 'ownerId' | 'originalTranscript'
+> & {
   audios: MeetingPart[];
   /** True when link sharing is enabled for this job. */
   shareEnabled: boolean;

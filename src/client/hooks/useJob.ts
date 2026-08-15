@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import type { Job, Transcript } from '~/shared/types';
+import type { Job, Transcript, TranscriptChange } from '~/shared/types';
 import { isReady, useAuth } from '~/client/auth/session';
 import { pollUntilDone, syncJob } from '~/client/hooks/jobCache';
 import {
@@ -85,7 +85,8 @@ export function useRetryJob(jobId: string | null) {
 export function useSaveTranscript(jobId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (transcript: Transcript) => saveTranscript(jobId!, transcript),
+    mutationFn: ({ transcript, change }: { transcript: Transcript; change?: TranscriptChange }) =>
+      saveTranscript(jobId!, transcript, change),
     onSuccess: (job) => syncJob(queryClient, jobId!, job),
   });
 }

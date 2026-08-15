@@ -26,12 +26,27 @@ export type Transcript = {
   createdAt: string;
 };
 
-/** One user correction to a transcript: who changed it and when. */
+/** One user correction to a transcript: what was replaced, and when. */
+export type TranscriptChange = {
+  /** The words the correction replaced, by their segment/word coordinates. */
+  covered: { segment: number; word: number }[];
+  /** The exact original words that were replaced (kept so the change is
+   * reversible and the provider's output can be reconstructed). */
+  before: TranscriptWord[];
+  /** The replacement text the user typed. */
+  after: string;
+};
+
+/** One user correction to a transcript: who changed it, when, and (when the
+ * client captured it) the exact word change. */
 export type TranscriptEdit = {
   /** When the edit happened (ISO timestamp). */
   at: string;
   /** The editor's account email, or null when unknown (guest/legacy mode). */
   by: string | null;
+  /** The exact words replaced and the replacement text. Missing on edits
+   * recorded before change capture existed. */
+  change?: TranscriptChange;
 };
 
 export type JobStatus = 'queued' | 'transcribing' | 'completed' | 'failed';
@@ -87,6 +102,9 @@ export type Job = {
   /** Overrides the auto-detected speaker name for a label, e.g. { S1: "Ada" }. */
   speakerNames: Record<string, string>;
   transcript: Transcript | null;
+  /** The pristine transcript as produced (or as it stood before the first
+   * correction), kept for later use; null until a transcript exists. */
+  originalTranscript: Transcript | null;
   /** Every user correction to the transcript, newest first. */
   transcriptEdits: TranscriptEdit[];
   /** LLM-generated structured minutes, persisted once per job. */
