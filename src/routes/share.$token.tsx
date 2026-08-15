@@ -53,13 +53,21 @@ function SharePage() {
 
   const [signInOpen, setSignInOpen] = useState(false);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const adoptedTranscript = useRef<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (job?.status === 'completed' && job.transcript && transcript === null) {
-      setTranscript(job.transcript);
+    if (job?.status !== 'completed') {
+      adoptedTranscript.current = null;
+      setTranscript(null);
+      return;
     }
-  }, [job, transcript]);
+    const server = job.transcript ?? null;
+    if (server && server !== adoptedTranscript.current) {
+      adoptedTranscript.current = server;
+      setTranscript(server);
+    }
+  }, [job]);
 
   // Editors auto-generate persisted structured minutes once, like the owner
   // page. Guests never trigger LLM work.

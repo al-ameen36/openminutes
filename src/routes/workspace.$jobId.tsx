@@ -50,6 +50,7 @@ function WorkspacePage() {
   const deletePart = useDeleteJobPart(jobId);
   const retimePart = useRetimeJobPart(jobId);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const adoptedTranscript = useRef<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [addingRecording, setAddingRecording] = useState(false);
@@ -92,10 +93,17 @@ function WorkspacePage() {
   }, [deleteJobMutation, jobId, navigate]);
 
   useEffect(() => {
-    if (job?.status === 'completed' && job.transcript && transcript === null) {
-      setTranscript(job.transcript);
+    if (job?.status !== 'completed') {
+      adoptedTranscript.current = null;
+      setTranscript(null);
+      return;
     }
-  }, [job, transcript]);
+    const server = job.transcript ?? null;
+    if (server && server !== adoptedTranscript.current) {
+      adoptedTranscript.current = server;
+      setTranscript(server);
+    }
+  }, [job]);
 
   // Structured minutes are persisted on the job server-side. We fetch (and
   // generate) them automatically once per job, then only on explicit request.
