@@ -5,7 +5,6 @@ import { getAiTemplate } from './templates';
 import type { ActionItem, MeetingMinutes, Point, Transcript } from '~/shared/types';
 import { toParagraphs, type Paragraph } from '~/shared/transcriptModel';
 
-/** Raised when the OpenAI-compatible API is not configured. */
 export class AiUnconfiguredError extends Error {
   constructor() {
     super('LLM minutes generation is not configured on this server.');

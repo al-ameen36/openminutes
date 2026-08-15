@@ -17,7 +17,6 @@ export type GeneratableTemplate = {
 
 const idFromPath = (path: string): string => path.replace(/^\.\//, '').replace(/\.md$/, '');
 
-/** Templates available for LLM-based minutes generation. */
 export function listAiTemplates(): GeneratableTemplate[] {
   return Object.entries(templates).map(([path, content]) => ({
     id: idFromPath(path),

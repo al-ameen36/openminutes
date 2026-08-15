@@ -34,12 +34,10 @@ export function nairaAmountFor(usdAmount: number, rate: number): number {
   return Math.max(1, Math.ceil(usdAmount * rate));
 }
 
-/** Prepaid credits granted for a USD amount. */
 export function minutesForUsd(usdAmount: number, creditsPerUsd: number): number {
   return Math.max(1, Math.round(usdAmount * creditsPerUsd));
 }
 
-/** True when a cached FX rate is past its freshness window. */
 export function fxStale(fetchedAt: number, now: number, ttlMs: number): boolean {
   return now - fetchedAt >= ttlMs;
 }
@@ -160,7 +158,6 @@ export async function assertCredits(userId: string, needed: number): Promise<Res
     p_user_id: userId,
     p_needed: String(needed),
   });
-  // Fail open on a database hiccup so the app stays usable.
   if (error || data !== true) {
     if (error) console.error('[billing] credit check failed:', error.message);
     return apiError(
@@ -239,14 +236,12 @@ export async function settlePayment(txRef: string): Promise<number> {
   return Number(data) || 0;
 }
 
-/** Marks a checkout failed (Flutterwave charge.failed notification). */
 export async function markPaymentFailed(txRef: string): Promise<void> {
   if (!billingEnabled()) return;
   const { error } = await rpcClient().rpc('billing_mark_payment_failed', { p_tx_ref: txRef });
   if (error) console.error('[billing] mark payment failed:', error.message);
 }
 
-/** The Naira amount a checkout was issued at, or null when unknown. */
 export async function expectedNairaFor(txRef: string): Promise<number | null> {
   if (!billingEnabled()) return null;
   const { data, error } = await rpcClient().rpc('billing_expected_amount', { p_tx_ref: txRef });
@@ -339,7 +334,6 @@ export async function refundAiRun(userId: string, reference: string): Promise<vo
 
 export type { BillingSnapshot };
 
-/** Full billing view for the signed-in account (balance + pricing + FX). */
 export async function getBilling(userId: string): Promise<BillingSnapshot> {
   if (!billingEnabled()) {
     return {

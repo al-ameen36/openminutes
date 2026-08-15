@@ -1,4 +1,3 @@
-/** Triggers a browser download for an in-memory blob. */
 export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -81,7 +81,6 @@ export function getSupabaseHttp(): {
   };
 }
 
-/** Cluster-wide hook used by the sign-in page and route guards. */
 export function useAuth(): AuthState {
   return useSyncExternalStore(subscribeAuth, getAuthState, getAuthState);
 }
@@ -197,7 +196,6 @@ function isRetryableAuthError(error: { name?: string; status?: number }): boolea
   return error.status === undefined || error.status === 0 || error.status >= 500;
 }
 
-/** Access token for API request headers; null until a session is live. */
 export function getAccessToken(): string | null {
   return authState.status === 'signed-in' ? authState.token : null;
 }
@@ -252,7 +250,6 @@ export async function ensureFreshAccessToken(
   return refreshPromise;
 }
 
-/** Forces a refresh of the current session, returning the fresh token. */
 export function refreshAccessToken(): Promise<string | null> {
   return ensureFreshAccessToken({ force: true });
 }
@@ -293,7 +290,6 @@ export function setUnauthorizedRedirect(redirect: ((to: string) => void) | null)
   unauthorizedRedirect = redirect;
 }
 
-/** Removes the session from this tab/browser so the next page is signed out. */
 async function clearSession(): Promise<void> {
   if (!supabase) return;
   try {

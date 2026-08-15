@@ -106,7 +106,6 @@ async function send(path: string, init: RequestInit = {}, retried = false): Prom
   );
 }
 
-/** fetch + readError + parse as JSON. */
 async function jsonRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await send(path, init)).json() as T;
 }
@@ -416,7 +415,6 @@ export type GeneratedMinutes = {
   model: string;
 };
 
-/** Asks the server to generate minutes for a job with the given template. */
 export async function generateAiMinutes(
   jobId: string,
   template: string,
@@ -481,7 +479,6 @@ export type SharedJobResponse = {
   requiresPassword: boolean;
 };
 
-/** Public read of a workspace via its share link. */
 export async function getSharedJob(shareToken: string): Promise<SharedJobResponse> {
   return jsonRequest<SharedJobResponse>(`/api/share/${encodeURIComponent(shareToken)}`, {
     headers: shareHeaders(shareToken),

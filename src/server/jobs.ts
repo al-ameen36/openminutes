@@ -229,7 +229,6 @@ export async function getJobForUser(id: string, ownerId: string | null): Promise
   return job;
 }
 
-/** Looks a job up by its share token, or null when no job shares that token. */
 export async function getJobByShareToken(token: string): Promise<StoredJob | null> {
   if (!token) return null;
 
@@ -321,7 +320,6 @@ export async function deleteJob(id: string): Promise<boolean> {
   return true;
 }
 
-/** The signing-in account's jobs (newest first) as lightweight summaries. */
 export async function listJobs(ownerId: string | null): Promise<JobSummary[]> {
   // Supabase mode: hydrate this owner's rows (RLS) into the working set, then
   // serve from it. Expired rows are pruned for the owner along the way.
@@ -390,7 +388,6 @@ export function updateJobTranscript(
   return true;
 }
 
-/** Stores freshly generated structured minutes for a job. */
 export function updateStructuredMinutes(
   id: string,
   minutes: NonNullable<Job['structuredMinutes']>,
@@ -509,7 +506,6 @@ export function retimeJobPart(id: string, partId: string, startOffsetMs: number)
   if (startOffsetMs < prevEnd) return null;
   const delta = startOffsetMs - job.audios[index].startOffsetMs;
 
-  // Nothing to do when the time didn't actually change.
   if (delta === 0) return job;
 
   const oldAudios = job.audios;
@@ -563,7 +559,6 @@ function retimedTranscript(
   };
 }
 
-/** For a single-file meeting, the audio; first part's filename otherwise. */
 export function audioDisplayName(job: Job): string {
   return job.audios[0]?.filename ?? '';
 }
@@ -768,9 +763,7 @@ export type PublicJob = Omit<
   'audios' | 'sharePasswordHash' | 'ownerId' | 'originalTranscript'
 > & {
   audios: MeetingPart[];
-  /** True when link sharing is enabled for this job. */
   shareEnabled: boolean;
-  /** True when the share link is gated behind a password. */
   shareRequiresPassword: boolean;
 };
 

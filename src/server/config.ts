@@ -50,7 +50,6 @@ function bundleList(name: string, fallback: string): { usd: number; minutes: num
   return entries.sort((a, b) => a.usd - b.usd);
 }
 
-/** Supabase is wired up when the project URL and publishable key are both set. */
 const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''));
 
 /** True when jobs are durably backed by Supabase (rows + RLS) rather than the local snapshot. */
@@ -104,7 +103,6 @@ export const config = {
      * access token for background job writes. Recommended so a long
      * transcription never fails its upsert when the owner's token expired. */
     serviceRoleKey: str('SUPABASE_SERVICE_ROLE_KEY', ''),
-    /** True when account auth is wired up (URL + publishable key both set). */
     enabled: supabaseEnabled,
   },
   jobs: {

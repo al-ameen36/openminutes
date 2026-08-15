@@ -47,12 +47,10 @@ export function checkRateLimit(
   };
 }
 
-/** The key for an authenticated (or guest) request: user id, else client IP. */
 export function userRateLimitKey(authId: string | null, request: Request): string {
   return authId ? `user:${authId}` : `ip:${clientIp(request)}`;
 }
 
-/** Key for share verification: tied to the share token and the caller's IP. */
 export function shareRateLimitKey(token: string, request: Request): string {
   return `share:${token}:${clientIp(request)}`;
 }

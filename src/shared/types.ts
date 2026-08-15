@@ -152,7 +152,6 @@ export const ALLOWED_AUDIO_EXTENSIONS = [
 
 export type AllowedExtension = (typeof ALLOWED_AUDIO_EXTENSIONS)[number];
 
-/** "wav, mp3, m4a, …" derived from ALLOWED_AUDIO_EXTENSIONS. */
 export const SUPPORTED_AUDIO_LABEL = ALLOWED_AUDIO_EXTENSIONS.map((e) => e.slice(1)).join(', ');
 
 /** "WAV · MP3 · M4A · …" for marketing copy. */
