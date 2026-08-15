@@ -21,7 +21,13 @@ export const Route = createFileRoute('/api/billing/sweep')({
         const secret = config.cron.secret;
         const provided = request.headers.get('authorization') ?? '';
         const isCron = request.headers.get('x-vercel-cron') === '1';
-        if (!secret || (!isCron && !secureEquals(`Bearer ${secret}`, provided))) {
+        // When a secret is configured it is always required: the platform cron
+        // header is set by Vercel but is trivially spoofable by a caller.
+        if (secret) {
+          if (!secureEquals(`Bearer ${secret}`, provided)) {
+            return new Response(null, { status: 401 });
+          }
+        } else if (!isCron) {
           return new Response(null, { status: 401 });
         }
 
