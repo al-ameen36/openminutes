@@ -5,7 +5,13 @@ import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError, readJson } from '~/server/http';
 import { createPayment, FlutterwaveError } from '~/server/flutterwave';
-import { createPendingPayment, getFxRate, minutesForUsd, nairaAmountFor } from '~/server/billing';
+import {
+  createPendingPayment,
+  getFxRate,
+  markPaymentFailed,
+  minutesForUsd,
+  nairaAmountFor,
+} from '~/server/billing';
 
 /** Upper bound for a custom top-up, in USD (prevents absurd checkouts). */
 const MAX_CUSTOM_USD = 500;
@@ -107,6 +113,9 @@ export const Route = createFileRoute('/api/billing/checkout')({
           });
         } catch (err) {
           if (err instanceof FlutterwaveError) {
+            // The payment link was never issued, so this checkout can't be
+            // settled; mark it failed instead of leaving an orphan pending row.
+            await markPaymentFailed(txRef);
             return apiError(502, 'payment_provider', err.message);
           }
           throw err;
