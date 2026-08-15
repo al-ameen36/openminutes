@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getJob } from './api';
+
+const session = vi.hoisted(() => ({
+  ensureFreshAccessToken: vi.fn(),
+  getAccessToken: vi.fn(),
+  getAuthState: vi.fn(),
+  getSupabaseHttp: vi.fn(),
+  handleUnauthorizedRequest: vi.fn(),
+  refreshAccessToken: vi.fn(),
+}));
+
+vi.mock('~/client/auth/session', () => session);
+
+const fetchMock = vi.fn<typeof fetch>();
+
+describe('api auth recovery', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal('fetch', fetchMock);
+    session.getAccessToken.mockReturnValue('token-1');
+    session.ensureFreshAccessToken.mockResolvedValue('token-1');
+  });
+
+  it('sends the current access token on a success', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: 'job-1' }));
+
+    await getJob('job-1');
+
+    const init = fetchMock.mock.calls[0]?.[1] ?? {};
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer token-1');
+    expect(session.refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('refreshes and retries once when the token was rejected', async () => {
+    session.refreshAccessToken.mockImplementation(async () => {
+      session.getAccessToken.mockReturnValue('token-2');
+      return 'token-2';
+    });
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'auth_invalid', message: 'expired' } }), {
+          status: 401,
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ id: 'job-1' }));
+
+    const result = await getJob('job-1');
+
+    expect(session.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(session.handleUnauthorizedRequest).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retryInit = fetchMock.mock.calls[1]?.[1] ?? {};
+    expect(new Headers(retryInit.headers).get('Authorization')).toBe('Bearer token-2');
+    expect(result.id).toBe('job-1');
+  });
+
+  it('clears the session only when the refresh itself is rejected', async () => {
+    session.refreshAccessToken.mockResolvedValue(null);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'auth_invalid', message: 'expired' } }), {
+        status: 401,
+      }),
+    );
+
+    await expect(getJob('job-1')).rejects.toMatchObject({ code: 'auth_invalid' });
+    expect(session.handleUnauthorizedRequest).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats 503 auth_unavailable as a retryable error, not a logout', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'auth_unavailable', message: 'sick' } }), {
+        status: 503,
+      }),
+    );
+
+    await expect(getJob('job-1')).rejects.toMatchObject({ code: 'auth_unavailable' });
+    expect(session.refreshAccessToken).not.toHaveBeenCalled();
+    expect(session.handleUnauthorizedRequest).not.toHaveBeenCalled();
+  });
+});

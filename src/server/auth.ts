@@ -41,9 +41,18 @@ const supabase: SupabaseClient | null = config.supabase.enabled
 
 // Throttle verification: the same token hitting many API calls shouldn't hit
 // the Auth server once a call. Cache is keyed on the token and short-lived.
+// Transient "could not reach the Auth server" failures get their own short
+// negative cache so a polling client can't stampede the Auth server during a
+// blip — but the blip must never look like a rejected token (see below).
 const MAX_VERIFY_ENTRIES = 200;
 const VERIFY_TTL_MS = 60 * 1000;
-const verifyCache = new Map<string, { user: AuthUser; expiresAt: number }>();
+const VERIFY_UNAVAILABLE_TTL_MS = 10 * 1000;
+
+type VerifyCacheEntry =
+  | { kind: 'ok'; user: AuthUser; expiresAt: number }
+  | { kind: 'unavailable'; expiresAt: number };
+
+const verifyCache = new Map<string, VerifyCacheEntry>();
 
 function jwtExpiry(token: string): number | null {
   try {
@@ -60,27 +69,73 @@ function jwtExpiry(token: string): number | null {
 
 export const SYSTEM_USER: AuthUser = { id: null, email: null, token: null };
 
-async function verifySupabaseUser(token: string): Promise<AuthUser | null> {
-  const cached = verifyCache.get(token);
-  if (cached && cached.expiresAt > Date.now()) return cached.user;
-  if (!supabase) return null;
+/** Result of checking a bearer token against the Auth server.
+ * `invalid` means the Auth server judged the token bad (expired/revoked).
+ * `unavailable` means we could not get an answer (network/timeout/5xx) — the
+ * token may well be fine, so callers must NOT log the user out on this. */
+export type VerifyResult =
+  | { status: 'ok'; user: AuthUser }
+  | { status: 'invalid' }
+  | { status: 'unavailable' };
 
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) return null;
+/** Whether a `getUser()` error means "the Auth server couldn't be reached" (a
+ * transient condition that says nothing about the token) rather than "this
+ * token was rejected". Network failures and 5xx are transient; a 4xx verdict
+ * from the Auth server is a real rejection. */
+export function isTransientAuthError(error: { name?: string; status?: number }): boolean {
+  if (error.name === 'AuthRetryableFetchError') return true;
+  return error.status === undefined || error.status === 0 || error.status >= 500;
+}
+
+function cacheUnavailable(token: string): void {
+  verifyCache.set(token, {
+    kind: 'unavailable',
+    expiresAt: Date.now() + VERIFY_UNAVAILABLE_TTL_MS,
+  });
+  capMap(verifyCache, MAX_VERIFY_ENTRIES);
+}
+
+async function verifySupabaseUser(token: string): Promise<VerifyResult> {
+  const cached = verifyCache.get(token);
+  if (cached) {
+    if (cached.expiresAt > Date.now()) {
+      return cached.kind === 'ok' ? { status: 'ok', user: cached.user } : { status: 'unavailable' };
+    }
+    verifyCache.delete(token);
+  }
+  if (!supabase) return { status: 'invalid' };
+
+  let result;
+  try {
+    result = await supabase.auth.getUser(token);
+  } catch {
+    // getUser() can throw on fetch failures. The token was never judged, so a
+    // 401 here would log out a perfectly valid session for a network blip.
+    cacheUnavailable(token);
+    return { status: 'unavailable' };
+  }
+  if (result.error) {
+    if (isTransientAuthError(result.error)) {
+      cacheUnavailable(token);
+      return { status: 'unavailable' };
+    }
+    return { status: 'invalid' };
+  }
+  if (!result.data.user) return { status: 'invalid' };
 
   const expiry = jwtExpiry(token);
-  const expiresAt = expiry ?? Date.now() + VERIFY_TTL_MS;
   const verified: AuthUser = {
-    id: data.user.id,
-    email: data.user.email ?? null,
+    id: result.data.user.id,
+    email: result.data.user.email ?? null,
     token,
   };
   verifyCache.set(token, {
+    kind: 'ok',
     user: verified,
-    expiresAt: Math.min(expiresAt, Date.now() + VERIFY_TTL_MS),
+    expiresAt: Math.min(expiry ?? Date.now() + VERIFY_TTL_MS, Date.now() + VERIFY_TTL_MS),
   });
   capMap(verifyCache, MAX_VERIFY_ENTRIES);
-  return verified;
+  return { status: 'ok', user: verified };
 }
 
 /**
@@ -100,14 +155,20 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
     if (!token) {
       return apiError(401, 'auth_required', 'Please sign in to continue.');
     }
-    const user = await verifySupabaseUser(token);
-    if (!user) {
+    const result = await verifySupabaseUser(token);
+    if (result.status === 'unavailable') {
+      // The Auth server could not be reached, so the token was never judged.
+      // 401 here would make the client log out a valid session; 503 lets it
+      // retry the request instead.
+      return apiError(503, 'auth_unavailable', 'Could not verify your session right now.');
+    }
+    if (result.status === 'invalid') {
       return apiError(401, 'auth_invalid', 'Your session is invalid or expired.');
     }
     // Record the account's access token so Supabase-mode jobs writes (owner
     // routes and the background transcription run) keep the RLS identity.
-    if (user.id) rememberOwnerToken(user.id, user.token ?? token);
-    return user;
+    if (result.user.id) rememberOwnerToken(result.user.id, result.user.token ?? token);
+    return result.user;
   }
 
   const provided = request.headers.get('x-openminutes-token');

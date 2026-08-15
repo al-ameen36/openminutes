@@ -95,7 +95,18 @@ export async function initAuth(): Promise<void> {
   if (initialized) return;
   initialized = true;
   try {
-    const config = await getAppConfig();
+    // Transient server hiccup at boot shouldn't disable auth (which looks like
+    // being logged out); retry a few times before giving up.
+    let config;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        config = await getAppConfig();
+        break;
+      } catch (err) {
+        if (attempt >= 3) throw err;
+        await sleep(500 * attempt);
+      }
+    }
     if (!config.auth.enabled) {
       setState({ status: 'disabled', token: null });
       return;
@@ -112,7 +123,17 @@ export async function initAuth(): Promise<void> {
     supabaseProjectUrl = config.auth.url;
     supabasePublishableKey = config.auth.publishableKey;
 
-    supabase.auth.onAuthStateChange((_event, session) => {
+    supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' && !session && authState.status === 'signed-in') {
+        // Another tab can emit SIGNED_OUT while storage still holds a valid
+        // session (a refresh race between tabs, or a stale-401 wipe). Re-read
+        // storage before treating this as a logout; a genuinely cleared
+        // session reads back null and signs out as normal.
+        void supabase?.auth.getSession().then(({ data }) => {
+          setState(sessionToState(data.session));
+        });
+        return;
+      }
       setState(sessionToState(session));
     });
 
@@ -134,14 +155,20 @@ export async function initAuth(): Promise<void> {
     // A persisted session exists but may hold a stale/expired access token.
     // getUser() round-trips to the Auth server to confirm the user and refresh
     // the token if needed. A genuine auth failure clears the dead session; a
-    // transient network error just stays signed out so a refresh can recover.
+    // transient network error is retried rather than treated as a logout.
     let valid = false;
-    try {
-      const { data, error } = await supabase.auth.getUser();
-      if (!error && data.user) valid = true;
-    } catch {
-      setState({ status: 'signed-out', token: null });
-      return;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (!error && data.user) {
+          valid = true;
+          break;
+        }
+        if (error && !isRetryableAuthError(error)) break;
+      } catch {
+        // transient (thrown) failure — retry
+      }
+      if (attempt < 3) await sleep(500 * attempt);
     }
     if (!valid) {
       await clearSession();
@@ -149,8 +176,8 @@ export async function initAuth(): Promise<void> {
       return;
     }
 
-    // Validated (> network confirms the token, refreshing it if expired):
-    // re-read the session so we hold the fresh access token.
+    // Validated (the Auth server confirms the token, refreshing it if
+    // expired): re-read the session so we hold the fresh access token.
     const fresh = await supabase.auth.getSession();
     setState(sessionToState(fresh.data.session));
   } catch (err) {
@@ -159,15 +186,95 @@ export async function initAuth(): Promise<void> {
   }
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Whether a `getUser()` error means "couldn't reach the Auth server" (worth
+ * retrying) rather than "this session is dead". Mirrors the server-side check. */
+function isRetryableAuthError(error: { name?: string; status?: number }): boolean {
+  if (error.name === 'AuthRetryableFetchError') return true;
+  return error.status === undefined || error.status === 0 || error.status >= 500;
+}
+
 /** Access token for API request headers; null until a session is live. */
 export function getAccessToken(): string | null {
   return authState.status === 'signed-in' ? authState.token : null;
 }
 
+/** JWT `exp` in ms, or null when the token can't be decoded. */
+function jwtExpiryMs(token: string): number | null {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const b64 = payload
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(payload.length / 4) * 4, '=');
+    const exp = (JSON.parse(atob(b64)) as { exp?: number }).exp;
+    return typeof exp === 'number' ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Margin: tokens with less than this much life left are treated as stale. */
+const REFRESH_MARGIN_MS = 60 * 1000;
+
+/** One in-flight refresh, shared by every caller so concurrent requests can't
+ * race Supabase's single-use refresh-token rotation. */
+let refreshPromise: Promise<string | null> | null = null;
+
 /**
- * The API layer calls this on `auth_required`/`auth_invalid` responses. Kills
- * the local session and bounces the user to the sign-in page, unless auth is
- * off or still loading (the failed request will be retried once signed-in).
+ * Returns an access token that is safe to put on a request right now: the
+ * current one while it's comfortably inside its expiry window, otherwise a
+ * freshly refreshed one. Null when auth is off, no session, or the refresh
+ * itself was rejected.
+ *
+ * `force` skips the expiry check (used after the server rejected a token, to
+ * verify the session is genuinely recoverable before the caller decides the
+ * user is logged out).
+ */
+export async function ensureFreshAccessToken(
+  options: { force?: boolean } = {},
+): Promise<string | null> {
+  if (authState.status !== 'signed-in') return null;
+  const current = authState.token;
+  if (!options.force) {
+    const expiry = jwtExpiryMs(current);
+    if (expiry !== null && expiry > Date.now() + REFRESH_MARGIN_MS) return current;
+  }
+  if (!refreshPromise) {
+    refreshPromise = doRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+/** Forces a refresh of the current session, returning the fresh token. */
+export function refreshAccessToken(): Promise<string | null> {
+  return ensureFreshAccessToken({ force: true });
+}
+
+async function doRefresh(): Promise<string | null> {
+  if (!supabase || authState.status !== 'signed-in') return null;
+  try {
+    const { data, error } = await supabase.auth.refreshSession();
+    if (error || !data.session) return null;
+    setState(sessionToState(data.session));
+    return data.session.access_token;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Genuine logout: the refresh token itself was rejected, so the session is
+ * really dead. The API layer calls this only after `refreshAccessToken()`
+ * returned null — a recoverable 401 (expired access token, or a verification
+ * hiccup) refreshes and retries instead, and must NOT reach this point, since
+ * clearing storage here also signs out every other open tab.
  *
  * The local session must be gone BEFORE the redirect: window.location.assign
  * aborts the current page, and an in-flight signOut() would leave the session

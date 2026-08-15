@@ -3,10 +3,12 @@ import type { MeetingMinutes } from '~/shared/types';
 import type { BillingSnapshot } from '~/shared/billing';
 import { fileExtension } from '~/client/lib/format';
 import {
+  ensureFreshAccessToken,
   getAccessToken,
   getAuthState,
   getSupabaseHttp,
   handleUnauthorizedRequest,
+  refreshAccessToken,
 } from '~/client/auth/session';
 
 const TOKEN_KEY = 'openminutes-token';
@@ -36,29 +38,72 @@ function authHeaders(): Record<string, string> {
   return legacy ? { 'x-openminutes-token': legacy } : {};
 }
 
-async function readError(res: Response): Promise<never> {
-  let body: { error?: { code?: string; message?: string } } | null = null;
-  try {
-    body = await res.json();
-  } catch {
-    // fall through to a generic message
+/**
+ * Rebuilds a request's auth headers from the current session state, so a
+ * request never leaves with a token that was already stale when it was built
+ * (e.g. the caller read the token a moment before a refresh).
+ */
+function withAuthHeaders(init: RequestInit): Headers {
+  const headers = new Headers(init.headers);
+  if (headers.has('Authorization')) {
+    const token = getAccessToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+  } else if (headers.has('x-openminutes-token')) {
+    const token = getToken();
+    if (token) headers.set('x-openminutes-token', token);
   }
-  if (
-    res.status === 401 &&
+  return headers;
+}
+
+type ErrorBody = { error?: { code?: string; message?: string } } | null;
+
+async function readErrorBody(res: Response): Promise<ErrorBody> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** A 401 whose code the server reserves for a rejected session. A 503
+ * `auth_unavailable` (the server couldn't reach its auth provider) is NOT
+ * this: that must never log anyone out, only retry. */
+function isAuthRejection(status: number, body: ErrorBody): boolean {
+  return (
+    status === 401 &&
     (body?.error?.code === 'auth_required' || body?.error?.code === 'auth_invalid')
-  ) {
+  );
+}
+
+/**
+ * fetch with the auth story built in:
+ *
+ * - Requests always carry a live token: `ensureFreshAccessToken` refreshes
+ *   early when the current one is about to expire, so a backgrounded tab that
+ *   missed its timer can't send a dead token.
+ * - A 401 (rejected token) is retried once after a forced refresh — an expired
+ *   access token is normally recoverable via the refresh token.
+ * - Only when the refresh itself is rejected do we treat the session as
+ *   genuinely dead: clear it and bounce to sign-in.
+ * - A 503 `auth_unavailable` falls through as a plain retryable error.
+ */
+async function send(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
+  await ensureFreshAccessToken();
+  const res = await fetch(path, { ...init, headers: withAuthHeaders(init) });
+  if (res.ok) return res;
+
+  const body = await readErrorBody(res);
+  if (!retried && isAuthRejection(res.status, body)) {
+    const token = await refreshAccessToken();
+    if (token) return send(path, init, true);
+    // Refresh rejected → the session is genuinely gone; clear it and send the
+    // user to sign-in. The error still surfaces for the query/mutation.
     await handleUnauthorizedRequest();
   }
   throw new ApiError(
     body?.error?.code ?? 'request_failed',
     body?.error?.message ?? `The server responded with ${res.status}.`,
   );
-}
-
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(path, init);
-  if (!res.ok) await readError(res);
-  return res;
 }
 
 /** fetch + readError + parse as JSON. */
@@ -160,39 +205,57 @@ function stageTranscriptionPart(
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/transcribe/part');
-    xhr.setRequestHeader('x-openminutes-upload-id', uploadId);
-    xhr.setRequestHeader('x-openminutes-filename', file.name);
-    const sessionToken = getAccessToken();
-    if (sessionToken) {
-      xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
-    } else {
-      const token = getToken();
-      if (token) xhr.setRequestHeader('x-openminutes-token', token);
+    void runUpload(0);
+
+    function runUpload(attempt: number): void {
+      void ensureFreshAccessToken().then((sessionToken) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/transcribe/part');
+        xhr.setRequestHeader('x-openminutes-upload-id', uploadId);
+        xhr.setRequestHeader('x-openminutes-filename', file.name);
+        if (sessionToken) {
+          xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
+        } else {
+          const token = getToken();
+          if (token) xhr.setRequestHeader('x-openminutes-token', token);
+        }
+        xhr.responseType = 'json';
+        xhr.upload.onprogress = (e) => {
+          if (onProgress && e.lengthComputable) {
+            onProgress({ loaded: e.loaded, total: e.total });
+          }
+        };
+        xhr.onload = () => {
+          const body =
+            (xhr.response as { partId?: string; error?: { message?: string } } | null) ?? {};
+          // An expired access token 401s once; refresh and resend before
+          // giving up. A rejected refresh means the session is gone.
+          if (attempt === 0 && xhr.status === 401) {
+            void refreshAccessToken().then((fresh) => {
+              if (fresh) runUpload(1);
+              else {
+                void handleUnauthorizedRequest();
+                reject(new ApiError('auth_required', 'Please sign in to continue.'));
+              }
+            });
+            return;
+          }
+          if (xhr.status >= 200 && xhr.status < 300 && body.partId) {
+            resolve(body.partId);
+          } else {
+            reject(
+              new ApiError(
+                'part_upload_failed',
+                body.error?.message ?? `The audio could not be uploaded (${xhr.status}).`,
+              ),
+            );
+          }
+        };
+        xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
+        xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
+        xhr.send(file);
+      });
     }
-    xhr.responseType = 'json';
-    xhr.upload.onprogress = (e) => {
-      if (onProgress && e.lengthComputable) {
-        onProgress({ loaded: e.loaded, total: e.total });
-      }
-    };
-    xhr.onload = () => {
-      const body = (xhr.response as { partId?: string; error?: { message?: string } } | null) ?? {};
-      if (xhr.status >= 200 && xhr.status < 300 && body.partId) {
-        resolve(body.partId);
-      } else {
-        reject(
-          new ApiError(
-            'part_upload_failed',
-            body.error?.message ?? `The audio could not be uploaded (${xhr.status}).`,
-          ),
-        );
-      }
-    };
-    xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
-    xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
-    xhr.send(file);
   });
 }
 
@@ -206,7 +269,7 @@ async function tryUploadToStorage(
   const http = getSupabaseHttp();
   if (!http) return null;
   const path = `${auth.user.id}/${globalThis.crypto.randomUUID()}${fileExtension(file.name)}`;
-  await uploadToStorage(http, auth.token, path, file, onProgress);
+  await uploadToStorage(http, path, file, onProgress);
   return path;
 }
 
@@ -216,34 +279,56 @@ async function tryUploadToStorage(
  */
 function uploadToStorage(
   http: { url: string; publishableKey: string },
-  token: string,
   path: string,
   file: File,
   onProgress?: (progress: UploadProgress) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${http.url}/storage/v1/object/audio-uploads/${path}`);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.setRequestHeader('apikey', http.publishableKey);
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.upload.onprogress = (e) => {
-      if (onProgress && e.lengthComputable) {
-        onProgress({ loaded: e.loaded, total: e.total });
-      }
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(
-          new ApiError('storage_upload_failed', `The audio could not be uploaded (${xhr.status}).`),
-        );
-      }
-    };
-    xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
-    xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
-    xhr.send(file);
+    void runUpload(0);
+
+    function runUpload(attempt: number): void {
+      void ensureFreshAccessToken().then((token) => {
+        if (!token) {
+          reject(new ApiError('auth_required', 'Please sign in to continue.'));
+          return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${http.url}/storage/v1/object/audio-uploads/${path}`);
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('apikey', http.publishableKey);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.upload.onprogress = (e) => {
+          if (onProgress && e.lengthComputable) {
+            onProgress({ loaded: e.loaded, total: e.total });
+          }
+        };
+        xhr.onload = () => {
+          if (attempt === 0 && xhr.status === 401) {
+            void refreshAccessToken().then((fresh) => {
+              if (fresh) runUpload(1);
+              else
+                reject(
+                  new ApiError('auth_required', 'Your session expired. Please sign in again.'),
+                );
+            });
+            return;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(
+              new ApiError(
+                'storage_upload_failed',
+                `The audio could not be uploaded (${xhr.status}).`,
+              ),
+            );
+          }
+        };
+        xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
+        xhr.onabort = () => reject(new ApiError('aborted', 'The upload was cancelled.'));
+        xhr.send(file);
+      });
+    }
   });
 }
 
