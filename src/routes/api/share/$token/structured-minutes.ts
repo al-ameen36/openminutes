@@ -50,13 +50,21 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
         }
 
         // Supabase mode: the new minutes are persisted through the SQL share
-        // write (the row isn't the caller's own account).
+        // write (the row isn't the caller's own account). A failed write must
+        // surface so the run is refunded instead of charging the owner.
         const persist = supabaseMode
           ? async (minutes: MeetingMinutes) => {
-              await writeSharedJob(params.token, request.headers.get('x-share-password'), {
-                structuredMinutes: minutes,
-                structuredMinutesStale: false,
-              });
+              const saved = await writeSharedJob(
+                params.token,
+                request.headers.get('x-share-password'),
+                {
+                  structuredMinutes: minutes,
+                  structuredMinutesStale: false,
+                },
+              );
+              if (!saved) {
+                throw new Error('Could not save the generated minutes.');
+              }
             }
           : undefined;
 
