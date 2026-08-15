@@ -4,7 +4,7 @@ import { hashSync, compareSync } from 'bcryptjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoredJob } from './jobs';
-import { bcryptForPgCrypt } from './jobs';
+import { bcryptForPgCrypt, toPublicJob } from './jobs';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -106,6 +106,22 @@ describe('sharedViewAccessOk (view gate)', () => {
   it('is open for links without a password', async () => {
     const { sharedViewAccessOk } = await import('./share');
     expect(await sharedViewAccessOk(job({ sharePasswordHash: null }), 'tok', '')).toBe(true);
+  });
+});
+
+describe('toPublicJob (share boundary)', () => {
+  it('keeps editor emails in the owner view', () => {
+    const edits = [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }];
+    const pub = toPublicJob(job({ transcriptEdits: edits }));
+    expect(pub.transcriptEdits).toEqual(edits);
+  });
+
+  it('hides editor emails from share consumers but keeps the timestamps', () => {
+    const pub = toPublicJob(
+      job({ transcriptEdits: [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }] }),
+      { hideEditorEmails: true },
+    );
+    expect(pub.transcriptEdits).toEqual([{ by: null, at: '2026-01-03T00:00:00.000Z' }]);
   });
 });
 

@@ -736,14 +736,21 @@ export type PublicJob = Omit<Job, 'audios' | 'sharePasswordHash' | 'ownerId'> & 
   shareRequiresPassword: boolean;
 };
 
-export function toPublicJob(job: StoredJob): PublicJob {
+export type PublicJobOptions = {
+  /** Null out the editor email on transcript edit history (share consumers). */
+  hideEditorEmails?: boolean;
+};
+
+export function toPublicJob(job: StoredJob, options: PublicJobOptions = {}): PublicJob {
   return {
     id: job.id,
     title: job.title,
     status: job.status,
     speakerNames: job.speakerNames,
     transcript: job.transcript,
-    transcriptEdits: job.transcriptEdits,
+    transcriptEdits: options.hideEditorEmails
+      ? job.transcriptEdits.map((edit) => ({ ...edit, by: null }))
+      : job.transcriptEdits,
     structuredMinutes: job.structuredMinutes,
     structuredMinutesStale: job.structuredMinutesStale,
     shareToken: job.shareToken,

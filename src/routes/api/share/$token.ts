@@ -10,7 +10,7 @@ import {
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { tryAuthenticate } from '~/server/auth';
 import { supabaseMode } from '~/server/config';
-import { writeSharedJob } from '~/server/supabaseStore';
+import { writeSharedJob, sharedJobFromRpc } from '~/server/supabaseStore';
 import { apiError, notTranscribed, readJson, shareNotFound } from '~/server/http';
 
 export const Route = createFileRoute('/api/share/$token')({
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/api/share/$token')({
         }
 
         return Response.json({
-          job: toPublicJob(job),
+          job: toPublicJob(job, { hideEditorEmails: true }),
           requiresPassword,
         });
       },
@@ -73,11 +73,21 @@ export const Route = createFileRoute('/api/share/$token')({
                 'The shared workspace could not be updated.',
               );
             }
-            return Response.json(updated);
+            // Normalize the SQL result to the same public shape as the GET
+            // path, with editor emails hidden from share consumers.
+            const saved = sharedJobFromRpc(updated);
+            if (!saved) {
+              return apiError(
+                500,
+                'share_write_failed',
+                'The shared workspace could not be updated.',
+              );
+            }
+            return Response.json(toPublicJob(saved, { hideEditorEmails: true }));
           }
 
           const editor = (await tryAuthenticate(request))?.email ?? null;
-          const result = patchJob(job, body, editor);
+          const result = patchJob(job, body, editor, { hideEditorEmails: true });
           return result.ok ? Response.json(result.value) : result.response;
         });
       },

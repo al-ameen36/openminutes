@@ -11,6 +11,7 @@ import {
   updateJobTranscript,
   updateStructuredMinutes,
   type PublicJob,
+  type PublicJobOptions,
   type StoredJob,
 } from './jobs';
 
@@ -95,6 +96,7 @@ export function patchJob(
   job: StoredJob,
   body: PatchBody,
   editedBy?: string | null,
+  options: PublicJobOptions = {},
 ): ActionResult<PublicJob> {
   const validated = validatePatch(body);
   if (!validated.ok) return validated;
@@ -123,7 +125,7 @@ export function patchJob(
     };
   }
 
-  return { ok: true, value: toPublicJob(job) };
+  return { ok: true, value: toPublicJob(job, options) };
 }
 
 /** Generates template-based AI minutes for a completed job. */
