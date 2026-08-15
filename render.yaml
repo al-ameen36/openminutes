@@ -1,0 +1,56 @@
+# Render blueprint for the OpenMinutes production server.
+#
+# A single long-lived Node process is intentional: the transcription pipeline,
+# job cache, sweep intervals and rate limiter all assume a persistent process
+# (Vercel functions would time out mid-transcription). Create from this file
+# (New -> Blueprint -> point at this repo), then fill in the secret values
+# (SUPABASE_* keys, SPEECHMATICS_API_KEY, OPENAI_API_KEY, Flutterwave keys,
+# CRON_SECRET, APP_BASE_URL) in the dashboard.
+#
+# Before deploy: run `supabase db push` to apply migrations 0001-0007 and
+# create the private `audio-uploads` bucket (0002).
+
+services:
+  - type: web
+    name: openminutes
+    runtime: node
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    startCommand: node .output/server/index.mjs
+    healthCheckPath: /
+    # Staged audio + job data survive deploys/restarts here. Jobs row data is
+    # also in Supabase; this volume keeps the local audio parts a running job
+    # still needs and the retained bucket downloads.
+    disk:
+      name: openminutes-data
+      mountPath: /opt/openminutes
+      sizeGB: 10
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OPENMINUTES_DATA_DIR
+        value: /opt/openminutes
+      - key: SPEECHMATICS_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: FLUTTERWAVE_SECRET_KEY
+        sync: false
+      - key: FLUTTERWAVE_WEBHOOK_SECRET_HASH
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+
+  # Hourly billing reconciliation (replaces the Vercel cron). Inherits the
+  # web service's env vars, so the bearer secret and base URL are the same.
+  - type: cron
+    name: billing-sweep
+    schedule: "0 * * * *"
+    command: curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_BASE_URL/api/billing/sweep"
