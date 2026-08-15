@@ -348,7 +348,9 @@ function SignInModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
           Create a free account or sign in — your edits will apply to this shared workspace.
         </p>
       </div>
-      <AuthForm oauthRedirectTo={window.location.href} />
+      <AuthForm
+        oauthRedirectTo={typeof window !== 'undefined' ? window.location.href : undefined}
+      />
     </Modal>
   );
 }

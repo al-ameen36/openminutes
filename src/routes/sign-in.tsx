@@ -24,9 +24,14 @@ function SignInPage() {
   // would just flash the login form and forward on; instead the code exchange
   // happens on the home page, which renders straight to the dashboard (and
   // honors `next` for deep links). The share page keeps its own redirect.
-  const oauthTarget = new URL(window.location.origin);
-  if (next && next.startsWith('/') && !next.startsWith('/sign-in') && next !== '/') {
-    oauthTarget.searchParams.set('next', next);
+  // Computed client-side only: the URL is consumed by a click handler, and
+  // `window` doesn't exist during the server render.
+  let oauthTarget: URL | null = null;
+  if (typeof window !== 'undefined') {
+    oauthTarget = new URL(window.location.origin);
+    if (next && next.startsWith('/') && !next.startsWith('/sign-in') && next !== '/') {
+      oauthTarget.searchParams.set('next', next);
+    }
   }
 
   // Once booted (or a Google redirect exchanges the code), head to the
@@ -77,7 +82,7 @@ function SignInPage() {
           </p>
         </div>
 
-        <AuthForm oauthRedirectTo={oauthTarget.toString()} onModeChange={setMode} />
+        <AuthForm oauthRedirectTo={oauthTarget?.toString()} onModeChange={setMode} />
 
         <p className="mt-6 text-center text-xs text-desk-500">
           Sign-in is handled by Supabase. Passwords are never sent to this server.
