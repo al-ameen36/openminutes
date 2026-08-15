@@ -1,0 +1,116 @@
+import { config } from './config';
+
+const FW_BASE_URL = 'https://api.flutterwave.com/v3';
+
+/** Raised when the Flutterwave API rejects a request or returns an error. */
+export class FlutterwaveError extends Error {
+  readonly status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.name = 'FlutterwaveError';
+    this.status = status;
+  }
+}
+
+/** Shape of a verified transaction (the fields we care about). */
+export type FlutterwaveTransaction = {
+  id: number;
+  tx_ref: string;
+  amount: number;
+  currency: string;
+  status: string;
+};
+
+type Fetcher = typeof fetch;
+
+/** Single JSON exchange with the Flutterwave API; unwraps `data` or throws. */
+async function fwRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  fetchFn: Fetcher = fetch,
+): Promise<T> {
+  const res = await fetchFn(`${FW_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${config.flutterwave.secretKey}`,
+      'Content-Type': 'application/json',
+      ...init.headers,
+    },
+  });
+
+  // Flutterwave always returns JSON; a non-JSON body is an infra failure.
+  const body = (await res.json().catch(() => null)) as {
+    status?: string;
+    message?: string;
+    data?: T;
+  } | null;
+
+  if (!res.ok || body?.status !== 'success') {
+    throw new FlutterwaveError(
+      body?.message ?? `Flutterwave request failed with ${res.status}.`,
+      res.status >= 500 || res.status === 0 ? 502 : res.status,
+    );
+  }
+  return (body?.data as T) ?? (null as T);
+}
+
+/** Issues a standard payment link charged in Naira. */
+export async function createPayment(
+  input: {
+    amountNgn: number;
+    txRef: string;
+    redirectUrl: string;
+    email: string;
+    name?: string | null;
+  },
+  fetchFn: Fetcher = fetch,
+): Promise<{ link: string }> {
+  const { link } = await fwRequest<{ link: string }>(
+    '/payments',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        tx_ref: input.txRef,
+        amount: String(input.amountNgn),
+        currency: 'NGN',
+        redirect_url: input.redirectUrl,
+        customer: {
+          email: input.email,
+          ...(input.name ? { name: input.name } : {}),
+        },
+        customizations: {
+          title: 'OpenMinutes credits',
+        },
+      }),
+    },
+    fetchFn,
+  );
+  if (!link) throw new FlutterwaveError('Flutterwave returned no payment link.');
+  return { link };
+}
+
+/** Re-queries a transaction to confirm its real state before crediting. */
+export async function verifyTransaction(
+  transactionId: number | string,
+  fetchFn: Fetcher = fetch,
+): Promise<FlutterwaveTransaction> {
+  return fwRequest<FlutterwaveTransaction>(
+    `/transactions/${encodeURIComponent(String(transactionId))}/verify`,
+    {},
+    fetchFn,
+  );
+}
+
+/** Current Flutterwave USD->NGN transfer rate (NGN needed per 1 USD). */
+export async function fetchUsdToNgnRate(fetchFn: Fetcher = fetch): Promise<number> {
+  const data = await fwRequest<{ rate: number }>(
+    '/transfers/rates?amount=1&source_currency=USD&destination_currency=NGN',
+    {},
+    fetchFn,
+  );
+  const rate = Number(data?.rate);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new FlutterwaveError('Flutterwave returned an invalid USD->NGN rate.');
+  }
+  return rate;
+}

@@ -499,3 +499,40 @@ export async function setShareConfig(
     opts,
   );
 }
+
+/* ── Billing (prepaid credits, paid in Naira via Flutterwave) ─────────── */
+
+export type BillingSnapshot = {
+  enabled: boolean;
+  balanceMinutes: number;
+  currency: string;
+  /** Effective Naira-per-USD rate (raw + margin), or null when unavailable. */
+  fxRateNgn: number | null;
+  creditsPerUsd: number;
+  aiRunCredits: number;
+  minPurchaseUsd: number;
+  bundlesUsd: { usd: number; minutes: number; naira: number | null }[];
+};
+
+export async function getBilling(): Promise<BillingSnapshot> {
+  const res = await fetch('/api/billing', { headers: authHeaders() });
+  if (!res.ok) await readError(res);
+  return (await res.json()) as BillingSnapshot;
+}
+
+export type CheckoutResult = {
+  link: string;
+  txRef: string;
+  usdAmount: number;
+  minutes: number;
+  nairaAmount: number;
+  fxRate: number;
+};
+
+/** Starts a Flutterwave checkout; returns the hosted payment link. */
+export async function createCheckout(input: {
+  bundleUsd?: number;
+  usdAmount?: number;
+}): Promise<CheckoutResult> {
+  return jobMutation<CheckoutResult>('/api/billing/checkout', 'POST', authHeaders(), input);
+}

@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 
 import { config } from './config';
 import { listAiTemplates } from './templates';
+import { publicBillingConfig } from './billing';
 
 export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
   maxUploadBytes: config.uploads.maxBytes,
@@ -17,4 +18,7 @@ export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
         publishableKey: config.supabase.publishableKey,
       }
     : { enabled: false },
+  /** Prepaid-credit billing (Flutterwave). Static pricing; balance and the
+   * live Naira rate come from GET /api/billing. */
+  billing: publicBillingConfig(),
 }));

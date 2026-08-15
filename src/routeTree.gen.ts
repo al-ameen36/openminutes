@@ -10,14 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BillingRouteImport } from './routes/billing'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
+import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
 import { Route as ApiJobsIndexRouteImport } from './routes/api/jobs/index'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs/$jobId'
 import { Route as ApiShareTokenRouteImport } from './routes/api/share/$token'
 import { Route as ApiTranscribeBatchRouteImport } from './routes/api/transcribe/batch'
 import { Route as ApiTranscribePartRouteImport } from './routes/api/transcribe/part'
+import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api/webhooks/flutterwave'
 import { Route as ApiJobsJobIdRetryRouteImport } from './routes/api/jobs/$jobId/retry'
 import { Route as ApiJobsJobIdShareRouteImport } from './routes/api/jobs/$jobId/share'
 import { Route as ApiJobsJobIdStructuredMinutesRouteImport } from './routes/api/jobs/$jobId/structured-minutes'
@@ -30,9 +34,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingRoute = BillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingRoute = ApiBillingRouteImport.update({
+  id: '/api/billing',
+  path: '/api/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
@@ -44,6 +58,11 @@ const WorkspaceJobIdRoute = WorkspaceJobIdRouteImport.update({
   id: '/workspace/$jobId',
   path: '/workspace/$jobId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingCheckoutRoute = ApiBillingCheckoutRouteImport.update({
+  id: '/checkout',
+  path: '/checkout',
+  getParentRoute: () => ApiBillingRoute,
 } as any)
 const ApiJobsIndexRoute = ApiJobsIndexRouteImport.update({
   id: '/api/jobs/',
@@ -68,6 +87,11 @@ const ApiTranscribeBatchRoute = ApiTranscribeBatchRouteImport.update({
 const ApiTranscribePartRoute = ApiTranscribePartRouteImport.update({
   id: '/api/transcribe/part',
   path: '/api/transcribe/part',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
+  id: '/api/webhooks/flutterwave',
+  path: '/api/webhooks/flutterwave',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiJobsJobIdRetryRoute = ApiJobsJobIdRetryRouteImport.update({
@@ -105,13 +129,17 @@ const ApiJobsJobIdPartsPartIdRoute = ApiJobsJobIdPartsPartIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
+  '/api/billing': typeof ApiBillingRouteWithChildren
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
+  '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
@@ -122,13 +150,17 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
+  '/api/billing': typeof ApiBillingRouteWithChildren
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
+  '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
@@ -140,13 +172,17 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
+  '/api/billing': typeof ApiBillingRouteWithChildren
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
+  '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
+  '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
@@ -159,13 +195,17 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/billing'
     | '/sign-in'
+    | '/api/billing'
     | '/share/$token'
     | '/workspace/$jobId'
+    | '/api/billing/checkout'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
+    | '/api/webhooks/flutterwave'
     | '/api/jobs/'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
@@ -176,13 +216,17 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/billing'
     | '/sign-in'
+    | '/api/billing'
     | '/share/$token'
     | '/workspace/$jobId'
+    | '/api/billing/checkout'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
+    | '/api/webhooks/flutterwave'
     | '/api/jobs'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
@@ -193,13 +237,17 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/billing'
     | '/sign-in'
+    | '/api/billing'
     | '/share/$token'
     | '/workspace/$jobId'
+    | '/api/billing/checkout'
     | '/api/jobs/$jobId'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
+    | '/api/webhooks/flutterwave'
     | '/api/jobs/'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
@@ -211,13 +259,16 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BillingRoute: typeof BillingRoute
   SignInRoute: typeof SignInRoute
+  ApiBillingRoute: typeof ApiBillingRouteWithChildren
   ShareTokenRoute: typeof ShareTokenRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRouteWithChildren
   ApiShareTokenRoute: typeof ApiShareTokenRouteWithChildren
   ApiTranscribeBatchRoute: typeof ApiTranscribeBatchRoute
   ApiTranscribePartRoute: typeof ApiTranscribePartRoute
+  ApiWebhooksFlutterwaveRoute: typeof ApiWebhooksFlutterwaveRoute
   ApiJobsIndexRoute: typeof ApiJobsIndexRoute
 }
 
@@ -230,11 +281,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing': {
+      id: '/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof BillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign-in': {
       id: '/sign-in'
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing': {
+      id: '/api/billing'
+      path: '/api/billing'
+      fullPath: '/api/billing'
+      preLoaderRoute: typeof ApiBillingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/share/$token': {
@@ -250,6 +315,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspace/$jobId'
       preLoaderRoute: typeof WorkspaceJobIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/checkout': {
+      id: '/api/billing/checkout'
+      path: '/checkout'
+      fullPath: '/api/billing/checkout'
+      preLoaderRoute: typeof ApiBillingCheckoutRouteImport
+      parentRoute: typeof ApiBillingRoute
     }
     '/api/jobs/': {
       id: '/api/jobs/'
@@ -284,6 +356,13 @@ declare module '@tanstack/react-router' {
       path: '/api/transcribe/part'
       fullPath: '/api/transcribe/part'
       preLoaderRoute: typeof ApiTranscribePartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/flutterwave': {
+      id: '/api/webhooks/flutterwave'
+      path: '/api/webhooks/flutterwave'
+      fullPath: '/api/webhooks/flutterwave'
+      preLoaderRoute: typeof ApiWebhooksFlutterwaveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/jobs/$jobId/retry': {
@@ -331,6 +410,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiBillingRouteChildren {
+  ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
+}
+
+const ApiBillingRouteChildren: ApiBillingRouteChildren = {
+  ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
+}
+
+const ApiBillingRouteWithChildren = ApiBillingRoute._addFileChildren(
+  ApiBillingRouteChildren,
+)
+
 interface ApiJobsJobIdRouteChildren {
   ApiJobsJobIdRetryRoute: typeof ApiJobsJobIdRetryRoute
   ApiJobsJobIdShareRoute: typeof ApiJobsJobIdShareRoute
@@ -365,13 +456,16 @@ const ApiShareTokenRouteWithChildren = ApiShareTokenRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BillingRoute: BillingRoute,
   SignInRoute: SignInRoute,
+  ApiBillingRoute: ApiBillingRouteWithChildren,
   ShareTokenRoute: ShareTokenRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,
   ApiJobsJobIdRoute: ApiJobsJobIdRouteWithChildren,
   ApiShareTokenRoute: ApiShareTokenRouteWithChildren,
   ApiTranscribeBatchRoute: ApiTranscribeBatchRoute,
   ApiTranscribePartRoute: ApiTranscribePartRoute,
+  ApiWebhooksFlutterwaveRoute: ApiWebhooksFlutterwaveRoute,
   ApiJobsIndexRoute: ApiJobsIndexRoute,
 }
 export const routeTree = rootRouteImport

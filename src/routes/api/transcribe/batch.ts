@@ -7,6 +7,7 @@ import { SUPPORTED_AUDIO_LABEL } from '~/shared/types';
 import { formatBytes } from '~/shared/format';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
+import { assertCredits } from '~/server/billing';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
 import { apiError } from '~/server/http';
@@ -32,6 +33,9 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           userRateLimitKey(id, request),
         );
         if (auth instanceof Response) return auth;
+
+        const denied = await assertCredits(auth.id ?? '', 1);
+        if (denied) return denied;
 
         let body: {
           uploadId?: string;

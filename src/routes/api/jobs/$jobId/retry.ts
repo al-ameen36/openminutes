@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { authorize } from '~/server/auth';
+import { assertCredits } from '~/server/billing';
 import { getJobForUser, retryJob, toPublicJob } from '~/server/jobs';
 import { config } from '~/server/config';
 import { apiError, notFound } from '~/server/http';
@@ -14,6 +15,9 @@ export const Route = createFileRoute('/api/jobs/$jobId/retry')({
           userRateLimitKey(id, request),
         );
         if (auth instanceof Response) return auth;
+
+        const denied = await assertCredits(auth.id ?? '', 1);
+        if (denied) return denied;
 
         const job = await getJobForUser(params.jobId, auth.id);
         if (!job) {

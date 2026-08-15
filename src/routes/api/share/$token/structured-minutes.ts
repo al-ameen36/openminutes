@@ -4,10 +4,11 @@ import type { MeetingMinutes } from '~/shared/types';
 import { getJobByShareToken } from '~/server/jobs';
 import { structuredMinutesForJob } from '~/server/jobActions';
 import { requireShareWrite } from '~/server/share';
+import { chargeAiRun, getShareOwner, refundAiRun } from '~/server/billing';
 import { config, supabaseMode } from '~/server/config';
 import { writeSharedJob } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
-import { readRegenerateFlag, shareNotFound } from '~/server/http';
+import { apiError, readRegenerateFlag, shareNotFound } from '~/server/http';
 
 export const Route = createFileRoute('/api/share/$token/structured-minutes')({
   server: {
@@ -47,7 +48,23 @@ export const Route = createFileRoute('/api/share/$token/structured-minutes')({
             }
           : undefined;
 
+        // Fresh AI runs are billed to the workspace owner, not the visitor.
+        let payer = null;
+        if (config.flutterwave.enabled) {
+          payer = await getShareOwner(params.token);
+          if (!payer) {
+            return apiError(
+              500,
+              'share_owner_missing',
+              'Could not resolve the account that owns this workspace.',
+            );
+          }
+        }
+        const charge = await chargeAiRun(payer ?? '', job.id);
+        if (!charge.ok) return charge.response;
+
         const result = await structuredMinutesForJob(job, regenerate, persist);
+        if (!result.ok) await refundAiRun(charge.ownerId, charge.reference);
         return result.ok ? Response.json(result.value) : result.response;
       },
     },

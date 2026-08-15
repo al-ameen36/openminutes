@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { config } from './config';
+import {
+  createPayment,
+  FlutterwaveError,
+  fetchUsdToNgnRate,
+  verifyTransaction,
+} from './flutterwave';
+
+const ORIGINAL_SECRET = config.flutterwave.secretKey;
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+afterEach(() => {
+  config.flutterwave.secretKey = ORIGINAL_SECRET;
+  vi.unstubAllGlobals();
+});
+
+const PAYMENT_INPUT = {
+  amountNgn: 1500,
+  txRef: 'om-1',
+  redirectUrl: 'https://app.test/billing',
+  email: 'ada@example.test',
+};
+
+describe('createPayment', () => {
+  it('posts to /payments with the secret and a NGN amount', async () => {
+    const fetchMock = vi.fn(
+      async (input: unknown, init?: { method?: string; headers?: object; body?: string }) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        expect(url).toBe('https://api.flutterwave.com/v3/payments');
+        expect(init?.method).toBe('POST');
+        expect(init?.headers).toMatchObject({ Authorization: 'Bearer test-key' });
+        expect(body).toMatchObject({
+          tx_ref: 'om-1',
+          amount: '1500',
+          currency: 'NGN',
+          redirect_url: 'https://app.test/billing',
+        });
+        expect(body.customer).toMatchObject({ email: 'ada@example.test' });
+        return jsonResponse({
+          status: 'success',
+          data: { link: 'https://checkout.flutterwave.com/pay/xyz' },
+        });
+      },
+    );
+    config.flutterwave.secretKey = 'test-key';
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { link } = await createPayment(PAYMENT_INPUT);
+    expect(link).toBe('https://checkout.flutterwave.com/pay/xyz');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('throws a FlutterwaveError when the provider rejects the request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'error', message: 'Invalid key' }, 401)),
+    );
+    await expect(createPayment(PAYMENT_INPUT)).rejects.toThrow(FlutterwaveError);
+    await expect(createPayment(PAYMENT_INPUT)).rejects.toThrow(/Invalid key/);
+  });
+
+  it('throws when the response carries no payment link', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'success', data: {} })),
+    );
+    await expect(createPayment(PAYMENT_INPUT)).rejects.toThrow(/no payment link/i);
+  });
+});
+
+describe('verifyTransaction', () => {
+  it('parses the verified transaction', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          status: 'success',
+          data: { id: 42, tx_ref: 'om-1', amount: 1500, currency: 'NGN', status: 'successful' },
+        }),
+      ),
+    );
+    const tx = await verifyTransaction(42);
+    expect(tx).toMatchObject({ id: 42, tx_ref: 'om-1', status: 'successful', currency: 'NGN' });
+  });
+});
+
+describe('fetchUsdToNgnRate', () => {
+  it('parses the rate from the transfer-rates endpoint', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'success', data: { rate: 1372 } })),
+    );
+    await expect(fetchUsdToNgnRate()).resolves.toBe(1372);
+  });
+
+  it('rejects a non-positive rate', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'success', data: { rate: 0 } })),
+    );
+    await expect(fetchUsdToNgnRate()).rejects.toThrow(FlutterwaveError);
+  });
+});

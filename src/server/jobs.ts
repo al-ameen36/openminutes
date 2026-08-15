@@ -15,6 +15,7 @@ import { readWavInfo, mergeSchedule, AudioConvertError } from './convert';
 import { decodeOpusToWav, isOggOpusPath } from './opusDecode';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config, supabaseMode } from './config';
+import { debitUsage } from './billing';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
 import {
   deleteAudioObject,
@@ -659,6 +660,18 @@ export async function runJob(id: string): Promise<void> {
         autoOffset: undefined,
       })),
     });
+
+    // Charge the completed run by its measured length. Each run (including a
+    // retry) gets its own reference, so a re-transcription is charged again.
+    if (job.ownerId) {
+      const billedMinutes = Math.max(1, Math.ceil((result.durationMs ?? 0) / 60_000));
+      await debitUsage(
+        job.ownerId,
+        `transcribe:${job.id}:${randomUUID()}`,
+        billedMinutes,
+        'transcribe',
+      );
+    }
   } catch (err) {
     const error = err as Error;
     // A file the server can't use is not playable audio; nothing will ever fix

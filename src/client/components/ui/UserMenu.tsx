@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Coins, LogOut } from 'lucide-react';
 
 import { signOut } from '~/client/auth/session';
 
@@ -70,6 +71,15 @@ export function UserMenu({ email, avatarUrl }: UserMenuProps) {
               </span>
             </div>
           )}
+          <Link
+            to="/billing"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm text-desk-300 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <Coins className="size-4 text-desk-500" aria-hidden />
+            Add credits
+          </Link>
           <button
             type="button"
             role="menuitem"

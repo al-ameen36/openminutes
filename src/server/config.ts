@@ -33,6 +33,23 @@ function intNonNegative(name: string, fallback: number): number {
   return Math.round(parsed);
 }
 
+/** Parses a "$USD:minutes" bundle list like "2:60,4:120,6:180", sorted by price. */
+function bundleList(name: string, fallback: string): { usd: number; minutes: number }[] {
+  const raw = process.env[name];
+  const source = raw === undefined || raw === '' ? fallback : raw;
+  const entries: { usd: number; minutes: number }[] = [];
+  for (const part of source.split(',')) {
+    const [usdRaw, minutesRaw] = part.split(':');
+    const usd = Number(usdRaw);
+    const minutes = Number(minutesRaw);
+    if (!Number.isFinite(usd) || usd <= 0 || !Number.isInteger(minutes) || minutes <= 0) {
+      throw new Error(`Invalid value for ${name}: expected "usd:minutes" entries, got "${part}".`);
+    }
+    entries.push({ usd, minutes });
+  }
+  return entries.sort((a, b) => a.usd - b.usd);
+}
+
 /** Supabase is wired up when the project URL and publishable key are both set. */
 const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISHABLE_KEY', ''));
 
@@ -40,6 +57,11 @@ const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISH
 export const supabaseMode = supabaseEnabled;
 
 export const config = {
+  app: {
+    /** Public origin used to build absolute redirect URLs (e.g. the Flutterwave
+     * redirect_url). Falls back to per-request origin when empty. */
+    baseUrl: str('APP_BASE_URL', ''),
+  },
   speechmatics: {
     apiKey: str('SPEECHMATICS_API_KEY', ''),
     /** Explicit base URL; when empty, `region` selects a known endpoint. */
@@ -112,6 +134,11 @@ export const config = {
       limit: intNonNegative('RATE_LIMIT_RETRY', 10),
       windowMs: int('RATE_LIMIT_RETRY_WINDOW_MS', 10 * 60 * 1000),
     },
+    /** Issuing a Flutterwave checkout link. */
+    billing: {
+      limit: intNonNegative('RATE_LIMIT_BILLING', 10),
+      windowMs: int('RATE_LIMIT_BILLING_WINDOW_MS', 10 * 60 * 1000),
+    },
   },
   openai: {
     /** API key for the OpenAI-compatible endpoint; empty disables AI minutes. */
@@ -120,5 +147,25 @@ export const config = {
     baseUrl: str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
     /** Model id sent to the chat completions endpoint. */
     model: str('OPENAI_MODEL', 'gpt-4o-mini'),
+  },
+  flutterwave: {
+    /** Server-side secret key; empty disables payments. */
+    secretKey: str('FLUTTERWAVE_SECRET_KEY', ''),
+    /** Shared secret sent by Flutterwave in the `verif-hash` webhook header. */
+    webhookSecretHash: str('FLUTTERWAVE_WEBHOOK_SECRET_HASH', ''),
+    /** True when billing is live: secret key + Supabase account auth. */
+    enabled: Boolean(str('FLUTTERWAVE_SECRET_KEY', '') && supabaseEnabled),
+    /** Prepaid credits per 1 USD of a top-up ($2/hour → 30 minutes per dollar). */
+    creditsPerUsd: int('FLUTTERWAVE_CREDITS_PER_USD', 30),
+    /** Preset top-ups as "$USD:minutes", comma-separated, e.g. "2:60,4:120,6:180". */
+    bundlesUsd: bundleList('FLUTTERWAVE_BUNDLES_USD', '2:60,4:120,6:180'),
+    /** Flat prepaid credits consumed per LLM structured-minutes run. */
+    aiRunCredits: int('FLUTTERWAVE_AI_RUN_CREDITS', 9),
+    /** Smallest custom top-up allowed, in USD. */
+    minPurchaseUsd: int('FLUTTERWAVE_MIN_PURCHASE_USD', 2),
+    /** Naira added to the daily Flutterwave rate to absorb conversion swings. */
+    fxMarginNgn: int('FLUTTERWAVE_FX_MARGIN_NGN', 50),
+    /** Every checkout is charged in Naira, priced from the USD catalog. */
+    currency: 'NGN' as const,
   },
 };

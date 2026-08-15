@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { AudioLines, FileAudio, Plus, Trash2, UploadCloud } from 'lucide-react';
 
 import {
@@ -53,6 +54,7 @@ export function PartPicker({
   const [parts, setParts] = useState<PendingPart[]>([]);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<MeetingUploadProgress | null>(null);
   const [prep, setPrep] = useState<PrepStage | null>(null);
@@ -65,6 +67,7 @@ export function PartPicker({
     (candidates: FileList | File[] | null | undefined) => {
       if (!candidates || candidates.length === 0 || uploading) return;
       setError(null);
+      setErrorCode(null);
       const next: PendingPart[] = [];
       for (const candidate of Array.from(candidates)) {
         const ext = fileExtension(candidate.name);
@@ -101,6 +104,7 @@ export function PartPicker({
   const start = useCallback(async () => {
     if (parts.length === 0 || uploading) return;
     setError(null);
+    setErrorCode(null);
     setUploading(true);
     setProgress({ loaded: 0, total: null, partIndex: 0 });
     setPrep(null);
@@ -154,6 +158,7 @@ export function PartPicker({
           ? err.message
           : 'The upload failed. Check your connection and try again.';
       setError(message);
+      setErrorCode(err instanceof ApiError ? err.code : null);
       setUploading(false);
     }
   }, [parts, uploading, addToJobId, onProgress, onSubmitted]);
@@ -355,13 +360,23 @@ export function PartPicker({
           )}
 
           {error && (
-            <p
-              role="alert"
-              className="mt-4 flex items-start gap-2 rounded-xl bg-berry-500/10 px-4 py-3 text-sm text-berry-600"
-            >
-              <span aria-hidden>&#9888;</span>
-              <span>{error}</span>
-            </p>
+            <div className="mt-4 space-y-2">
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl bg-berry-500/10 px-4 py-3 text-sm text-berry-600"
+              >
+                <span aria-hidden>&#9888;</span>
+                <span>{error}</span>
+              </p>
+              {errorCode === 'out_of_credits' && (
+                <Link
+                  to="/billing"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-honey-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-honey-300"
+                >
+                  Add credits
+                </Link>
+              )}
+            </div>
           )}
         </div>
       </div>
