@@ -64,6 +64,57 @@ export type CleanAudioProgress =
       ratio: number | null;
     };
 
+export type CleanAudioFormat = 'ogg' | 'mp3' | 'm4a' | 'wav';
+
+/** The output formats the cleaning studio can produce, in offer order. */
+export const CLEAN_AUDIO_FORMATS: {
+  value: CleanAudioFormat;
+  label: string;
+  description: string;
+  ext: string;
+  mime: string;
+  codec: string;
+  /** Lossy codecs honour the compression bitrate; WAV is uncompressed. */
+  lossy: boolean;
+}[] = [
+  {
+    value: 'ogg',
+    label: 'Opus',
+    description: 'Smallest file — the default',
+    ext: '.ogg',
+    mime: 'audio/ogg',
+    codec: 'libopus',
+    lossy: true,
+  },
+  {
+    value: 'mp3',
+    label: 'MP3',
+    description: 'Plays on almost anything',
+    ext: '.mp3',
+    mime: 'audio/mpeg',
+    codec: 'libmp3lame',
+    lossy: true,
+  },
+  {
+    value: 'm4a',
+    label: 'M4A',
+    description: 'AAC — great on Apple devices',
+    ext: '.m4a',
+    mime: 'audio/mp4',
+    codec: 'aac',
+    lossy: true,
+  },
+  {
+    value: 'wav',
+    label: 'WAV',
+    description: 'Lossless, but much larger',
+    ext: '.wav',
+    mime: 'audio/wav',
+    codec: 'pcm_s16le',
+    lossy: false,
+  },
+];
+
 type DownloadProgress = { loaded: number; total: number | null };
 
 /** A rejection from the ffmpeg worker is a string, not an Error — always show the detail. */
@@ -195,16 +246,17 @@ export function disposeFfmpeg(): void {
 }
 
 /**
- * Denoises and downmixes one recording to a 16 kHz mono s16 WAV, returning a
- * new File ready to be uploaded. Throws CleanAudioError when the wasm core
- * can't load or the conversion fails, or when the caller aborts `signal`.
- * Aborting frees the worker; the cached core is reloaded on the next call.
+ * Denoises and downmixes one recording to a 16 kHz mono s16 stream, then
+ * re-encodes it to the requested output format, returning a new File ready to
+ * be uploaded or downloaded. Throws CleanAudioError when the wasm core can't
+ * load or the conversion fails, or when the caller aborts `signal`. Aborting
+ * frees the worker; the cached core is reloaded on the next call.
  */
 export async function cleanAudioFile(
   file: File,
   onProgress?: (progress: CleanAudioProgress) => void,
   signal?: AbortSignal,
-  options: { strength?: number; bitrateKbps?: number } = {},
+  options: { strength?: number; bitrateKbps?: number; format?: CleanAudioFormat } = {},
 ): Promise<File> {
   const ffmpeg = await loadFfmpeg((p) =>
     onProgress?.({
@@ -217,7 +269,9 @@ export async function cleanAudioFile(
   signal?.throwIfAborted();
   const base = file.name.slice(0, file.name.lastIndexOf('.')) || 'audio';
   const inName = `in${file.name.slice(file.name.lastIndexOf('.')) || '.wav'}`;
-  const outName = `${base}.ogg`;
+  const format =
+    CLEAN_AUDIO_FORMATS.find((f) => f.value === options.format) ?? CLEAN_AUDIO_FORMATS[0];
+  const outName = `${base}${format.ext}`;
 
   await ffmpeg.writeFile(inName, await (await import('@ffmpeg/util')).fetchFile(file));
   signal?.throwIfAborted();
@@ -236,7 +290,10 @@ export async function cleanAudioFile(
     throw new CleanAudioError('Audio cleaning cancelled.');
   };
   try {
-    await ffmpeg.exec([
+    // Re-encode the cleaned audio instead of keeping raw WAV so uploads stay
+    // tiny — a 40-minute meeting at 24 kbps drops from ~77 MB to ~7 MB. The
+    // caller picks the format and bitrate; WAV ignores the bitrate (lossless).
+    const args = [
       '-i',
       inName,
       '-af',
@@ -245,18 +302,17 @@ export async function cleanAudioFile(
       '16000',
       '-ac',
       '1',
-      // Re-encode the cleaned audio to Opus instead of raw WAV so uploads stay
-      // tiny — a 40-minute meeting at 24 kbps drops from ~77 MB to ~7 MB. The
-      // caller picks the bitrate; lower is smaller, higher preserves detail.
       '-c:a',
-      'libopus',
-      '-b:a',
-      `${Math.max(8, Math.min(256, Math.round(options.bitrateKbps ?? 24)))}k`,
-      outName,
-    ]);
+      format.codec,
+    ];
+    if (format.lossy) {
+      args.push('-b:a', `${Math.max(8, Math.min(256, Math.round(options.bitrateKbps ?? 24)))}k`);
+    }
+    args.push(outName);
+    await ffmpeg.exec(args);
     if (signal?.aborted) cancel();
     const data = await ffmpeg.readFile(outName);
-    return new File([data as BlobPart], outName, { type: 'audio/ogg' });
+    return new File([data as BlobPart], outName, { type: format.mime });
   } catch (err) {
     if (signal?.aborted) cancel();
     throw new CleanAudioError(

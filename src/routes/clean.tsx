@@ -3,7 +3,13 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { Download, FileAudio, Sparkles, UploadCloud } from 'lucide-react';
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_UPPER } from '~/shared/types';
-import { cleanAudioFile, CleanAudioError, type CleanAudioProgress } from '~/client/lib/cleanAudio';
+import {
+  CLEAN_AUDIO_FORMATS,
+  cleanAudioFile,
+  CleanAudioError,
+  type CleanAudioFormat,
+  type CleanAudioProgress,
+} from '~/client/lib/cleanAudio';
 import { getAppConfig } from '~/server/appConfig';
 import { useAuth, isReady } from '~/client/auth/session';
 import { Button } from '~/client/components/ui/Button';
@@ -36,6 +42,7 @@ function CleanPage() {
   const [strength, setStrength] = useState(50);
   // 0 = most compressed, 100 = least; default sits at the original 24 kbps.
   const [compression, setCompression] = useState(33);
+  const [format, setFormat] = useState<CleanAudioFormat>('ogg');
   const [tourOpen, setTourOpen] = useState(false);
 
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
@@ -48,8 +55,19 @@ function CleanPage() {
     return () => window.clearTimeout(timer);
   }, [auth, accountKey]);
 
+  // The dropzone step teaches choosing a file; once one is picked the sliders
+  // appear, so the config steps run as a separate one-shot stage on selection.
+  useEffect(() => {
+    if (!isReady(auth)) return;
+    if (!file) return;
+    if (isTourDone('clean-config', accountKey)) return;
+    const timer = window.setTimeout(() => setTourOpen(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [auth, accountKey, file]);
+
   const replayTour = () => {
     resetTour('clean', accountKey);
+    resetTour('clean-config', accountKey);
     setTourOpen(true);
   };
 
@@ -89,6 +107,7 @@ function CleanPage() {
       const result = await cleanAudioFile(file, setProgress, controller.signal, {
         strength: strength / 100,
         bitrateKbps: compressionToKbps(compression),
+        format,
       });
       setCleaned(result);
     } catch (err) {
@@ -102,7 +121,7 @@ function CleanPage() {
       setCleaning(false);
       setProgress(null);
     }
-  }, [file, cleaning, strength, compression]);
+  }, [file, cleaning, strength, compression, format]);
 
   const download = useCallback(() => {
     if (!cleaned) return;
@@ -161,9 +180,8 @@ function CleanPage() {
             className="fade-up mt-5 max-w-lg text-[15px] leading-relaxed text-desk-400 sm:text-base"
             style={{ animationDelay: '200ms' }}
           >
-            Background noise is reduced and the recording is compressed, right in your browser. Tune
-            how much cleaning and how much compression you want, then download the result and upload
-            it from the home page.
+            Background noise is reduced right in your browser. Tune how much cleaning you want, pick
+            an output format, then download the result and upload it from the home page.
           </p>
 
           <div className="fade-up mt-10" style={{ animationDelay: '280ms' }}>
@@ -250,6 +268,47 @@ function CleanPage() {
                     </div>
 
                     <div className="grid gap-5 rounded-2xl border border-paper-200 bg-paper-100/70 p-5">
+                      <div data-tour="clean-format">
+                        <div className="mb-2 flex items-center justify-between text-sm">
+                          <label className="font-medium text-ink-800">Output format</label>
+                          <span className="tabular-nums font-medium text-honey-700">
+                            {formatLabel(format)}
+                          </span>
+                        </div>
+                        <div
+                          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                          role="group"
+                          aria-label="Output format"
+                        >
+                          {CLEAN_AUDIO_FORMATS.map((f) => (
+                            <button
+                              key={f.value}
+                              type="button"
+                              onClick={() => {
+                                setFormat(f.value);
+                                setCleaned(null);
+                              }}
+                              disabled={cleaning}
+                              aria-pressed={format === f.value}
+                              title={f.description}
+                              className={cn(
+                                'rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-40',
+                                format === f.value
+                                  ? 'border-honey-500 bg-honey-400/15 text-ink-950'
+                                  : 'border-paper-200 bg-white text-ink-700 hover:border-paper-300 hover:bg-paper-100',
+                              )}
+                            >
+                              <span className="block text-sm font-medium">{f.label}</span>
+                              <span className="mt-0.5 block text-[11px] leading-tight text-ink-400">
+                                {f.ext}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-1.5 text-xs text-ink-400">
+                          {CLEAN_AUDIO_FORMATS.find((f) => f.value === format)?.description}
+                        </p>
+                      </div>
                       <Slider
                         id="clean-strength"
                         dataTour="clean-strength"
@@ -268,11 +327,11 @@ function CleanPage() {
                         id="clean-compression"
                         dataTour="clean-compression"
                         label="Compression"
-                        hint={compressionHint(compression)}
+                        hint={formatIsLossy(format) ? compressionHint(compression) : 'n/a'}
                         minLabel="Smallest file"
                         maxLabel="Best quality"
                         value={compression}
-                        disabled={cleaning}
+                        disabled={cleaning || !formatIsLossy(format)}
                         onChange={(v) => {
                           setCompression(v);
                           setCleaned(null);
@@ -417,7 +476,7 @@ function CleanPage() {
       {tourOpen && (
         <CoachMarks
           steps={activeSteps(cleanTour(file !== null))}
-          stage="clean"
+          stage={file ? 'clean-config' : 'clean'}
           accountKey={accountKey}
           onFinish={() => setTourOpen(false)}
         />
@@ -481,6 +540,16 @@ function strengthHint(strength: number): string {
   if (strength < 70) return 'Balanced';
   if (strength < 95) return 'Strong';
   return 'Maximum';
+}
+
+/** Display name for the selected output format. */
+function formatLabel(format: CleanAudioFormat): string {
+  return CLEAN_AUDIO_FORMATS.find((f) => f.value === format)?.label ?? 'Opus';
+}
+
+/** True when the format is lossy, so the compression slider applies. */
+function formatIsLossy(format: CleanAudioFormat): boolean {
+  return CLEAN_AUDIO_FORMATS.find((f) => f.value === format)?.lossy ?? true;
 }
 
 /** Bitrate the 0..100 compression slider maps to (12–48 kbps Opus speech). */

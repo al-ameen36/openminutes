@@ -67,6 +67,12 @@ export function cleanTour(hasFile: boolean): TourScript {
         show: !hasFile,
       },
       {
+        target: 'clean-format',
+        title: 'Pick the output format',
+        body: 'Choose how the cleaned audio is saved. Opus is the smallest and the default; MP3, M4A and WAV are handy when you need wider playback compatibility.',
+        show: hasFile,
+      },
+      {
         target: 'clean-strength',
         title: 'Tune the cleaning',
         body: 'Drag Cleaning to set how much background noise is removed. Gentler keeps more of the original sound; Strong removes more noise but can dull the audio.',
