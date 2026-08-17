@@ -2,6 +2,7 @@ import type { Job, JobSummary, Transcript, TranscriptChange } from '~/shared/typ
 import type { MeetingMinutes } from '~/shared/types';
 import type { BillingSnapshot } from '~/shared/billing';
 import { fileExtension } from '~/client/lib/format';
+import { track } from '~/client/analytics';
 import {
   ensureFreshAccessToken,
   getAccessToken,
@@ -148,8 +149,8 @@ export type MeetingUploadProgress = UploadProgress & { partIndex: number };
  * recording and decides where every part sits on the timeline.
  *
  * Signed-in Supabase mode: each part goes straight to the private
- * `audio-uploads` storage bucket (Vercel Functions reject request bodies over
- * 4.5 MB, so audio must not pass through the API). Legacy/guest mode: each
+ * `audio-uploads` storage bucket (function hosts reject request bodies over a
+ * small cap, so audio must not pass through the API). Legacy/guest mode: each
  * part streams to the staging endpoint as before. One batch request then tells
  * the server what was uploaded.
  */
@@ -162,6 +163,7 @@ export async function createMeetingFromParts(
   } = {},
 ): Promise<{ jobId: string }> {
   const uploadId = globalThis.crypto.randomUUID();
+  track('meeting_upload_started', { parts: parts.length, append: Boolean(opts.addToJobId) });
   const manifest: {
     filename: string;
     size: number;
@@ -419,12 +421,14 @@ export async function generateAiMinutes(
   jobId: string,
   template: string,
 ): Promise<GeneratedMinutes> {
-  return jobMutation<GeneratedMinutes>(
+  const result = await jobMutation<GeneratedMinutes>(
     `/api/jobs/${encodeURIComponent(jobId)}`,
     'POST',
     authHeaders(),
     { template },
   );
+  track('minutes_generated', { jobId });
+  return result;
 }
 
 /** Fetches persisted structured minutes, generating them on first request.
@@ -538,12 +542,14 @@ export async function generateAiMinutesShared(
   shareToken: string,
   template: string,
 ): Promise<GeneratedMinutes> {
-  return jobMutation<GeneratedMinutes>(
+  const result = await jobMutation<GeneratedMinutes>(
     `/api/share/${encodeURIComponent(shareToken)}`,
     'POST',
     shareHeaders(shareToken),
     { template },
   );
+  track('minutes_generated', { shareToken });
+  return result;
 }
 
 export async function fetchStructuredMinutesShared(
@@ -569,12 +575,14 @@ export async function setShareConfig(
   jobId: string,
   opts: { enabled: boolean; password: string | null },
 ): Promise<ShareConfigResult> {
-  return jobMutation<ShareConfigResult>(
+  const result = await jobMutation<ShareConfigResult>(
     `/api/jobs/${encodeURIComponent(jobId)}/share`,
     'POST',
     authHeaders(),
     opts,
   );
+  if (opts.enabled) track('share_created', { jobId });
+  return result;
 }
 
 /* ── Billing (prepaid credits, paid in Naira via Flutterwave) ─────────── */
@@ -599,13 +607,25 @@ export async function createCheckout(input: {
   bundleUsd?: number;
   usdAmount?: number;
 }): Promise<CheckoutResult> {
-  return jobMutation<CheckoutResult>('/api/billing/checkout', 'POST', authHeaders(), input);
+  const result = await jobMutation<CheckoutResult>(
+    '/api/billing/checkout',
+    'POST',
+    authHeaders(),
+    input,
+  );
+  track('payment_initiated', {
+    bundleUsd: input.bundleUsd ?? null,
+    usdAmount: input.usdAmount ?? null,
+  });
+  return result;
 }
 
 /** Backup reconciliation: settles this account's checkouts that Flutterwave reports as paid. */
 export async function resolveCheckout(): Promise<{ settled: number }> {
-  return jsonRequest<{ settled: number }>('/api/billing/resolve', {
+  const result = await jsonRequest<{ settled: number }>('/api/billing/resolve', {
     method: 'POST',
     headers: authHeaders(),
   });
+  if (result.settled > 0) track('payment_completed', { settled: result.settled });
+  return result;
 }

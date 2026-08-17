@@ -76,6 +76,16 @@ function systemClient(): SupabaseClient | null {
   });
 }
 
+/** Cheap reachability probe for the health endpoint. Returns an error message,
+ * or null when the storage layer answers. Skipped when no service-role client
+ * is configured (dev/guest mode — nothing to probe). */
+export async function checkStorageReachable(): Promise<string | null> {
+  const system = systemClient();
+  if (!system) return null;
+  const { error } = await system.from('jobs').select('id').limit(1);
+  return error ? error.message : null;
+}
+
 /** Bearer headers for storage-bucket calls: the service role key when
  * configured (long-lived), otherwise the account's access token. */
 function bearerHeaders(ownerId: string | null): Record<string, string> {

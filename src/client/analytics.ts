@@ -1,0 +1,56 @@
+import * as Sentry from '@sentry/react';
+import posthog from 'posthog-js';
+
+const POSTHOG_KEY = (import.meta.env.VITE_POSTHOG_KEY as string | undefined) ?? '';
+const POSTHOG_HOST =
+  (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? 'https://us.i.posthog.com';
+const SENTRY_DSN = (import.meta.env.VITE_SENTRY_DSN as string | undefined) ?? '';
+
+let posthogReady = false;
+const completedJobs = new Set<string>();
+
+export function initClientAnalytics(): void {
+  if (POSTHOG_KEY) {
+    try {
+      posthog.init(POSTHOG_KEY, {
+        api_host: POSTHOG_HOST,
+        autocapture: false,
+      });
+      posthogReady = true;
+    } catch (err) {
+      console.error('[analytics] posthog init failed', err);
+    }
+  }
+  if (SENTRY_DSN) {
+    try {
+      Sentry.init({
+        dsn: SENTRY_DSN,
+        environment: import.meta.env.PROD ? 'production' : 'development',
+        tracesSampleRate: 0.1,
+      });
+    } catch (err) {
+      console.error('[analytics] sentry init failed', err);
+    }
+  }
+}
+
+export function identifyUser(userId: string, email?: string | null): void {
+  if (!posthogReady) return;
+  posthog.identify(userId, { email: email ?? undefined });
+}
+
+export function resetUser(): void {
+  if (!posthogReady) return;
+  posthog.reset();
+}
+
+export function track(event: string, props?: Record<string, unknown>): void {
+  if (!posthogReady) return;
+  posthog.capture(event, props);
+}
+
+export function trackJobCompleted(jobId: string): void {
+  if (completedJobs.has(jobId)) return;
+  completedJobs.add(jobId);
+  track('transcription_completed', { jobId });
+}

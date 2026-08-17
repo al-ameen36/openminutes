@@ -15,6 +15,7 @@ import {
   useUnlockShare,
 } from '~/client/hooks/useShare';
 import { useAuth } from '~/client/auth/session';
+import { trackJobCompleted } from '~/client/analytics';
 import { AuthForm } from '~/client/components/auth/AuthForm';
 import { getAppConfig } from '~/server/appConfig';
 import { Button } from '~/client/components/ui/Button';
@@ -62,6 +63,7 @@ function SharePage() {
       setTranscript(null);
       return;
     }
+    trackJobCompleted(job.id);
     const server = job.transcript ?? null;
     if (server && server !== adoptedTranscript.current) {
       adoptedTranscript.current = server;

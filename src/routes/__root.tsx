@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { queryClient } from '~/client/queryClient';
 import { initAuth, setUnauthorizedRedirect, useAuth } from '~/client/auth/session';
+import { identifyUser, resetUser } from '~/client/analytics';
 import appCss from '~/styles/app.css?url';
 
 export const Route = createRootRoute({
@@ -59,9 +60,15 @@ function AuthBootstrap() {
     const signedIn = auth.status === 'signed-in';
     if (signedIn && !wasSignedIn.current) {
       void queryClient.invalidateQueries();
+      if (auth.status === 'signed-in') {
+        identifyUser(auth.user.id, auth.user.email);
+      }
+    }
+    if (!signedIn && wasSignedIn.current) {
+      resetUser();
     }
     wasSignedIn.current = signedIn;
-  }, [auth.status, queryClient]);
+  }, [auth, queryClient]);
 
   return null;
 }

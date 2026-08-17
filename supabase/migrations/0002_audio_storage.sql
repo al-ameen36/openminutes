@@ -1,6 +1,6 @@
 -- OpenMinutes audio upload bucket for Supabase mode.
 --
--- Vercel Functions cap request bodies at 4.5 MB, so the browser uploads the
+-- Function hosts cap request bodies at ~4.5 MB, so the browser uploads the
 -- audio straight to Supabase Storage and the server downloads it from there.
 -- The bucket is private and every object lives under the owning account:
 --   <user id>/<uuid>.<ext>

@@ -22,6 +22,17 @@ function int(name: string, fallback: number): number {
   return Math.round(parsed);
 }
 
+/** Float in [0,1], used for sampling rates. */
+function float(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    throw new Error(`Invalid value for ${name}: expected a number in [0,1], got "${raw}".`);
+  }
+  return parsed;
+}
+
 /** Like `int`, but allows 0 so a knob can mean "disabled". */
 function intNonNegative(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -91,7 +102,7 @@ export const config = {
     token: str('OPENMINUTES_TOKEN', ''),
   },
   cron: {
-    /** Secret guarding scheduled sweeps (Vercel cron); empty disables them. */
+    /** Secret guarding scheduled sweeps; empty disables them. */
     secret: str('CRON_SECRET', ''),
   },
   supabase: {
@@ -145,6 +156,14 @@ export const config = {
       limit: intNonNegative('RATE_LIMIT_BILLING', 10),
       windowMs: int('RATE_LIMIT_BILLING_WINDOW_MS', 10 * 60 * 1000),
     },
+  },
+  observability: {
+    /** Error tracking (server-side). Empty disables Sentry. */
+    sentryDsn: str('SENTRY_DSN', ''),
+    sentryEnvironment: str('SENTRY_ENVIRONMENT', process.env.NODE_ENV ?? 'production'),
+    sentryTracesSampleRate: float('SENTRY_TRACES_SAMPLE_RATE', 0.1),
+    /** PostHog ingestion host; also wired into the CSP connect-src. */
+    posthogHost: str('POSTHOG_HOST', 'https://us.i.posthog.com'),
   },
   openai: {
     /** API key for the OpenAI-compatible endpoint; empty disables AI minutes. */

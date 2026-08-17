@@ -1,13 +1,14 @@
-# Render blueprint for the OpenMinutes production server.
+# Render blueprint for the OpenMinutes production server (one option among
+# many — the app also ships a Dockerfile and runs on any long-lived Node host).
 #
 # A single long-lived Node process is intentional: the transcription pipeline,
 # job cache, sweep intervals and rate limiter all assume a persistent process
-# (Vercel functions would time out mid-transcription). Create from this file
+# (function platforms would time out mid-transcription). Create from this file
 # (New -> Blueprint -> point at this repo), then fill in the secret values
 # (SUPABASE_* keys, SPEECHMATICS_API_KEY, OPENAI_API_KEY, Flutterwave keys,
-# CRON_SECRET, APP_BASE_URL) in the dashboard.
+# CRON_SECRET, APP_BASE_URL, SENTRY_DSN, POSTHOG_*) in the dashboard.
 #
-# Before deploy: run `supabase db push` to apply migrations 0001-0007 and
+# Before deploy: run `supabase db push` to apply migrations 0001-0008 and
 # create the private `audio-uploads` bucket (0002).
 
 services:
@@ -16,7 +17,7 @@ services:
     runtime: node
     buildCommand: pnpm install --frozen-lockfile && pnpm build
     startCommand: node .output/server/index.mjs
-    healthCheckPath: /
+    healthCheckPath: /api/health
     # Staged audio + job data survive deploys/restarts here. Jobs row data is
     # also in Supabase; this volume keeps the local audio parts a running job
     # still needs and the retained bucket downloads.
@@ -47,10 +48,28 @@ services:
         sync: false
       - key: APP_BASE_URL
         sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        sync: false
+      - key: VITE_SENTRY_DSN
+        sync: false
+      - key: POSTHOG_HOST
+        sync: false
+      - key: VITE_POSTHOG_HOST
+        sync: false
+      - key: VITE_POSTHOG_KEY
+        sync: false
 
-  # Hourly billing reconciliation (replaces the Vercel cron). Inherits the
-  # web service's env vars, so the bearer secret and base URL are the same.
+  # Hourly billing reconciliation. Blueprint services don't share env vars, so
+  # the sweep declares its own copy of CRON_SECRET and APP_BASE_URL; keep them
+  # identical to the web service's values in the dashboard.
   - type: cron
     name: billing-sweep
     schedule: "0 * * * *"
     command: curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_BASE_URL/api/billing/sweep"
+    envVars:
+      - key: CRON_SECRET
+        sync: false
+      - key: APP_BASE_URL
+        sync: false

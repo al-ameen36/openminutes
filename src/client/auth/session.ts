@@ -67,8 +67,8 @@ let supabasePublishableKey: string | null = null;
 
 /**
  * Project URL + publishable key for talking to the Storage REST API directly
- * (the browser uploads audio here to stay under Vercel's 4.5 MB function body
- * limit). Null until Supabase auth is enabled and initialised.
+ * (the browser uploads audio here to stay under small function request-body
+ * limits). Null until Supabase auth is enabled and initialised.
  */
 export function getSupabaseHttp(): {
   url: string;

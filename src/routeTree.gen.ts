@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as WorkspaceJobIdRouteImport } from './routes/workspace.$jobId'
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
@@ -49,6 +50,11 @@ const SignInRoute = SignInRouteImport.update({
 const ApiBillingRoute = ApiBillingRouteImport.update({
   id: '/api/billing',
   path: '/api/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -191,6 +199,7 @@ export interface FileRoutesById {
   '/billing': typeof BillingRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
   '/workspace/$jobId': typeof WorkspaceJobIdRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/sign-in'
     | '/api/billing'
+    | '/api/health'
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/sign-in'
     | '/api/billing'
+    | '/api/health'
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/sign-in'
     | '/api/billing'
+    | '/api/health'
     | '/share/$token'
     | '/workspace/$jobId'
     | '/api/billing/checkout'
@@ -286,6 +298,7 @@ export interface RootRouteChildren {
   BillingRoute: typeof BillingRoute
   SignInRoute: typeof SignInRoute
   ApiBillingRoute: typeof ApiBillingRouteWithChildren
+  ApiHealthRoute: typeof ApiHealthRoute
   ShareTokenRoute: typeof ShareTokenRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRouteWithChildren
@@ -324,6 +337,13 @@ declare module '@tanstack/react-router' {
       path: '/api/billing'
       fullPath: '/api/billing'
       preLoaderRoute: typeof ApiBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/share/$token': {
@@ -501,6 +521,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingRoute: BillingRoute,
   SignInRoute: SignInRoute,
   ApiBillingRoute: ApiBillingRouteWithChildren,
+  ApiHealthRoute: ApiHealthRoute,
   ShareTokenRoute: ShareTokenRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,
   ApiJobsJobIdRoute: ApiJobsJobIdRouteWithChildren,

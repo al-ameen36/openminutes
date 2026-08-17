@@ -6,6 +6,7 @@ import type { Job, Transcript, TranscriptWord } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { isReady, useRequireAuth } from '~/client/auth/session';
+import { trackJobCompleted } from '~/client/analytics';
 import {
   useDeleteJob,
   useDeleteJobPart,
@@ -98,6 +99,7 @@ function WorkspacePage() {
       setTranscript(null);
       return;
     }
+    trackJobCompleted(job.id);
     const server = job.transcript ?? null;
     if (server && server !== adoptedTranscript.current) {
       adoptedTranscript.current = server;

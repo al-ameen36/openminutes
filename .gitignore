@@ -8,3 +8,8 @@ node_modules/
 /public/init.mp3
 
 .init/
+test-results/
+playwright-report/
+
+# Local smoke/payment drivers (contain test-account credentials + test cards)
+scripts/
