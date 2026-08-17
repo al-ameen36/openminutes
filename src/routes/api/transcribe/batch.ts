@@ -9,7 +9,12 @@ import { assertCredits } from '~/server/billing';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
 import { apiError } from '~/server/http';
-import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
+import {
+  audioExtension,
+  audioExtensionError,
+  audioSizeError,
+  validateAudioContent,
+} from '~/server/audioFiles';
 import type { StoredPart } from '~/server/audioParts';
 
 const MAX_PARTS = 12;
@@ -101,6 +106,11 @@ export const Route = createFileRoute('/api/transcribe/batch')({
               }
               const bytes = await downloadAudioObject(auth.id, spec.storagePath);
               await writeFile(targetPath, bytes);
+              const invalid = await validateAudioContent(targetPath);
+              if (invalid) {
+                await rm(targetPath, { force: true }).catch(() => {});
+                return invalid;
+              }
               parts.push({
                 id: partId,
                 filename: spec.filename ?? '',
@@ -116,6 +126,11 @@ export const Route = createFileRoute('/api/transcribe/batch')({
               const stagedPath = join(stagedDir, `${spec.partId}${ext}`);
               await stat(stagedPath);
               await rename(stagedPath, targetPath);
+              const invalid = await validateAudioContent(targetPath);
+              if (invalid) {
+                await rm(targetPath, { force: true }).catch(() => {});
+                return invalid;
+              }
               parts.push({
                 id: spec.partId,
                 filename: spec.filename ?? '',

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -9,7 +9,12 @@ import { pipeline } from 'node:stream/promises';
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { apiError } from '~/server/http';
-import { audioExtension, audioExtensionError, audioSizeError } from '~/server/audioFiles';
+import {
+  audioExtension,
+  audioExtensionError,
+  audioSizeError,
+  validateAudioContent,
+} from '~/server/audioFiles';
 
 /**
  * Stages one meeting audio part for a follow-up /api/transcribe/batch call.
@@ -55,6 +60,12 @@ export const Route = createFileRoute('/api/transcribe/part')({
         } catch (err) {
           console.error(`[transcribe/part] failed to write upload ${partId}`, err);
           return apiError(500, 'write_failed', 'Could not save the upload.');
+        }
+
+        const invalid = await validateAudioContent(filePath);
+        if (invalid) {
+          await rm(filePath, { force: true }).catch(() => {});
+          return invalid;
         }
 
         return Response.json({ partId });

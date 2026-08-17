@@ -1,5 +1,7 @@
 import { extname } from 'node:path';
 
+import { fileTypeFromFile } from 'file-type';
+
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_LABEL } from '~/shared/types';
 import { formatBytes } from '~/shared/format';
 import { apiError } from './http';
@@ -31,5 +33,31 @@ export function audioSizeError(size: number | null | undefined, maxBytes: number
     413,
     'file_too_large',
     `Audio files must be smaller than ${formatBytes(maxBytes)}.`,
+  );
+}
+
+/**
+ * The magic-byte check for a staged upload. The extension allowlist above only
+ * proves the filename, so this inspects the actual bytes: the file must be
+ * identifiable as an audio container (or the MP4 container some phones record
+ * meetings in) regardless of what the client called it. Anything else — an
+ * executable renamed to .wav, an HTML file, an archive — is rejected. Reads
+ * just the leading sample (4100 bytes), not the whole file.
+ */
+export async function validateAudioContent(filePath: string): Promise<Response | null> {
+  let detected;
+  try {
+    detected = await fileTypeFromFile(filePath);
+  } catch (err) {
+    console.error('[audioFiles] content detection failed:', err);
+    return apiError(500, 'scan_failed', 'Could not verify the audio file. Please try again.');
+  }
+  if (detected && (detected.mime.startsWith('audio/') || detected.mime === 'video/mp4')) {
+    return null;
+  }
+  return apiError(
+    415,
+    'unsupported_content',
+    'The file does not look like an audio recording. Please upload a supported audio format.',
   );
 }

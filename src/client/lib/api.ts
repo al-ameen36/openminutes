@@ -297,7 +297,7 @@ function uploadToStorage(
         xhr.open('POST', `${http.url}/storage/v1/object/audio-uploads/${path}`);
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.setRequestHeader('apikey', http.publishableKey);
-        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
         xhr.upload.onprogress = (e) => {
           if (onProgress && e.lengthComputable) {
             onProgress({ loaded: e.loaded, total: e.total });
