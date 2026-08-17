@@ -76,7 +76,7 @@ const MAX_RESOLVE_REFS = 100;
 let fxMemoryCache: { rate: number; at: number } | null = null;
 
 function billingEnabled(): boolean {
-  return config.flutterwave.enabled;
+  return config.deployment.billingEnabled;
 }
 
 function rpcClient(token: string | null = null): SupabaseClient {
@@ -133,11 +133,26 @@ export async function getFxRate(now: number = Date.now()): Promise<number | null
   }
 }
 
-/** The account's remaining credits, 0 when unknown. */
+/**
+ * The account's remaining credits, 0 when unknown. A brand-new account (no
+ * row yet) is seeded with the free trial on first read, so the trial shows up
+ * on the billing page the moment it's opened — not just after the first
+ * transcription attempt. Idempotent: accounts with an existing row are never
+ * re-granted.
+ */
 export async function getBalance(userId: string): Promise<number> {
   if (!billingEnabled()) return 0;
   const token = ownerAccessToken(userId);
   if (!token) return 0;
+
+  const trialMinutes = config.deployment.freeTrialMinutes;
+  if (trialMinutes > 0) {
+    await rpcClient().rpc('billing_grant_trial', {
+      p_user_id: userId,
+      p_minutes: String(trialMinutes),
+    });
+  }
+
   const { data, error } = await rpcClient(token)
     .from('billing_accounts')
     .select('credits_minutes')
@@ -150,7 +165,9 @@ export async function getBalance(userId: string): Promise<number> {
 /**
  * Hard credit gate for a paid action. Returns a 402 Response when the account
  * cannot afford `needed` credits, or null to let the request through. Always
- * allows when billing is off.
+ * allows when billing is off. A brand-new account (no billing_accounts row
+ * yet) is granted the free trial minutes on first use, so signup is
+ * side-effect free and the trial only appears once the user actually transcribes.
  */
 export async function assertCredits(userId: string, needed: number): Promise<Response | null> {
   if (!billingEnabled() || userId == null) return null;
@@ -158,17 +175,34 @@ export async function assertCredits(userId: string, needed: number): Promise<Res
     p_user_id: userId,
     p_needed: String(needed),
   });
-  if (error || data !== true) {
-    if (error) console.error('[billing] credit check failed:', error.message);
-    return apiError(
-      402,
-      'out_of_credits',
-      needed > 1
-        ? `This needs ${needed} credits. Add credits to continue.`
-        : 'You are out of credits. Add credits to continue.',
-    );
+  if (!error && data === true) return null;
+  if (error) console.error('[billing] credit check failed:', error.message);
+
+  // No account row (or not enough credits) and a trial is configured: grant it
+  // once, then re-check. The grant is a no-op for accounts that already exist,
+  // so a spent trial or a paid account is never credited twice.
+  const trialMinutes = config.deployment.freeTrialMinutes;
+  if (trialMinutes > 0) {
+    const grant = await rpcClient().rpc('billing_grant_trial', {
+      p_user_id: userId,
+      p_minutes: String(trialMinutes),
+    });
+    if (!grant.error) {
+      const retry = await rpcClient().rpc('billing_assert_credits', {
+        p_user_id: userId,
+        p_needed: String(needed),
+      });
+      if (!retry.error && retry.data === true) return null;
+    }
   }
-  return null;
+
+  return apiError(
+    402,
+    'out_of_credits',
+    needed > 1
+      ? `This needs ${needed} credits. Add credits to continue.`
+      : 'You are out of credits. Add credits to continue.',
+  );
 }
 
 /**
@@ -366,7 +400,7 @@ export async function getBilling(userId: string): Promise<BillingSnapshot> {
 
 /** The billing surface exposed via getAppConfig (static, no balance/FX). */
 export function publicBillingConfig() {
-  return config.flutterwave.enabled
+  return config.deployment.billingEnabled
     ? {
         enabled: true,
         currency: config.flutterwave.currency,
@@ -374,6 +408,7 @@ export function publicBillingConfig() {
         aiRunCredits: config.flutterwave.aiRunCredits,
         minPurchaseUsd: config.flutterwave.minPurchaseUsd,
         bundlesUsd: config.flutterwave.bundlesUsd,
+        freeTrialMinutes: config.deployment.freeTrialMinutes,
       }
     : { enabled: false };
 }

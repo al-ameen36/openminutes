@@ -21,4 +21,6 @@ export const getAppConfig = createServerFn({ method: 'GET' }).handler(() => ({
   /** Prepaid-credit billing (Flutterwave). Static pricing; balance and the
    * live Naira rate come from GET /api/billing. */
   billing: publicBillingConfig(),
+  /** Deployment mode: 'test' | 'beta' | 'live'. Gates client analytics. */
+  deploymentType: config.deployment.type,
 }));

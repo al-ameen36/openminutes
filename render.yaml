@@ -28,6 +28,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: DEPLOYMENT_TYPE
+        sync: false
+      - key: FREE_TRIAL_MINUTES
+        sync: false
       - key: OPENMINUTES_DATA_DIR
         value: /opt/openminutes
       - key: SPEECHMATICS_API_KEY

@@ -66,7 +66,32 @@ const supabaseEnabled = Boolean(str('SUPABASE_URL', '') && str('SUPABASE_PUBLISH
 /** True when jobs are durably backed by Supabase (rows + RLS) rather than the local snapshot. */
 export const supabaseMode = supabaseEnabled;
 
+/**
+ * Where this deployment runs: 'test' (local/dev — everything free, no
+ * analytics), 'beta' (billing enforced with a trial and test-mode payments),
+ * or 'live' (production — real payments). Unknown values are rejected at boot.
+ */
+const deploymentType = (() => {
+  const raw = str('DEPLOYMENT_TYPE', 'test');
+  if (raw !== 'test' && raw !== 'beta' && raw !== 'live') {
+    throw new Error(
+      `Invalid value for DEPLOYMENT_TYPE: expected "test", "beta" or "live", got "${raw}".`,
+    );
+  }
+  return raw as 'test' | 'beta' | 'live';
+})();
+
 export const config = {
+  deployment: {
+    /** test | beta | live — the mode this server is running in. */
+    type: deploymentType,
+    /** Billing is enforced in every mode except test. */
+    billingEnabled: deploymentType !== 'test',
+    /** Free minutes granted to a brand-new account on first use; 0 disables the trial. */
+    freeTrialMinutes: deploymentType === 'test' ? 0 : intNonNegative('FREE_TRIAL_MINUTES', 60),
+    /** Sentry + PostHog are wired in every mode except test. */
+    analyticsEnabled: deploymentType !== 'test',
+  },
   app: {
     /** Public origin used to build absolute redirect URLs (e.g. the Flutterwave
      * redirect_url). Falls back to per-request origin when empty. */
@@ -186,8 +211,9 @@ export const config = {
     secretKey: str('FLUTTERWAVE_SECRET_KEY', ''),
     /** Shared secret sent by Flutterwave in the `verif-hash` webhook header. */
     webhookSecretHash: str('FLUTTERWAVE_WEBHOOK_SECRET_HASH', ''),
-    /** True when billing is live: secret key + Supabase account auth. */
-    enabled: Boolean(str('FLUTTERWAVE_SECRET_KEY', '') && supabaseEnabled),
+    /** True when payments can be accepted: billing is on AND a secret key is set. */
+    enabled:
+      deploymentType !== 'test' && Boolean(str('FLUTTERWAVE_SECRET_KEY', '') && supabaseEnabled),
     /** Prepaid credits per 1 USD of a top-up ($2/hour → 30 minutes per dollar). */
     creditsPerUsd: int('FLUTTERWAVE_CREDITS_PER_USD', 30),
     /** Preset top-ups as "$USD:minutes", comma-separated, e.g. "2:60,4:120,6:180". */

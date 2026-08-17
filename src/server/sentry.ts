@@ -5,7 +5,7 @@ import { config } from './config';
 let ready = false;
 
 try {
-  if (config.observability.sentryDsn) {
+  if (config.deployment.analyticsEnabled && config.observability.sentryDsn) {
     Sentry.init({
       dsn: config.observability.sentryDsn,
       environment: config.observability.sentryEnvironment,

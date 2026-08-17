@@ -23,11 +23,12 @@ const completedJobs = new Set<string>();
 /**
  * Loads the analytics SDKs on demand so posthog-js and the Sentry browser
  * bundle are not part of the first-paint entry chunk. Events and identity
- * are queued until the loaded SDK is ready.
+ * are queued until the loaded SDK is ready. Skipped entirely in 'test'
+ * deployments (local/dev), and when the matching key/DSN is not set.
  */
-export function initClientAnalytics(): void {
-  const loadPosthog = Boolean(POSTHOG_KEY);
-  const loadSentry = Boolean(SENTRY_DSN);
+export function initClientAnalytics(deploymentType: string): void {
+  const loadPosthog = deploymentType !== 'test' && Boolean(POSTHOG_KEY);
+  const loadSentry = deploymentType !== 'test' && Boolean(SENTRY_DSN);
   if (!loadPosthog && !loadSentry) return;
 
   void (async () => {
