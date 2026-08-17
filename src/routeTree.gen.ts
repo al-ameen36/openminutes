@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BillingRouteImport } from './routes/billing'
+import { Route as CleanRouteImport } from './routes/clean'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -40,6 +41,11 @@ const IndexRoute = IndexRouteImport.update({
 const BillingRoute = BillingRouteImport.update({
   id: '/billing',
   path: '/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CleanRoute = CleanRouteImport.update({
+  id: '/clean',
+  path: '/clean',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -148,6 +154,7 @@ const ApiJobsJobIdPartsPartIdRoute = ApiJobsJobIdPartsPartIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
+  '/clean': typeof CleanRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
+  '/clean': typeof CleanRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
+  '/clean': typeof CleanRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/billing'
+    | '/clean'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/billing'
+    | '/clean'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -271,6 +282,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/billing'
+    | '/clean'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -296,6 +308,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BillingRoute: typeof BillingRoute
+  CleanRoute: typeof CleanRoute
   SignInRoute: typeof SignInRoute
   ApiBillingRoute: typeof ApiBillingRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
@@ -323,6 +336,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/billing'
       preLoaderRoute: typeof BillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clean': {
+      id: '/clean'
+      path: '/clean'
+      fullPath: '/clean'
+      preLoaderRoute: typeof CleanRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -519,6 +539,7 @@ const ApiShareTokenRouteWithChildren = ApiShareTokenRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BillingRoute: BillingRoute,
+  CleanRoute: CleanRoute,
   SignInRoute: SignInRoute,
   ApiBillingRoute: ApiBillingRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,

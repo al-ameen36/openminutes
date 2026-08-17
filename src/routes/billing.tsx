@@ -122,7 +122,7 @@ function BillingPage() {
             <Logo />
           </Link>
           {auth.status === 'signed-in' && (
-            <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} />
+            <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} signedIn={true} />
           )}
         </header>
 

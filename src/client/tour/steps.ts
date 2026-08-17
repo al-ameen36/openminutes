@@ -50,6 +50,44 @@ export function homeTour(hasRecordings: boolean): TourScript {
  * first, then a single switch to the transcript tab for the editing steps.
  * AI and sharing steps drop out when those features are unavailable.
  */
+/**
+ * Clean page tour: what to drop in, how the two knobs work, and where the
+ * cleaned file goes. The dropzone step only shows while no file is picked;
+ * once a recording is chosen the card swaps to the file panel, so the tour
+ * leads with the sliders instead.
+ */
+export function cleanTour(hasFile: boolean): TourScript {
+  return {
+    stage: 'clean',
+    steps: [
+      {
+        target: 'clean-dropzone',
+        title: 'Choose a recording',
+        body: 'Drop a recording here or browse from your computer. Everything runs in your browser — your audio never leaves this page.',
+        show: !hasFile,
+      },
+      {
+        target: 'clean-strength',
+        title: 'Tune the cleaning',
+        body: 'Drag Cleaning to set how much background noise is removed. Gentler keeps more of the original sound; Strong removes more noise but can dull the audio.',
+        show: hasFile,
+      },
+      {
+        target: 'clean-compression',
+        title: 'Tune the compression',
+        body: 'Compression trades quality for size. A smaller file uploads and transcribes faster; the kbps readout shows the exact bitrate.',
+        show: hasFile,
+      },
+      {
+        target: 'clean-submit',
+        title: 'Clean and download',
+        body: 'Press Clean audio, then download the result and upload it from the home page to get your minutes.',
+        show: hasFile,
+      },
+    ],
+  };
+}
+
 export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): TourScript {
   return {
     stage: 'workspace',

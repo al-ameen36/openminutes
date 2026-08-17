@@ -1,4 +1,4 @@
-export type TourStage = 'home' | 'workspace';
+export type TourStage = 'home' | 'workspace' | 'clean';
 
 /**
  * One-shot onboarding gating, per stage and per account, stored in the

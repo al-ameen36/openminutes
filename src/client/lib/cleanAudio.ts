@@ -23,16 +23,25 @@ const FFMPEG_CORE_BASE = `https://unpkg.com/@ffmpeg/core@${FFMPEG_CORE_VERSION}/
 const KNOWN_CORE_WASM_BYTES = 32_232_419;
 
 /**
- * Downmix to the canonical 16 kHz mono first so the (CPU-bound) denoise
- * filters run on a fraction of the samples: denoising a 48 kHz stereo source
- * is ~6x slower with no audible benefit for speech.
+ * Builds the ffmpeg `-af` chain for a given cleaning strength (0..1).
  *
- * Then denoise (afftdn at a fixed noise floor), a light non-local-means pass
- * with a halved research window (r is a duration in seconds), then a gentle
- * compressor.
+ * The chain always downmixes to the canonical 16 kHz mono and applies the
+ * gentle compressor, so the output is always a consistent, compressed file.
+ * The denoise stages are scaled by strength: 0 leaves the noise untouched
+ * (still downmixed + compressed), 0.5 reproduces the original default, 1
+ * applies the strongest broadband (afftdn) and non-local-means (anlmdn)
+ * reduction. afftdn at a lower noise floor reduces more; anlmdn's s is its
+ * denoise strength.
  */
-const DENOISE_FILTERS =
-  'aresample=16000,aformat=channel_layouts=mono,afftdn=nf=-25,anlmdn=s=0.001:r=0.003,acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3';
+function denoiseFilters(strength: number): string {
+  const s = Math.max(0, Math.min(1, strength));
+  const base = 'aresample=16000,aformat=channel_layouts=mono';
+  const compress = 'acompressor=threshold=-18dB:ratio=3:attack=15:release=250:makeup=3';
+  if (s <= 0) return `${base},${compress}`;
+  const noiseFloor = s <= 0.5 ? -45 + (s / 0.5) * 20 : -25 + ((s - 0.5) / 0.5) * 5;
+  const nlmsStrength = s <= 0.5 ? 0.0002 + (s / 0.5) * 0.0008 : 0.001 + ((s - 0.5) / 0.5) * 0.004;
+  return `${base},afftdn=nf=${noiseFloor.toFixed(1)},anlmdn=s=${nlmsStrength.toFixed(4)}:r=0.003,${compress}`;
+}
 
 export class CleanAudioError extends Error {
   constructor(message: string) {
@@ -195,6 +204,7 @@ export async function cleanAudioFile(
   file: File,
   onProgress?: (progress: CleanAudioProgress) => void,
   signal?: AbortSignal,
+  options: { strength?: number; bitrateKbps?: number } = {},
 ): Promise<File> {
   const ffmpeg = await loadFfmpeg((p) =>
     onProgress?.({
@@ -230,17 +240,18 @@ export async function cleanAudioFile(
       '-i',
       inName,
       '-af',
-      DENOISE_FILTERS,
+      denoiseFilters(options.strength ?? 0.5),
       '-ar',
       '16000',
       '-ac',
       '1',
-      // Re-encode the cleaned audio to Opus (24 kbps) instead of raw WAV so
-      // uploads stay tiny — a 40-minute meeting drops from ~77 MB to ~7 MB.
+      // Re-encode the cleaned audio to Opus instead of raw WAV so uploads stay
+      // tiny — a 40-minute meeting at 24 kbps drops from ~77 MB to ~7 MB. The
+      // caller picks the bitrate; lower is smaller, higher preserves detail.
       '-c:a',
       'libopus',
       '-b:a',
-      '24k',
+      `${Math.max(8, Math.min(256, Math.round(options.bitrateKbps ?? 24)))}k`,
       outName,
     ]);
     if (signal?.aborted) cancel();

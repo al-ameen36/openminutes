@@ -22,6 +22,7 @@ import { Logo } from '~/client/components/ui/Logo';
 import { Badge } from '~/client/components/ui/Badge';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
 import { UserMenu } from '~/client/components/ui/UserMenu';
+import { CleanAudioLink } from '~/client/components/ui/CleanAudioLink';
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
 import { CoachMarks } from '~/client/tour/CoachMarks';
@@ -98,9 +99,12 @@ function LandingPage() {
           <Logo />
           <div className="flex items-center gap-3">
             <TourReplayButton onClick={replayTour} />
-            {auth.status === 'signed-in' && (
-              <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} />
-            )}
+            <CleanAudioLink />
+            <UserMenu
+              email={auth.status === 'signed-in' ? auth.user.email : null}
+              avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
+              signedIn={auth.status === 'signed-in'}
+            />
           </div>
         </header>
 
@@ -196,7 +200,6 @@ function LandingPage() {
             <FileAudio className="size-3.5" aria-hidden />
             {SUPPORTED_AUDIO_UPPER}
           </span>
-          <span>Powered by Speechmatics</span>
         </footer>
       </div>
 
