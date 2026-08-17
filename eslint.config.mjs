@@ -10,6 +10,7 @@ export default tseslint.config(
       '.nitro/**',
       '.vinxi/**',
       'src/routeTree.gen.ts',
+      'scripts/**',
     ],
   },
   ...tseslint.configs.recommended,

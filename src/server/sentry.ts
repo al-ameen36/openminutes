@@ -10,6 +10,11 @@ try {
       dsn: config.observability.sentryDsn,
       environment: config.observability.sentryEnvironment,
       tracesSampleRate: config.observability.sentryTracesSampleRate,
+      beforeSend(event) {
+        const email = event.user?.email?.toLowerCase();
+        if (email && config.analytics.skipAccounts.includes(email)) return null;
+        return event;
+      },
     });
     ready = true;
   }

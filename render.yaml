@@ -60,6 +60,10 @@ services:
         sync: false
       - key: VITE_POSTHOG_KEY
         sync: false
+      - key: ANALYTICS_SKIP_ACCOUNTS
+        sync: false
+      - key: VITE_ANALYTICS_SKIP_ACCOUNTS
+        sync: false
 
   # Hourly billing reconciliation. Blueprint services don't share env vars, so
   # the sweep declares its own copy of CRON_SECRET and APP_BASE_URL; keep them

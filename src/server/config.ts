@@ -165,6 +165,14 @@ export const config = {
     /** PostHog ingestion host; also wired into the CSP connect-src. */
     posthogHost: str('POSTHOG_HOST', 'https://us.i.posthog.com'),
   },
+  analytics: {
+    /** Emails (comma-separated, case-insensitive) excluded from Sentry +
+     * PostHog events — used for test/dev accounts so they don't burn quota. */
+    skipAccounts: str('ANALYTICS_SKIP_ACCOUNTS', '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  },
   openai: {
     /** API key for the OpenAI-compatible endpoint; empty disables AI minutes. */
     apiKey: str('OPENAI_API_KEY', ''),
