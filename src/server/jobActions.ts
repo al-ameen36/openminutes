@@ -202,7 +202,7 @@ export async function generateTemplateMinutes(
         response: apiError(
           503,
           'ai_unconfigured',
-          'LLM minutes are not configured. Set OPENAI_API_KEY on the server to enable them.',
+          'LLM minutes are not available right now. Please try again later.',
         ),
       };
     }

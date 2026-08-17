@@ -152,7 +152,7 @@ export class SpeechmaticsService {
   async transcribe(input: TranscriptionInput): Promise<TranscriptionOutput> {
     if (!this.apiKey) {
       throw new TranscriptionUnavailableError(
-        'Speechmatics is not configured. Set SPEECHMATICS_API_KEY in the server environment, then retry this job.',
+        'Transcription is not available right now. Please try again later.',
       );
     }
 
@@ -185,7 +185,7 @@ export class SpeechmaticsService {
 
     if (res.status === 401 || res.status === 403) {
       throw new TranscriptionUnavailableError(
-        'Speechmatics rejected the API key. Check SPEECHMATICS_API_KEY and try again.',
+        'Transcription is not available right now. Please try again later.',
       );
     }
     if (!res.ok) {

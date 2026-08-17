@@ -143,8 +143,7 @@ function BillingPage() {
           ) : !billing.data?.enabled ? (
             <div className="mt-10 rounded-2xl border border-desk-line px-6 py-10 text-center">
               <p className="text-sm text-desk-400">
-                Payments aren&apos;t enabled on this server. Add{' '}
-                <code className="text-desk-200">FLUTTERWAVE_SECRET_KEY</code> to turn on billing.
+                Payments aren&apos;t available on this server right now.
               </p>
             </div>
           ) : (
