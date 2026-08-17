@@ -9,6 +9,7 @@ import type {
   MeetingPart,
   TranscriptChange,
   TranscriptNote,
+  TranscriptSegment,
 } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
 import { transcriptionService } from './transcription';
@@ -16,8 +17,7 @@ import {
   TranscriptionFailedError,
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
-import { readWavInfo, mergeSchedule, AudioConvertError, overlapMessage } from './convert';
-import { decodeOpusToWav, isOggOpusPath } from './opusDecode';
+import { readWavInfo, AudioConvertError, overlapMessage } from './convert';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config, supabaseMode } from './config';
 import { debitUsage } from './billing';
@@ -597,19 +597,13 @@ export async function runJob(id: string): Promise<void> {
   });
   const cleaned: string[] = [];
   try {
-    // Resolve each part and lay the meeting timeline out in order: parts with
-    // an explicit offset keep it (a gap is allowed, overlap is not); parts the
-    // client left auto-placed start exactly where the previous section ends.
-    // Parts are cleaned in the browser and arrive as canonical 16 kHz mono WAV
-    // files; a lone non-WAV part (cleaning failed, or a direct upload) is still
-    // transcribed as-is — Speechmatics handles common formats itself.
-    const resolved: {
-      part: StoredPart;
-      source: string;
-      durationMs: number | null;
-      startOffsetMs: number;
-    }[] = [];
-    let cursorMs = 0;
+    // Resolve every part's local source, then transcribe each recording
+    // as-is: Speechmatics accepts every allowed format, so nothing is merged
+    // or re-encoded server-side. Each transcript is measured and laid out on
+    // the meeting timeline (explicit offsets keep a gap, overlap is not
+    // allowed; auto-placed parts start where the previous section ends), then
+    // stitched into one transcript with absolute timestamps.
+    const resolved: { part: StoredPart; source: string }[] = [];
     for (const part of job.audios) {
       let source = part.filePath;
       if (!source && part.storagePath) {
@@ -621,28 +615,37 @@ export async function runJob(id: string): Promise<void> {
           `The audio for "${part.filename}" is no longer available. Delete this recording and upload it again.`,
         );
       }
+      resolved.push({ part, source });
+    }
 
+    patch(id, { status: 'transcribing' });
+
+    const transcribed: {
+      part: StoredPart;
+      source: string;
+      durationMs: number | null;
+      result: Awaited<ReturnType<typeof transcriptionService.transcribe>>;
+    }[] = [];
+    for (const { part, source } of resolved) {
       let durationMs: number | null = null;
       try {
-        const info = await readWavInfo(source);
-        durationMs = info.durationMs;
-      } catch (err) {
-        if (!(err instanceof AudioConvertError)) throw err;
-        if (isOggOpusPath(part.filename)) {
-          // Client-encoded Opus (kept small so uploads are cheap): decode it
-          // back to canonical WAV so the duration/merge/transcribe path below
-          // works exactly as it does for browser-cleaned recordings.
-          const decodedPath = `${source}.decoded.wav`;
-          await decodeOpusToWav(source, decodedPath);
-          cleaned.push(decodedPath);
-          source = decodedPath;
-          durationMs = (await readWavInfo(decodedPath)).durationMs;
-        } else if (job.audios.length > 1) {
-          throw new AudioConvertError(`"${part.filename}" is not playable audio: ${err.message}`);
-        }
-        // A single non-WAV part is sent straight through below.
+        durationMs = (await readWavInfo(source)).durationMs;
+      } catch {
+        // Not a canonical WAV — the transcript's measured length is used below.
       }
+      const result = await transcriptionService.transcribe({
+        filePath: source,
+        filename: part.filename,
+        mimeType: part.mimeType,
+      });
+      transcribed.push({ part, source, durationMs: durationMs ?? result.durationMs, result });
+    }
 
+    const partDurations = new Map(transcribed.map((r) => [r.part.id, r.durationMs]));
+    const resolvedStart = new Map<string, number>();
+    const segments: TranscriptSegment[] = [];
+    let cursorMs = 0;
+    for (const { part, durationMs, result } of transcribed) {
       if (!part.autoOffset) {
         if (part.startOffsetMs < cursorMs) {
           throw new AudioConvertError(
@@ -654,66 +657,45 @@ export async function runJob(id: string): Promise<void> {
       }
       const startOffsetMs = cursorMs;
       if (durationMs !== null) cursorMs += durationMs;
-      resolved.push({ part, source, durationMs, startOffsetMs });
+      resolvedStart.set(part.id, startOffsetMs);
+      // Shift this part's transcript from its own timeline into the meeting's.
+      for (const segment of result.segments) {
+        segments.push({
+          ...segment,
+          startMs: startOffsetMs + segment.startMs,
+          endMs: startOffsetMs + segment.endMs,
+        });
+      }
     }
-
-    const partDurations = new Map(resolved.map((r) => [r.part.id, r.durationMs]));
-    const resolvedStart = new Map(resolved.map((r) => [r.part.id, r.startOffsetMs]));
-
-    const canonical = resolved.filter((r) => r.durationMs !== null);
-    let merged: { path: string; durationMs: number | null };
-    let mergedFilename: string;
-    if (canonical.length === resolved.length) {
-      merged = await mergeSchedule(
-        resolved.map((r) => ({ path: r.source, startOffsetMs: r.startOffsetMs })),
-      );
-      cleaned.push(merged.path);
-      mergedFilename = mergedAudioFilename(job);
-    } else {
-      // Single part that is not a canonical WAV: hand it to Speechmatics as-is.
-      merged = { path: resolved[0].source, durationMs: null };
-      mergedFilename = resolved[0].part.filename;
-    }
-
-    patch(id, { status: 'transcribing' });
-
-    const result = await transcriptionService.transcribe({
-      filePath: merged.path,
-      filename: mergedFilename,
-      mimeType: null,
-    });
 
     // The provider output is the pristine transcript, kept for later use once
     // a correction overwrites `transcript`.
+    const first = transcribed[0]?.result;
+    const audios = job.audios.map((part) => ({
+      ...part,
+      durationMs: partDurations.get(part.id) ?? part.durationMs ?? null,
+      startOffsetMs: resolvedStart.get(part.id) ?? part.startOffsetMs,
+      autoOffset: undefined,
+    }));
     const transcript = {
       id: job.id,
-      language: result.language,
-      durationMs: result.durationMs,
-      segments: result.segments,
-      source: result.source,
+      language: first?.language ?? null,
+      durationMs: meetingDurationMs(audios) ?? cursorMs,
+      segments,
+      source: first?.source ?? 'speechmatics',
       createdAt: new Date().toISOString(),
     };
     patch(id, {
       status: 'completed',
       transcript,
       originalTranscript: transcript,
-      audios: job.audios.map((part) => ({
-        ...part,
-        durationMs:
-          partDurations.get(part.id) ??
-          part.durationMs ??
-          // A lone non-WAV part goes to the provider as-is, so the transcript
-          // length is the part length.
-          (job.audios.length === 1 ? result.durationMs : null),
-        startOffsetMs: resolvedStart.get(part.id) ?? part.startOffsetMs,
-        autoOffset: undefined,
-      })),
+      audios,
     });
 
     // Charge the completed run by its measured length. Each run (including a
     // retry) gets its own reference, so a re-transcription is charged again.
     if (job.ownerId) {
-      const billedMinutes = Math.max(1, Math.ceil((result.durationMs ?? 0) / 60_000));
+      const billedMinutes = Math.max(1, Math.ceil((transcript.durationMs ?? 0) / 60_000));
       await debitUsage(
         job.ownerId,
         `transcribe:${job.id}:${randomUUID()}`,
@@ -723,8 +705,9 @@ export async function runJob(id: string): Promise<void> {
     }
   } catch (err) {
     const error = err as Error;
-    // A file the server can't use is not playable audio; nothing will ever fix
-    // it, so mark it non-retryable.
+    // A missing part or an overlapping timeline can never be fixed by retrying
+    // (the recording is gone, or the schedule is invalid), so mark it
+    // non-retryable. Provider-side failures stay retryable.
     const invalidAudio = error instanceof AudioConvertError;
     const overlap = invalidAudio && error.code === 'overlap';
     patch(id, {
@@ -740,9 +723,7 @@ export async function runJob(id: string): Promise<void> {
               : 'transcription_failed',
         message: overlap
           ? `The recordings overlap on the timeline. ${error.message}`
-          : invalidAudio
-            ? 'One of the recordings does not appear to be playable audio. Please upload recordings in a supported format.'
-            : error.message,
+          : error.message,
         retryable:
           error instanceof TranscriptionUnavailableError ||
           error instanceof TranscriptionFailedError
@@ -765,10 +746,6 @@ async function fetchAudioObject(job: StoredJob, part: StoredPart): Promise<strin
   await writeFile(path, bytes);
   part.filePath = path;
   return path;
-}
-
-function mergedAudioFilename(job: StoredJob): string {
-  return `meeting-${job.id.slice(0, 8)}.wav`;
 }
 
 export function canRetry(job: Job): boolean {

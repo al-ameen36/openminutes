@@ -1,21 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
 
-import { config } from '~/server/config';
 import { formatMs } from '~/shared/format';
 
-/** The transcription pipeline speaks one, consistent format: 16 kHz mono s16. */
+/** The canonical pipeline format. Uploads are transcribed as-is, but parts
+ * that already match this shape can report their exact length from the header. */
 export const SAMPLE_RATE = 16_000;
 export const CHANNELS = 1;
 export const BYTES_PER_SAMPLE = 2; // s16le
 export const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE; // 32000
-/** 32000 B/s -> exactly 32 bytes per millisecond. */
-const BYTES_PER_MS = BYTES_PER_SECOND / 1000;
 
 export class AudioConvertError extends Error {
   /** 'overlap' when the timeline itself is invalid (parts overlapping). */
@@ -124,112 +117,4 @@ export async function readWavInfo(path: string): Promise<WavInfo> {
   } finally {
     await handle.close();
   }
-}
-
-export type MergeSchedulePart = {
-  /** Absolute path to a canonical 16 kHz mono s16 WAV file. */
-  path: string;
-  /** Where this part starts on the meeting timeline, in ms. */
-  startOffsetMs: number;
-};
-
-/**
- * Concatenates timeline-ordered WAV parts into a single WAV, padding each gap
- * between a part's start offset and the previous section's end with digital
- * silence. Timestamps in the transcript then reflect the meeting timeline
- * (including any user-chosen gaps), not the raw audio length.
- *
- * The schedule must not overlap: a part may not start before the previous one
- * ends. Throws AudioConvertError otherwise.
- */
-export async function mergeSchedule(
-  parts: MergeSchedulePart[],
-): Promise<{ path: string; durationMs: number }> {
-  if (parts.length === 0) {
-    throw new AudioConvertError('A meeting needs at least one audio part.');
-  }
-
-  let cursorMs = 0;
-  const schedule: { path: string; padBytes: number; dataOffset: number; dataBytes: number }[] = [];
-  for (const part of parts) {
-    const startMs = Math.max(0, Math.round(part.startOffsetMs));
-    if (startMs < cursorMs) {
-      throw new AudioConvertError(overlapMessage(startMs, cursorMs), 'overlap');
-    }
-    const padBytes = Math.round((startMs - cursorMs) * BYTES_PER_MS);
-    const info = await readWavInfo(part.path);
-    schedule.push({
-      path: part.path,
-      padBytes,
-      dataOffset: info.dataOffset,
-      dataBytes: info.dataBytes,
-    });
-    cursorMs = startMs + info.durationMs;
-  }
-
-  const workDir = config.storage.dir;
-  const outPath = join(workDir, `${randomUUID()}-merged.wav`);
-  const totalBytes =
-    WAV_HEADER_BYTES + schedule.reduce((sum, p) => sum + p.padBytes + p.dataBytes, 0);
-
-  await writeMergedWav(outPath, schedule, totalBytes);
-  return { path: outPath, durationMs: cursorMs };
-}
-
-async function writeMergedWav(
-  outPath: string,
-  schedule: { path: string; padBytes: number; dataOffset: number; dataBytes: number }[],
-  totalBytes: number,
-): Promise<void> {
-  const ws = createWriteStream(outPath);
-  const dataBytes = totalBytes - WAV_HEADER_BYTES;
-  ws.write(wavHeader(dataBytes, totalBytes));
-
-  for (const entry of schedule) {
-    if (entry.padBytes > 0) {
-      await pipeline(zeros(entry.padBytes), ws, { end: false });
-    }
-    await pipeline(
-      createReadStream(entry.path, {
-        start: entry.dataOffset,
-        end: entry.dataOffset + entry.dataBytes - 1,
-      }),
-      ws,
-      { end: false },
-    );
-  }
-  ws.end();
-}
-
-/** A Readable of `length` bytes of digital silence (zeros). */
-function zeros(length: number): NodeJS.ReadableStream {
-  const chunk = Buffer.alloc(1 << 16);
-  let remaining = length;
-  return Readable.from(
-    (async function* () {
-      while (remaining > 0) {
-        const n = Math.min(remaining, chunk.length);
-        remaining -= n;
-        yield chunk.subarray(0, n);
-      }
-    })(),
-  );
-}
-
-export function wavHeader(dataBytes: number, totalBytes: number): Buffer {
-  const buf = Buffer.alloc(WAV_HEADER_BYTES);
-  buf.write('RIFF', 0, 'ascii');
-  buf.writeUInt32LE(totalBytes - 8, 4);
-  buf.write('WAVE', 8, 'ascii');
-  buf.write('fmt ', 12, 'ascii');
-  buf.writeUInt32LE(16, 16); // fmt chunk size
-  buf.writeUInt16LE(1, 20); // PCM
-  buf.writeUInt16LE(CHANNELS, 22);
-  buf.writeUInt32LE(SAMPLE_RATE, 24);
-  buf.writeUInt32LE(BYTES_PER_SECOND, 28);
-  buf.writeUInt16LE(CHANNELS * BYTES_PER_SAMPLE, 32); // block align
-  buf.writeUInt16LE(BYTES_PER_SAMPLE * 8, 34); // bits per sample
-  buf.write('data', 36, 'ascii');
-  buf.writeUInt32LE(dataBytes, 40);
-  return buf;
 }

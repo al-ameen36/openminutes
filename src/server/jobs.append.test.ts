@@ -44,13 +44,20 @@ beforeEach(async () => {
   jobs = await import('./jobs');
   convert = await import('./convert');
   transcribe.mockImplementation(async (input: { filePath: string }) => {
-    const info = await convert.readWavInfo(input.filePath);
+    let durationMs: number | null = null;
+    try {
+      durationMs = (await convert.readWavInfo(input.filePath)).durationMs;
+    } catch {
+      // Non-WAV recording: the provider measures it, so the mock reports a
+      // fixed length (the opus fixture is a 3-second tone).
+      durationMs = 3000;
+    }
     seen.push({ path: input.filePath, bytes: await readFile(input.filePath) });
     return {
-      durationMs: info.durationMs,
+      durationMs,
       language: 'en',
       source: 'mock',
-      segments: [{ startMs: 0, endMs: info.durationMs, speaker: null, text: 'x', words: [] }],
+      segments: [{ startMs: 0, endMs: durationMs, speaker: null, text: 'x', words: [] }],
     };
   });
 });
@@ -99,9 +106,10 @@ async function writePart(name: string, seconds: number, tone: number): Promise<s
 }
 
 describe('appendJobParts re-transcription', () => {
-  it('merges a client-encoded opus part and a canonical wav part into one transcript', async () => {
+  it('transcribes mixed-format parts as-is and stitches them on one timeline', async () => {
     // Part A mirrors the client pipeline: a browser-cleaned Opus file named
-    // *.ogg, kept on disk under the audio dir. Part B is a plain WAV.
+    // *.ogg, kept on disk under the audio dir. Part B is a plain WAV. Neither
+    // is merged — each is handed to the provider as-is.
     const partB = await writePart('b.wav', 1, 1000); // 1s of a tone
 
     const created = jobs.createJob({
@@ -125,7 +133,7 @@ describe('appendJobParts re-transcription', () => {
     const afterFirst = jobs.getJobForUser(created.id, null);
     expect((await afterFirst)?.status).toBe('completed');
     expect(transcribe).toHaveBeenCalledTimes(1);
-    expect(seen[0].path).toContain('merged');
+    expect(seen[0].path).toBe(OPUS_FIXTURE);
 
     const appended = jobs.appendJobParts(created.id, [
       {
@@ -144,26 +152,22 @@ describe('appendJobParts re-transcription', () => {
     await jobs.runJob(created.id);
     const job = await jobs.getJobForUser(created.id, null);
     expect(job?.status).toBe('completed');
-    expect(transcribe).toHaveBeenCalledTimes(2);
-    expect(seen[1].path).toContain('merged');
+    expect(transcribe).toHaveBeenCalledTimes(3); // part-a (first run) + both (re-run)
+    expect(seen[1].path).toBe(OPUS_FIXTURE);
+    expect(seen[2].path).toBe(partB);
 
-    // The merged file must span both parts: ~3s opus + 1s tone.
-    const bytes = seen[1].bytes;
-    const dataBytes = bytes.length - convert.WAV_HEADER_BYTES;
-    const durationMs = Math.round(dataBytes / 32_000) * 1000;
-    expect(durationMs).toBeGreaterThan(3800);
-    const data = bytes.subarray(convert.WAV_HEADER_BYTES);
-    const toneStart = dataBytes - 32_000;
-    const toneBlock = data.subarray(toneStart, toneStart + 32_000);
-    const rms = (buf: Buffer) => {
-      let sum = 0;
-      for (let i = 0; i < buf.length; i += 2) sum += (buf.readInt16LE(i) / 32767) ** 2;
-      return Math.sqrt(sum / (buf.length / 2));
-    };
-    // The last second is part B's 1000-amplitude tone (~0.03 RMS), not silence.
-    expect(rms(toneBlock)).toBeGreaterThan(0.02);
+    // The stitched transcript spans both parts on the meeting timeline: part B
+    // starts where part A's ~3s ends.
+    expect(job?.transcript?.segments).toHaveLength(2);
+    expect(job?.transcript?.segments[0]).toMatchObject({ startMs: 0, endMs: 3000 });
+    expect(job?.transcript?.segments[1]).toMatchObject({ startMs: 3000, endMs: 4000 });
+    expect(job?.transcript?.durationMs).toBe(4000);
 
     expect(job?.audios).toHaveLength(2);
+    expect(job?.audios[0].durationMs).toBe(3000);
+    expect(job?.audios[0].startOffsetMs).toBe(0);
+    expect(job?.audios[1].durationMs).toBe(1000);
+    expect(job?.audios[1].startOffsetMs).toBe(3000);
   });
 
   it('backfills durationMs from the transcript for a lone non-WAV part', async () => {
