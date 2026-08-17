@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { Job, Transcript, TranscriptChange } from '~/shared/types';
+import type { Job, Transcript, TranscriptChange, TranscriptNote } from '~/shared/types';
 import { pollUntilDone, withStructuredMinutes } from '~/client/hooks/jobCache';
 import {
   fetchStructuredMinutesShared,
   getSharedJob,
   renameJobShared,
+  saveNotesShared,
   saveSpeakerNamesShared,
   saveTranscriptShared,
   verifySharePassword,
@@ -57,6 +58,15 @@ export function useRenameShared(shareToken: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (title: string) => renameJobShared(shareToken, title),
+    onSuccess: (job) => setSharedJob(queryClient, shareToken, job),
+  });
+}
+
+/** Replaces the shared workspace's user-added notes. */
+export function useSaveNotesShared(shareToken: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notes: TranscriptNote[]) => saveNotesShared(shareToken, notes),
     onSuccess: (job) => setSharedJob(queryClient, shareToken, job),
   });
 }

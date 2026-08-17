@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 
-import type { Job, Transcript } from '~/shared/types';
+import type { Job, Transcript, TranscriptNote } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
 import {
@@ -63,6 +63,9 @@ export function WorkspaceView({
   deletingPartId = null,
   onRetimePart,
   retimingPartId = null,
+  notes = [],
+  onSaveNotes,
+  noteAuthor = null,
 }: {
   job: Job;
   minutes: MeetingMinutes;
@@ -102,6 +105,12 @@ export function WorkspaceView({
   onRetimePart?: (partId: string, startOffsetMs: number) => void;
   /** The audio part currently being moved, to disable its editor. */
   retimingPartId?: string | null;
+  /** User-added annotations pinned after transcript paragraphs. */
+  notes?: TranscriptNote[];
+  /** Persists the full note list; omitted (or readOnly) hides note editing. */
+  onSaveNotes?: (notes: TranscriptNote[]) => void;
+  /** Account email attributed to new notes; null in guest/legacy mode. */
+  noteAuthor?: string | null;
 }) {
   const [internalTab, setInternalTab] = useState<Tab>('minutes');
   const tab = controlledTab ?? internalTab;
@@ -364,6 +373,9 @@ export function WorkspaceView({
               onRenameSpeaker={onRenameSpeaker}
               readOnly={readOnly}
               transcriptEdits={job.transcriptEdits}
+              notes={notes}
+              onSaveNotes={readOnly ? undefined : onSaveNotes}
+              noteAuthor={noteAuthor}
             />
           </div>
         )}

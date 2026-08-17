@@ -49,6 +49,18 @@ export type TranscriptEdit = {
   change?: TranscriptChange;
 };
 
+/** One user-added note/annotation pinned after a transcript paragraph. */
+export type TranscriptNote = {
+  id: string;
+  /** Paragraph id in the rendered transcript this note follows. */
+  paraId: number;
+  text: string;
+  /** The note author's account email, or null when unknown (guest/legacy mode). */
+  by: string | null;
+  /** When the note was added (ISO timestamp). */
+  at: string;
+};
+
 export type JobStatus = 'queued' | 'transcribing' | 'completed' | 'failed';
 
 export type JobError = {
@@ -107,6 +119,8 @@ export type Job = {
   originalTranscript: Transcript | null;
   /** Every user correction to the transcript, newest first. */
   transcriptEdits: TranscriptEdit[];
+  /** User-added notes pinned after transcript paragraphs. */
+  notes: TranscriptNote[];
   /** LLM-generated structured minutes, persisted once per job. */
   structuredMinutes: MeetingMinutes | null;
   /** True when the transcript changed after structuredMinutes were generated. */

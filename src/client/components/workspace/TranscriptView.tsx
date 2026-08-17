@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, PenLine, Search } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  PenLine,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 
-import type { Transcript, TranscriptEdit } from '~/shared/types';
+import type { Transcript, TranscriptEdit, TranscriptNote } from '~/shared/types';
 import { toParagraphs, type ParagraphWord } from '~/shared/transcriptModel';
 import {
   cn,
@@ -42,6 +52,9 @@ export function TranscriptView({
   onRenameSpeaker,
   readOnly = false,
   transcriptEdits = [],
+  notes = [],
+  onSaveNotes,
+  noteAuthor = null,
 }: {
   transcript: Transcript;
   focusRefId: number | null;
@@ -52,6 +65,12 @@ export function TranscriptView({
   readOnly?: boolean;
   /** Who changed the transcript and when, newest first. */
   transcriptEdits?: TranscriptEdit[];
+  /** User-added annotations, pinned after the paragraph they follow. */
+  notes?: TranscriptNote[];
+  /** Persists the full note list; omitted (or readOnly) hides note editing. */
+  onSaveNotes?: (notes: TranscriptNote[]) => void;
+  /** Account email attributed to new notes; null in guest/legacy mode. */
+  noteAuthor?: string | null;
 }) {
   const paragraphs = useMemo(() => toParagraphs(transcript.segments), [transcript.segments]);
   const [query, setQuery] = useState('');
@@ -59,6 +78,9 @@ export function TranscriptView({
   const [menu, setMenu] = useState<Menu | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [composingNote, setComposingNote] = useState<{ paraId: number; text: string } | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo<Match[]>(() => {
@@ -177,6 +199,37 @@ export function TranscriptView({
 
   const cancelEdit = () => setEditing(null);
 
+  const notesForParagraph = (paraId: number): TranscriptNote[] =>
+    notes.filter((n) => n.paraId === paraId).sort((a, b) => a.at.localeCompare(b.at));
+
+  const addNote = (paraId: number, text: string) => {
+    if (!onSaveNotes) return;
+    const value = text.trim();
+    if (!value) return;
+    onSaveNotes([
+      ...notes,
+      {
+        id: globalThis.crypto.randomUUID(),
+        paraId,
+        text: value,
+        by: noteAuthor,
+        at: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const updateNote = (id: string, text: string) => {
+    if (!onSaveNotes) return;
+    const value = text.trim();
+    if (!value) return;
+    onSaveNotes(notes.map((n) => (n.id === id ? { ...n, text: value } : n)));
+  };
+
+  const deleteNote = (id: string) => {
+    if (!onSaveNotes) return;
+    onSaveNotes(notes.filter((n) => n.id !== id));
+  };
+
   const speakerNameOf = (speaker: string | null) =>
     speaker ? speakerDisplayName(speaker, speakerNames, null) : 'Speaker 1';
 
@@ -185,7 +238,11 @@ export function TranscriptView({
       .map((p) => {
         const stamp = formatMs(p.startMs);
         const label = `${speakerNameOf(p.speaker)} `;
-        return `${stamp}  ${label}${p.text}`;
+        const block = [`${stamp}  ${label}${p.text}`];
+        for (const note of notesForParagraph(p.id)) {
+          block.push(`\n[Note] ${note.text}`);
+        }
+        return block.join('\n');
       })
       .join('\n\n');
     const blob = new Blob([`${transcriptHeader()}\n\n${text}\n`], {
@@ -221,6 +278,7 @@ export function TranscriptView({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the transcript…"
               aria-label="Search the transcript"
+              data-tour="transcript-search"
               className="h-10 w-full rounded-full border border-desk-line bg-desk-800 pl-9 pr-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
             />
           </div>
@@ -252,6 +310,7 @@ export function TranscriptView({
           <button
             type="button"
             onClick={downloadTxt}
+            data-tour="transcript-download"
             className="inline-flex shrink-0 items-center gap-2 rounded-full border border-desk-line bg-white/5 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
             aria-label="Download transcript as text"
             title="Download as .txt"
@@ -267,7 +326,7 @@ export function TranscriptView({
           </p>
         )}
         {transcriptEdits.length > 0 && (
-          <div className="relative mt-2 pl-2">
+          <div className="relative mt-2 pl-2" data-tour="transcript-history">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-desk-500">
               <span className="inline-flex items-center gap-1.5">
                 <PenLine className="size-3.5 text-desk-500" aria-hidden />
@@ -340,30 +399,75 @@ export function TranscriptView({
       <div className="space-y-8">
         {paragraphs.map((p) => {
           const isFocused = focusRefId === p.id;
+          const notesHere = notesForParagraph(p.id);
           return (
-            <article
-              key={p.id}
-              id={`para-${p.id}`}
-              className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
-            >
-              <div data-tour="transcript-speaker" className="mb-1.5 flex items-center gap-3">
-                <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>
-                <Badge>
-                  {p.speaker ? (
-                    <EditableSpeakerName
-                      name={speakerNameOf(p.speaker)}
-                      onSave={(name) => onRenameSpeaker(p.speaker!, name)}
-                      readOnly={readOnly}
-                    />
-                  ) : (
-                    'Speaker 1'
-                  )}
-                </Badge>
-              </div>
-              <p data-para={p.id} className="font-display text-[17px] leading-relaxed text-white">
-                {renderWords(p.words, p.text, query, p.id, editing, saveEdit, cancelEdit)}
-              </p>
-            </article>
+            <section key={p.id} data-tour="transcript-note" className="group relative space-y-3">
+              {!readOnly && onSaveNotes && composingNote?.paraId !== p.id && (
+                <button
+                  type="button"
+                  onClick={() => setComposingNote({ paraId: p.id, text: '' })}
+                  aria-label={`Add a note after ${speakerNameOf(p.speaker)}`}
+                  title="Add a note"
+                  className="absolute -left-9 top-1 grid size-7 place-items-center rounded-full border border-desk-line bg-desk-800 text-desk-400 opacity-0 shadow-raise transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-honey-400/40 hover:bg-honey-400/10 hover:text-honey-400"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              )}
+              <article
+                id={`para-${p.id}`}
+                className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
+              >
+                <div data-tour="transcript-speaker" className="mb-1.5 flex items-center gap-3">
+                  <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>
+                  <Badge>
+                    {p.speaker ? (
+                      <EditableSpeakerName
+                        name={speakerNameOf(p.speaker)}
+                        onSave={(name) => onRenameSpeaker(p.speaker!, name)}
+                        readOnly={readOnly}
+                      />
+                    ) : (
+                      'Speaker 1'
+                    )}
+                  </Badge>
+                </div>
+                <p data-para={p.id} className="font-display text-[17px] leading-relaxed text-white">
+                  {renderWords(p.words, p.text, query, p.id, editing, saveEdit, cancelEdit)}
+                </p>
+              </article>
+
+              {notesHere.map((note) => (
+                <NoteCard
+                  key={note.id}
+                  note={note}
+                  readOnly={readOnly}
+                  editing={editingNoteId === note.id}
+                  draft={editingNoteText}
+                  onStartEdit={() => {
+                    setEditingNoteId(note.id);
+                    setEditingNoteText(note.text);
+                  }}
+                  onCancelEdit={() => setEditingNoteId(null)}
+                  onCommitEdit={(text) => {
+                    updateNote(note.id, text);
+                    setEditingNoteId(null);
+                  }}
+                  onDraftChange={setEditingNoteText}
+                  onDelete={() => deleteNote(note.id)}
+                />
+              ))}
+
+              {!readOnly && onSaveNotes && composingNote?.paraId === p.id && (
+                <NoteComposer
+                  initial={composingNote.text}
+                  onCancel={() => setComposingNote(null)}
+                  onCommit={(text) => {
+                    addNote(p.id, text);
+                    setComposingNote(null);
+                  }}
+                />
+              )}
+            </section>
           );
         })}
       </div>
@@ -445,6 +549,168 @@ function InlineEditor({
       onBlur={commit}
       className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-400 bg-honey-400/15 px-0.5 font-display text-[17px] leading-relaxed text-white outline-none"
     />
+  );
+}
+
+function NoteCard({
+  note,
+  readOnly,
+  editing,
+  draft,
+  onStartEdit,
+  onCancelEdit,
+  onCommitEdit,
+  onDraftChange,
+  onDelete,
+}: {
+  note: TranscriptNote;
+  readOnly: boolean;
+  editing: boolean;
+  draft: string;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onCommitEdit: (text: string) => void;
+  onDraftChange: (text: string) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-honey-400/40 bg-honey-400/10 px-4 py-3">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-honey-400">
+          <PenLine className="size-3.5" aria-hidden />
+          Note
+        </span>
+        {!readOnly && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onStartEdit}
+              aria-label="Edit note"
+              title="Edit note"
+              className="grid size-7 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+            >
+              <PenLine className="size-3.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Delete note"
+              title="Delete note"
+              className="grid size-7 place-items-center rounded-full text-desk-400 transition-colors hover:bg-berry-500/10 hover:text-berry-400"
+            >
+              <Trash2 className="size-3.5" aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+      {editing ? (
+        <NoteEditor
+          initial={note.text}
+          draft={draft}
+          onDraftChange={onDraftChange}
+          onCancel={onCancelEdit}
+          onCommit={onCommitEdit}
+        />
+      ) : (
+        <>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-white">{note.text}</p>
+          {note.by && (
+            <p className="mt-1.5 text-xs text-desk-500">
+              <span className="font-medium text-desk-300">{note.by}</span> ·{' '}
+              {formatRelativeTime(note.at)}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function NoteComposer({
+  initial,
+  onCommit,
+  onCancel,
+}: {
+  initial: string;
+  onCommit: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  return (
+    <NoteEditor
+      initial={initial}
+      draft={draft}
+      onDraftChange={setDraft}
+      onCommit={onCommit}
+      onCancel={onCancel}
+    />
+  );
+}
+
+function NoteEditor({
+  initial,
+  draft,
+  onDraftChange,
+  onCommit,
+  onCancel,
+}: {
+  initial: string;
+  draft: string;
+  onDraftChange: (text: string) => void;
+  onCommit: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    if (initial) {
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="rounded-xl border border-honey-400/40 bg-honey-400/10">
+      <textarea
+        ref={ref}
+        value={draft}
+        onChange={(e) => onDraftChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onCommit(draft);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+        placeholder="Write a note about this section…"
+        aria-label="Note text"
+        rows={3}
+        className="w-full resize-none bg-transparent px-4 pb-0 pt-3 text-sm leading-relaxed text-white placeholder:text-desk-500 focus:outline-none"
+      />
+      <div className="flex items-center justify-end gap-1.5 px-3 pb-2.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          <X className="size-3.5" aria-hidden />
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => onCommit(draft)}
+          disabled={!draft.trim()}
+          className="inline-flex items-center gap-1.5 rounded-full bg-honey-400 px-3 py-1.5 text-xs font-semibold text-ink-950 transition-colors hover:bg-honey-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Check className="size-3.5" aria-hidden />
+          Save note
+        </button>
+      </div>
+    </div>
   );
 }
 

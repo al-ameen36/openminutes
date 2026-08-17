@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import type { Job, Transcript, TranscriptChange } from '~/shared/types';
+import type { Job, Transcript, TranscriptChange, TranscriptNote } from '~/shared/types';
 import { isReady, useAuth } from '~/client/auth/session';
 import { pollUntilDone, syncJob } from '~/client/hooks/jobCache';
 import {
@@ -11,6 +11,7 @@ import {
   renameJob,
   retimeJobPart,
   retryTranscription,
+  saveNotes,
   saveSpeakerNames,
   saveTranscript,
 } from '~/client/lib/api';
@@ -87,6 +88,15 @@ export function useSaveTranscript(jobId: string | null) {
   return useMutation({
     mutationFn: ({ transcript, change }: { transcript: Transcript; change?: TranscriptChange }) =>
       saveTranscript(jobId!, transcript, change),
+    onSuccess: (job) => syncJob(queryClient, jobId!, job),
+  });
+}
+
+/** Replaces the job's user-added notes and syncs them back into the cache. */
+export function useSaveNotes(jobId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notes: TranscriptNote[]) => saveNotes(jobId!, notes),
     onSuccess: (job) => syncJob(queryClient, jobId!, job),
   });
 }

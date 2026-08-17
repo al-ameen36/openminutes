@@ -27,6 +27,7 @@ function job(overrides: Partial<StoredJob> = {}): StoredJob {
     transcript: null,
     originalTranscript: null,
     transcriptEdits: [],
+    notes: [],
     structuredMinutes: null,
     structuredMinutesStale: false,
     shareToken: 'share-tok',
@@ -123,6 +124,34 @@ describe('toPublicJob (share boundary)', () => {
       { hideEditorEmails: true },
     );
     expect(pub.transcriptEdits).toEqual([{ by: null, at: '2026-01-03T00:00:00.000Z' }]);
+  });
+
+  it('keeps note author emails in the owner view', () => {
+    const notes = [
+      { id: 'n1', paraId: 0, text: 'Hi', by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' },
+    ];
+    const pub = toPublicJob(job({ notes }));
+    expect(pub.notes).toEqual(notes);
+  });
+
+  it('hides note author emails from share consumers', () => {
+    const pub = toPublicJob(
+      job({
+        notes: [
+          {
+            id: 'n1',
+            paraId: 0,
+            text: 'Hi',
+            by: 'ada@example.com',
+            at: '2026-01-03T00:00:00.000Z',
+          },
+        ],
+      }),
+      { hideEditorEmails: true },
+    );
+    expect(pub.notes).toEqual([
+      { id: 'n1', paraId: 0, text: 'Hi', by: null, at: '2026-01-03T00:00:00.000Z' },
+    ]);
   });
 });
 

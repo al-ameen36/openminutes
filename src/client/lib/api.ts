@@ -1,4 +1,4 @@
-import type { Job, JobSummary, Transcript, TranscriptChange } from '~/shared/types';
+import type { Job, JobSummary, Transcript, TranscriptChange, TranscriptNote } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
 import type { BillingSnapshot } from '~/shared/billing';
 import { fileExtension } from '~/client/lib/format';
@@ -402,6 +402,13 @@ export async function renameJob(jobId: string, title: string): Promise<Job> {
   });
 }
 
+/** Replaces the job's user-added notes (annotations pinned after paragraphs). */
+export async function saveNotes(jobId: string, notes: TranscriptNote[]): Promise<Job> {
+  return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, 'PATCH', authHeaders(), {
+    notes,
+  });
+}
+
 export async function saveSpeakerNames(
   jobId: string,
   speakerNames: Record<string, string>,
@@ -523,6 +530,16 @@ export async function renameJobShared(shareToken: string, title: string): Promis
     {
       title,
     },
+  );
+}
+
+/** Replaces the shared workspace's user-added notes. */
+export async function saveNotesShared(shareToken: string, notes: TranscriptNote[]): Promise<Job> {
+  return jobMutation<Job>(
+    `/api/share/${encodeURIComponent(shareToken)}`,
+    'PATCH',
+    shareHeaders(shareToken),
+    { notes },
   );
 }
 

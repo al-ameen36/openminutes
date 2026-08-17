@@ -3,7 +3,13 @@ import { unlink, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { hashSync } from 'bcryptjs';
 
-import type { Job, JobSummary, MeetingPart, TranscriptChange } from '~/shared/types';
+import type {
+  Job,
+  JobSummary,
+  MeetingPart,
+  TranscriptChange,
+  TranscriptNote,
+} from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
 import { transcriptionService } from './transcription';
 import {
@@ -125,6 +131,7 @@ function finalizeRestored(restored: StoredJob): StoredJob {
   }
   if (job.originalTranscript === undefined) job.originalTranscript = null;
   if (job.transcriptEdits === undefined) job.transcriptEdits = [];
+  if (job.notes === undefined) job.notes = [];
   if (job.shareToken === undefined || job.sharePasswordHash === undefined) {
     job.shareToken = null;
     job.sharePasswordHash = null;
@@ -191,6 +198,7 @@ export function createJob(input: {
     transcript: null,
     originalTranscript: null,
     transcriptEdits: [],
+    notes: [],
     error: null,
     createdAt: now,
     updatedAt: now,
@@ -388,6 +396,17 @@ export function updateJobTranscript(
   return true;
 }
 
+/** Replaces the job's user-added notes (allowed at any status; notes only make
+ * sense alongside a transcript, so callers guard for `completed`). */
+export function updateJobNotes(id: string, notes: TranscriptNote[]): boolean {
+  const job = jobs.get(id);
+  if (!job) return false;
+  job.notes = notes;
+  job.updatedAt = new Date().toISOString();
+  persist(job.id);
+  return true;
+}
+
 export function updateStructuredMinutes(
   id: string,
   minutes: NonNullable<Job['structuredMinutes']>,
@@ -480,6 +499,7 @@ function invalidateTranscript(job: StoredJob): void {
   job.transcript = null;
   job.originalTranscript = null;
   job.transcriptEdits = [];
+  job.notes = [];
   if (job.structuredMinutes) job.structuredMinutesStale = true;
   job.status = 'queued';
   job.error = null;
@@ -573,6 +593,7 @@ export async function runJob(id: string): Promise<void> {
     transcript: null,
     originalTranscript: null,
     transcriptEdits: [],
+    notes: [],
   });
   const cleaned: string[] = [];
   try {
@@ -782,6 +803,7 @@ export function toPublicJob(job: StoredJob, options: PublicJobOptions = {}): Pub
     transcriptEdits: options.hideEditorEmails
       ? job.transcriptEdits.map((edit) => ({ ...edit, by: null }))
       : job.transcriptEdits,
+    notes: options.hideEditorEmails ? job.notes.map((note) => ({ ...note, by: null })) : job.notes,
     structuredMinutes: job.structuredMinutes,
     structuredMinutesStale: job.structuredMinutesStale,
     shareToken: job.shareToken,

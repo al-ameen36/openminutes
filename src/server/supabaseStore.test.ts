@@ -22,6 +22,15 @@ const job: StoredJob = {
       },
     },
   ],
+  notes: [
+    {
+      id: 'note-1',
+      paraId: 0,
+      text: 'Follow up on the budget.',
+      by: 'ada@example.com',
+      at: '2026-01-03T00:30:00.000Z',
+    },
+  ],
   structuredMinutes: null,
   structuredMinutesStale: false,
   shareToken: 'share-tok',
@@ -113,6 +122,8 @@ describe('job row serialization', () => {
     // Transcript edit history (including the word change detail) survives a
     // row round-trip.
     expect(rebuilt.transcriptEdits).toEqual(job.transcriptEdits);
+    // User-added notes survive a row round-trip.
+    expect(rebuilt.notes).toEqual(job.notes);
     // Stage path is never persisted, so it comes back empty.
     expect(rebuilt.audios[0].filePath).toBe('');
     // Retained buckets object survives for re-fetching after a cold start.

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Eye, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 
-import type { Transcript, TranscriptWord } from '~/shared/types';
+import type { Transcript, TranscriptNote, TranscriptWord } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { cn, titleFromFilename } from '~/client/lib/format';
 import {
   useGenerateStructuredMinutesShared,
   useRenameShared,
+  useSaveNotesShared,
   useSaveSpeakersShared,
   useSaveTranscriptShared,
   useSharedJob,
@@ -39,6 +40,7 @@ function SharePage() {
 
   const unlock = useUnlockShare(token);
   const save = useSaveTranscriptShared(token);
+  const saveNotes = useSaveNotesShared(token);
   const rename = useRenameShared(token);
   const saveSpeakers = useSaveSpeakersShared(token);
   const generateMinutes = useGenerateStructuredMinutesShared(token);
@@ -149,6 +151,14 @@ function SharePage() {
     [saveSpeakers, requireSignIn],
   );
 
+  const handleSaveNotes = useCallback(
+    (notes: TranscriptNote[]) => {
+      if (requireSignIn()) return;
+      saveNotes.mutate(notes);
+    },
+    [saveNotes, requireSignIn],
+  );
+
   if (shared.isPending) {
     return <FullScreenSkeleton label="Loading shared workspace…" />;
   }
@@ -231,6 +241,9 @@ function SharePage() {
         structuredMinutesLoading={generateMinutes.isPending}
         structuredMinutesError={generateMinutes.error?.message ?? null}
         onGenerateStructured={handleGenerateStructured}
+        notes={job.notes ?? []}
+        onSaveNotes={handleSaveNotes}
+        noteAuthor={auth.status === 'signed-in' ? auth.user.email : null}
         banner={<ShareStatusBar editable={editingAllowed} onSignIn={() => setSignInOpen(true)} />}
       />
       <SignInModal isOpen={signInOpen} onClose={() => setSignInOpen(false)} />

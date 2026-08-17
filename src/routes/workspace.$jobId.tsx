@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
-import type { Job, Transcript, TranscriptWord } from '~/shared/types';
+import type { Job, Transcript, TranscriptNote, TranscriptWord } from '~/shared/types';
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { isReady, useRequireAuth } from '~/client/auth/session';
@@ -14,6 +14,7 @@ import {
   useRenameJob,
   useRetimeJobPart,
   useRetryJob,
+  useSaveNotes,
   useSaveSpeakerNames,
   useSaveTranscript,
 } from '~/client/hooks/useJob';
@@ -45,6 +46,7 @@ function WorkspacePage() {
   const jobQuery = useJob(jobId);
   const retry = useRetryJob(jobId);
   const save = useSaveTranscript(jobId);
+  const saveNotes = useSaveNotes(jobId);
   const rename = useRenameJob(jobId);
   const saveSpeakers = useSaveSpeakerNames(jobId);
   const deleteJobMutation = useDeleteJob();
@@ -184,6 +186,13 @@ function WorkspacePage() {
     [saveSpeakers],
   );
 
+  const handleSaveNotes = useCallback(
+    (notes: TranscriptNote[]) => {
+      saveNotes.mutate(notes);
+    },
+    [saveNotes],
+  );
+
   if (!isReady(auth)) {
     return <AuthSkeleton />;
   }
@@ -243,6 +252,9 @@ function WorkspacePage() {
           onGenerateStructured={handleGenerateStructured}
           tab={tab}
           onTabChange={setTab}
+          notes={job.notes ?? []}
+          onSaveNotes={handleSaveNotes}
+          noteAuthor={auth.status === 'signed-in' ? auth.user.email : null}
           onShareConfigChanged={() => queryClient.invalidateQueries({ queryKey: ['job', jobId] })}
           onReplayTour={replayTour}
           onAddRecording={() => setAddingRecording(true)}
@@ -282,6 +294,7 @@ function WorkspacePage() {
               workspaceTour({
                 aiEnabled: appConfig.aiEnabled,
                 canShare: true,
+                hasEdits: (job.transcriptEdits?.length ?? 0) > 0,
               }),
             )}
             stage="workspace"

@@ -1,4 +1,4 @@
-import type { MeetingMinutes, Transcript, TranscriptChange } from '~/shared/types';
+import type { MeetingMinutes, Transcript, TranscriptChange, TranscriptNote } from '~/shared/types';
 import { AiUnconfiguredError, generateMinutes, generateStructuredMinutes } from './llm';
 import { listAiTemplates } from './templates';
 import { apiError, notTranscribed } from './http';
@@ -6,6 +6,7 @@ import { chargeAiRun, refundAiRun } from './billing';
 import {
   audioDisplayName,
   toPublicJob,
+  updateJobNotes,
   updateJobTitle,
   updateSpeakerNames,
   updateJobTranscript,
@@ -24,6 +25,8 @@ export type PatchBody = {
   transcriptChange?: TranscriptChange;
   title?: string;
   speakerNames?: Record<string, string>;
+  /** Full replacement list of user-added notes. */
+  notes?: TranscriptNote[];
 };
 
 /** Normalized fields after validation (title trimmed, only valid keys kept). */
@@ -32,6 +35,7 @@ export type PatchChanges = {
   speakerNames?: Record<string, string>;
   transcript?: Transcript;
   transcriptChange?: TranscriptChange;
+  notes?: TranscriptNote[];
 };
 
 /**
@@ -106,6 +110,38 @@ export function validatePatch(
     changes.transcriptChange = change;
   }
 
+  if (body.notes != null) {
+    if (!Array.isArray(body.notes)) {
+      return {
+        ok: false,
+        response: apiError(400, 'invalid_body', 'notes must be an array of notes.'),
+      };
+    }
+    for (const note of body.notes) {
+      if (
+        !note ||
+        typeof note !== 'object' ||
+        typeof note.id !== 'string' ||
+        !Number.isInteger(note.paraId) ||
+        note.paraId < 0 ||
+        typeof note.text !== 'string' ||
+        !note.text.trim() ||
+        (note.by != null && typeof note.by !== 'string') ||
+        typeof note.at !== 'string'
+      ) {
+        return {
+          ok: false,
+          response: apiError(
+            400,
+            'invalid_body',
+            'Each note needs an id, a paragraph id, text, and a timestamp.',
+          ),
+        };
+      }
+    }
+    changes.notes = body.notes;
+  }
+
   return { ok: true, value: changes };
 }
 
@@ -124,14 +160,17 @@ export function patchJob(
   const validated = validatePatch(body);
   if (!validated.ok) return validated;
 
-  if (validated.value.transcript != null && job.status !== 'completed') {
+  if (
+    (validated.value.transcript != null || validated.value.notes != null) &&
+    job.status !== 'completed'
+  ) {
     return {
       ok: false,
       response: notTranscribed(),
     };
   }
 
-  const { title, speakerNames, transcript, transcriptChange } = validated.value;
+  const { title, speakerNames, transcript, transcriptChange, notes } = validated.value;
   let updated = false;
   if (title !== undefined && updateJobTitle(job.id, title)) updated = true;
   if (speakerNames !== undefined) {
@@ -143,6 +182,7 @@ export function patchJob(
   ) {
     updated = true;
   }
+  if (notes !== undefined && updateJobNotes(job.id, notes)) updated = true;
 
   if (!updated) {
     return {

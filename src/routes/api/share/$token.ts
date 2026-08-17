@@ -49,7 +49,10 @@ export const Route = createFileRoute('/api/share/$token')({
           if (supabaseMode) {
             const validated = validatePatch(body);
             if (!validated.ok) return validated.response;
-            if (validated.value.transcript != null && job.status !== 'completed') {
+            if (
+              (validated.value.transcript != null || validated.value.notes != null) &&
+              job.status !== 'completed'
+            ) {
               return notTranscribed();
             }
             const changes = { ...validated.value } as Record<string, unknown>;
