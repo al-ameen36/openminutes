@@ -115,7 +115,7 @@ export function JobProgress({ job }: { job: Job }) {
                   <p className="mt-0.5 text-sm text-desk-400">
                     {step.label === 'Transcribe' &&
                       (step.state === 'active'
-                        ? 'Speechmatics is processing the audio. Larger files take longer.'
+                        ? 'The audio is being transcribed. Larger files take longer.'
                         : 'Done')}
                     {step.label === 'Generate minutes' &&
                       (step.state === 'active'

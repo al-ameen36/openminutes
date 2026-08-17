@@ -191,7 +191,7 @@ export class SpeechmaticsService {
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       throw new TranscriptionFailedError(
-        `Speechmatics could not accept the audio (${res.status}).${detail ? ` ${detail.slice(0, 240)}` : ''}`,
+        `The transcription service could not accept the audio (${res.status}).${detail ? ` ${detail.slice(0, 240)}` : ''}`,
         'speechmatics_reject',
       );
     }
@@ -199,7 +199,7 @@ export class SpeechmaticsService {
     const data = (await res.json()) as { id?: string };
     if (!data.id) {
       throw new TranscriptionFailedError(
-        'Speechmatics did not return a job id.',
+        'The transcription service did not return a job id.',
         'speechmatics_reject',
       );
     }
@@ -211,7 +211,7 @@ export class SpeechmaticsService {
     for (;;) {
       if (Date.now() > deadline) {
         throw new TranscriptionFailedError(
-          'Speechmatics took longer than the configured timeout to transcribe the audio.',
+          'Transcription took longer than the configured timeout to complete.',
           'speechmatics_timeout',
         );
       }
@@ -221,7 +221,7 @@ export class SpeechmaticsService {
       });
       if (!res.ok) {
         throw new TranscriptionFailedError(
-          `Lost contact with Speechmatics while tracking the job (${res.status}).`,
+          `Lost contact with the transcription service while tracking the job (${res.status}).`,
           'speechmatics_status',
         );
       }
@@ -237,14 +237,14 @@ export class SpeechmaticsService {
           .join('; ');
         throw new TranscriptionFailedError(
           reasons
-            ? `Speechmatics could not transcribe the audio: ${reasons}`
-            : 'Speechmatics rejected the transcription job.',
+            ? `The transcription service could not transcribe the audio: ${reasons}`
+            : 'The transcription service rejected the transcription job.',
           'speechmatics_rejected',
         );
       }
       if (job.status === 'expired' || job.status === 'deleted') {
         throw new TranscriptionFailedError(
-          'The Speechmatics job was removed before transcription finished.',
+          'The transcription job was removed before transcription finished.',
           'speechmatics_expired',
         );
       }
@@ -259,7 +259,7 @@ export class SpeechmaticsService {
     });
     if (!res.ok) {
       throw new TranscriptionFailedError(
-        `Could not retrieve the transcript from Speechmatics (${res.status}).`,
+        `Could not retrieve the transcript from the transcription service (${res.status}).`,
         'speechmatics_transcript',
       );
     }

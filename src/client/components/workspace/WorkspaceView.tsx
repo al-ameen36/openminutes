@@ -32,7 +32,6 @@ import { MinutesView } from '~/client/components/workspace/MinutesView';
 import { TranscriptView } from '~/client/components/workspace/TranscriptView';
 import { ShareModal } from '~/client/components/workspace/ShareModal';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
-import { CleanAudioLink } from '~/client/components/ui/CleanAudioLink';
 
 export type Tab = 'minutes' | 'transcript';
 
@@ -173,7 +172,6 @@ export function WorkspaceView({
                 <Trash2 className="size-4" aria-hidden />
               </button>
             )}
-            <CleanAudioLink />
             <Link
               to="/"
               className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"

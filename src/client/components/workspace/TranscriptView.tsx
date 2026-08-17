@@ -331,7 +331,7 @@ export function TranscriptView({
         <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
           <p className="font-display text-xl font-medium text-white">No speech detected</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
-            Speechmatics returned an empty transcript for this recording. The audio may have
+            Transcription returned an empty transcript for this recording. The audio may have
             contained no audible speech.
           </p>
         </div>
