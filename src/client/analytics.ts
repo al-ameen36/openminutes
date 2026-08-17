@@ -1,6 +1,3 @@
-import * as Sentry from '@sentry/react';
-import posthog from 'posthog-js';
-
 const POSTHOG_KEY = (import.meta.env.VITE_POSTHOG_KEY as string | undefined) ?? '';
 const POSTHOG_HOST =
   (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? 'https://us.i.posthog.com';
@@ -12,53 +9,80 @@ const SKIP_ACCOUNTS = new Set(
     .filter(Boolean),
 );
 
-let posthogReady = false;
-let sentryReady = false;
+type PosthogClient = typeof import('posthog-js').default;
+type SentryClient = typeof import('@sentry/react');
+
+let posthog: PosthogClient | null = null;
+let sentry: SentryClient | null = null;
+let ready = false;
+
+const pendingEvents: { event: string; props?: Record<string, unknown> }[] = [];
+let pendingIdentity: { userId: string; email?: string | null } | null = null;
 const completedJobs = new Set<string>();
 
+/**
+ * Loads the analytics SDKs on demand so posthog-js and the Sentry browser
+ * bundle are not part of the first-paint entry chunk. Events and identity
+ * are queued until the loaded SDK is ready.
+ */
 export function initClientAnalytics(): void {
-  if (POSTHOG_KEY) {
+  const loadPosthog = Boolean(POSTHOG_KEY);
+  const loadSentry = Boolean(SENTRY_DSN);
+  if (!loadPosthog && !loadSentry) return;
+
+  void (async () => {
     try {
-      posthog.init(POSTHOG_KEY, {
-        api_host: POSTHOG_HOST,
-        autocapture: false,
-        before_send: (event) => {
-          if (!event) return event;
-          const email =
-            (
-              event.properties as { $set?: { email?: string } } | undefined
-            )?.$set?.email?.toLowerCase() ?? '';
-          if (email && SKIP_ACCOUNTS.has(email)) return null;
-          return event;
-        },
-      });
-      posthogReady = true;
+      const [posthogMod, sentryMod] = await Promise.all([
+        loadPosthog ? import('posthog-js') : Promise.resolve(null),
+        loadSentry ? import('@sentry/react') : Promise.resolve(null),
+      ]);
+      if (posthogMod) {
+        posthog = posthogMod.default;
+        posthog.init(POSTHOG_KEY, {
+          api_host: POSTHOG_HOST,
+          autocapture: false,
+          before_send: (event) => {
+            if (!event) return event;
+            const email =
+              (
+                event.properties as { $set?: { email?: string } } | undefined
+              )?.$set?.email?.toLowerCase() ?? '';
+            if (email && SKIP_ACCOUNTS.has(email)) return null;
+            return event;
+          },
+        });
+      }
+      if (sentryMod) {
+        sentry = sentryMod;
+        sentry.init({
+          dsn: SENTRY_DSN,
+          environment: import.meta.env.PROD ? 'production' : 'development',
+          tracesSampleRate: 0.1,
+          beforeSend(event) {
+            const email = event.user?.email?.toLowerCase();
+            if (email && SKIP_ACCOUNTS.has(email)) return null;
+            return event;
+          },
+        });
+      }
+      ready = true;
+      if (pendingIdentity) applyIdentify(pendingIdentity.userId, pendingIdentity.email);
+      for (const queued of pendingEvents) capture(queued.event, queued.props);
+      pendingEvents.length = 0;
+      pendingIdentity = null;
     } catch (err) {
-      console.error('[analytics] posthog init failed', err);
+      console.error('[analytics] init failed', err);
     }
-  }
-  if (SENTRY_DSN) {
-    try {
-      Sentry.init({
-        dsn: SENTRY_DSN,
-        environment: import.meta.env.PROD ? 'production' : 'development',
-        tracesSampleRate: 0.1,
-        beforeSend(event) {
-          const email = event.user?.email?.toLowerCase();
-          if (email && SKIP_ACCOUNTS.has(email)) return null;
-          return event;
-        },
-      });
-      sentryReady = true;
-    } catch (err) {
-      console.error('[analytics] sentry init failed', err);
-    }
-  }
+  })();
 }
 
-export function identifyUser(userId: string, email?: string | null): void {
+function capture(event: string, props?: Record<string, unknown>): void {
+  posthog?.capture(event, props);
+}
+
+function applyIdentify(userId: string, email?: string | null): void {
   const skipped = email ? SKIP_ACCOUNTS.has(email.toLowerCase()) : false;
-  if (posthogReady) {
+  if (posthog) {
     if (skipped) {
       posthog.opt_out_capturing();
     } else {
@@ -66,19 +90,33 @@ export function identifyUser(userId: string, email?: string | null): void {
       posthog.identify(userId, { email: email ?? undefined });
     }
   }
-  if (sentryReady) {
-    Sentry.setUser(skipped ? null : { id: userId, email: email ?? undefined });
+  if (sentry) {
+    sentry.setUser(skipped ? null : { id: userId, email: email ?? undefined });
   }
 }
 
+export function identifyUser(userId: string, email?: string | null): void {
+  if (!ready) {
+    pendingIdentity = { userId, email };
+    return;
+  }
+  applyIdentify(userId, email);
+}
+
 export function resetUser(): void {
-  if (!posthogReady) return;
-  posthog.reset();
+  if (!ready) {
+    pendingIdentity = null;
+    return;
+  }
+  posthog?.reset();
 }
 
 export function track(event: string, props?: Record<string, unknown>): void {
-  if (!posthogReady) return;
-  posthog.capture(event, props);
+  if (!ready) {
+    pendingEvents.push({ event, props });
+    return;
+  }
+  capture(event, props);
 }
 
 export function trackJobCompleted(jobId: string): void {
