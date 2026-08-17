@@ -80,4 +80,37 @@ describe('api auth recovery', () => {
     expect(session.refreshAccessToken).not.toHaveBeenCalled();
     expect(session.handleUnauthorizedRequest).not.toHaveBeenCalled();
   });
+
+  it('keeps the server-provided message when one is present', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'not_found', message: 'Gone.' } }), {
+        status: 404,
+      }),
+    );
+
+    await expect(getJob('job-1')).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'Gone.',
+    });
+  });
+
+  it('replaces a bare 5xx with a friendly message, never the status code', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('boom', { status: 500 }));
+
+    const err = await getJob('job-1').catch((e: Error) => e);
+    expect(err).toMatchObject({ code: 'request_failed' });
+    expect((err as Error).message).toBe(
+      'Something went wrong on our end. Please try again in a moment.',
+    );
+    expect((err as Error).message).not.toContain('500');
+  });
+
+  it('explains a rate-limit response instead of echoing the status', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('slow down', { status: 429 }));
+
+    const err = await getJob('job-1').catch((e: Error) => e);
+    expect((err as Error).message).toBe(
+      'Too many requests from this connection. Wait a moment and try again.',
+    );
+  });
 });

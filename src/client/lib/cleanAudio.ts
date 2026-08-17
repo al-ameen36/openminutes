@@ -117,15 +117,6 @@ export const CLEAN_AUDIO_FORMATS: {
 
 type DownloadProgress = { loaded: number; total: number | null };
 
-/** A rejection from the ffmpeg worker is a string, not an Error — always show the detail. */
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof Error
-    ? err.message
-    : err !== undefined && err !== null
-      ? String(err)
-      : fallback;
-}
-
 let ffmpegPromise: Promise<import('@ffmpeg/ffmpeg').FFmpeg> | null = null;
 
 /**
@@ -141,7 +132,9 @@ async function downloadWithProgress(
   // force-cache: the core is pinned to an immutable version, so repeated
   // upload sessions skip the ~32 MB download entirely.
   const res = await fetch(url, { cache: 'force-cache' });
-  if (!res.ok) throw new Error(`The download failed (HTTP ${res.status}).`);
+  if (!res.ok) {
+    throw new Error('Could not download the cleaning tools. Check your connection and try again.');
+  }
   const headerTotal = res.headers.get('Content-Length');
   const totalBytes = headerTotal ? Number(headerTotal) : (fallbackTotal ?? null);
   const reader = res.body?.getReader();
@@ -188,11 +181,11 @@ function loadFfmpeg(
         wasmURL: URL.createObjectURL(wasmBlob),
       });
       return ffmpeg;
-    })().catch((err) => {
+    })().catch(() => {
       // Forget the failed attempt so the next call can retry the load.
       ffmpegPromise = null;
       throw new CleanAudioError(
-        `Audio cleaning couldn't start: ${messageOf(err, 'ffmpeg failed to load.')}`,
+        'Audio cleaning could not start. Check your connection and try again.',
       );
     });
   }
@@ -313,10 +306,10 @@ export async function cleanAudioFile(
     if (signal?.aborted) cancel();
     const data = await ffmpeg.readFile(outName);
     return new File([data as BlobPart], outName, { type: format.mime });
-  } catch (err) {
+  } catch {
     if (signal?.aborted) cancel();
     throw new CleanAudioError(
-      `Audio cleaning failed: ${messageOf(err, 'the recording could not be processed.')}`,
+      'Audio cleaning failed. Try a different recording or adjust the settings.',
     );
   } finally {
     try {

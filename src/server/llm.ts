@@ -25,19 +25,18 @@ function getOpenAI(): OpenAI {
   return client;
 }
 
-/** Normalizes SDK/network errors into a readable message for the 502 response. */
-function toLlmError(err: unknown, context: string): Error {
-  if (err instanceof OpenAI.APIConnectionError) {
-    const cause = err.cause instanceof Error ? err.cause.message : String(err.cause);
+/** Normalizes SDK/network errors into a readable message for the 502 response,
+ * without exposing internal endpoint URLs or raw provider errors. */
+function toLlmError(err: unknown): Error {
+  if (err instanceof OpenAI.APIConnectionError || err instanceof OpenAI.APIError) {
     return new Error(
-      `Could not reach the LLM endpoint at ${config.openai.baseUrl.replace(/\/+$/, '')}/chat/completions: ${cause}`,
+      'The minutes service could not complete the request. Please try again in a moment.',
     );
   }
-  if (err instanceof OpenAI.APIError) {
-    return new Error(`LLM request failed (${err.status}): ${err.message}`);
-  }
   if (err instanceof Error) return err;
-  return new Error(`${context}: ${String(err)}`);
+  return new Error(
+    'The minutes service could not complete the request. Please try again in a moment.',
+  );
 }
 
 type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
@@ -107,11 +106,11 @@ export async function generateMinutes(input: {
     });
     const content = completion.choices[0]?.message?.content;
     if (!content) {
-      throw new Error('The LLM returned no content for the minutes.');
+      throw new Error('The minutes service returned an empty result. Please try again.');
     }
     return { content, model: completion.model ?? config.openai.model };
   } catch (err) {
-    throw toLlmError(err, 'LLM minutes generation failed');
+    throw toLlmError(err);
   }
 }
 
@@ -214,14 +213,14 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
         });
         content = completion.choices[0]?.message?.content ?? undefined;
       } catch (fallbackErr) {
-        throw toLlmError(fallbackErr, 'LLM structured minutes generation failed');
+        throw toLlmError(fallbackErr);
       }
     } else {
-      throw toLlmError(err, 'LLM structured minutes generation failed');
+      throw toLlmError(err);
     }
   }
 
-  if (!content) throw new Error('The LLM returned no content.');
+  if (!content) throw new Error('The minutes service returned an empty result. Please try again.');
 
   const cleaned = content
     .replace(/^```(?:json)?\s*/i, '')

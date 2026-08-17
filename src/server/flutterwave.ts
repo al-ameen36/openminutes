@@ -49,7 +49,7 @@ async function fwRequest<T>(
 
   if (!res.ok || body?.status !== 'success') {
     throw new FlutterwaveError(
-      body?.message ?? `Flutterwave request failed with ${res.status}.`,
+      body?.message ?? 'The payment service could not complete the request. Please try again.',
       res.status >= 500 || res.status === 0 ? 502 : res.status,
     );
   }

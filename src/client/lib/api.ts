@@ -76,6 +76,44 @@ function isAuthRejection(status: number, body: ErrorBody): boolean {
   );
 }
 
+/** A friendly fallback when the server responds without a structured error
+ * body, so users never see a bare status code. */
+function serverErrorMessage(status: number): string {
+  if (status === 429) return 'Too many requests from this connection. Wait a moment and try again.';
+  if (status >= 500) {
+    return 'Something went wrong on our end. Please try again in a moment.';
+  }
+  return 'Something went wrong with that request. Please try again.';
+}
+
+/** Maps a failed storage-upload response to a message the user can act on.
+ * Supabase returns `{ error, message, code }`; the staging endpoint returns the
+ * app's `{ error: { code, message } }` shape. */
+function storageUploadMessage(status: number, body: unknown): string {
+  const raw = (body ?? {}) as {
+    message?: string;
+    code?: string;
+    error?: { code?: string; message?: string };
+  };
+  const code = raw.code ?? raw.error?.code;
+  const message = raw.message ?? raw.error?.message;
+  if (code === 'InvalidMimeType') {
+    return "This file type isn't allowed for upload. Try a different audio format.";
+  }
+  if (code === 'EntityTooLarge' || code === 'PayloadTooLarge') {
+    return 'This file is too large to upload.';
+  }
+  if (code === 'KeyAlreadyExists' || status === 409) {
+    return 'A file with this name already exists. Try again.';
+  }
+  if (status === 403) {
+    return "You don't have permission to upload here. Please sign in again.";
+  }
+  if (message) return message;
+  if (status >= 500) return 'Something went wrong on our end. Please try again.';
+  return 'The audio could not be uploaded. Please try again.';
+}
+
 /**
  * fetch with the auth story built in:
  *
@@ -103,7 +141,7 @@ async function send(path: string, init: RequestInit = {}, retried = false): Prom
   }
   throw new ApiError(
     body?.error?.code ?? 'request_failed',
-    body?.error?.message ?? `The server responded with ${res.status}.`,
+    body?.error?.message ?? serverErrorMessage(res.status),
   );
 }
 
@@ -244,12 +282,7 @@ function stageTranscriptionPart(
           if (xhr.status >= 200 && xhr.status < 300 && body.partId) {
             resolve(body.partId);
           } else {
-            reject(
-              new ApiError(
-                'part_upload_failed',
-                body.error?.message ?? `The audio could not be uploaded (${xhr.status}).`,
-              ),
-            );
+            reject(new ApiError('part_upload_failed', storageUploadMessage(xhr.status, body)));
           }
         };
         xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));
@@ -298,12 +331,14 @@ function uploadToStorage(
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.setRequestHeader('apikey', http.publishableKey);
         xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        xhr.responseType = 'json';
         xhr.upload.onprogress = (e) => {
           if (onProgress && e.lengthComputable) {
             onProgress({ loaded: e.loaded, total: e.total });
           }
         };
         xhr.onload = () => {
+          const body = xhr.response;
           if (attempt === 0 && xhr.status === 401) {
             void refreshAccessToken().then((fresh) => {
               if (fresh) runUpload(1);
@@ -317,12 +352,7 @@ function uploadToStorage(
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            reject(
-              new ApiError(
-                'storage_upload_failed',
-                `The audio could not be uploaded (${xhr.status}).`,
-              ),
-            );
+            reject(new ApiError('storage_upload_failed', storageUploadMessage(xhr.status, body)));
           }
         };
         xhr.onerror = () => reject(new ApiError('network', 'Could not reach the server.'));

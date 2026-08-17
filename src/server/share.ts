@@ -54,7 +54,7 @@ export async function requireShareWrite(
         return apiError(
           401,
           'share_password_required',
-          'This workspace requires a password to edit. Send it in the x-share-password header.',
+          'This workspace requires a password to edit.',
         );
       }
       if (!(await verifySharePassword(shareToken, provided))) {
@@ -70,7 +70,7 @@ export async function requireShareWrite(
       return apiError(
         401,
         'share_password_required',
-        'This workspace requires a password to edit. Send it in the x-share-password header.',
+        'This workspace requires a password to edit.',
       );
     }
     if (!sharePasswordMatches(job.sharePasswordHash, provided)) {

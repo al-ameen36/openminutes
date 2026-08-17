@@ -189,9 +189,8 @@ export class SpeechmaticsService {
       );
     }
     if (!res.ok) {
-      const detail = await res.text().catch(() => '');
       throw new TranscriptionFailedError(
-        `The transcription service could not accept the audio (${res.status}).${detail ? ` ${detail.slice(0, 240)}` : ''}`,
+        'The transcription service could not accept the audio. Please try again in a moment.',
         'speechmatics_reject',
       );
     }
@@ -211,7 +210,7 @@ export class SpeechmaticsService {
     for (;;) {
       if (Date.now() > deadline) {
         throw new TranscriptionFailedError(
-          'Transcription took longer than the configured timeout to complete.',
+          'Transcription took longer than expected to complete. Please try again.',
           'speechmatics_timeout',
         );
       }
@@ -221,24 +220,18 @@ export class SpeechmaticsService {
       });
       if (!res.ok) {
         throw new TranscriptionFailedError(
-          `Lost contact with the transcription service while tracking the job (${res.status}).`,
+          'Lost contact with the transcription service while processing the audio. Please try again.',
           'speechmatics_status',
         );
       }
       const payload = (await res.json()) as {
-        job?: { status?: string; errors?: { message?: string }[] };
+        job?: { status?: string };
       };
       const job = payload.job ?? {};
       if (job.status === 'done') return;
       if (job.status === 'rejected') {
-        const reasons = (job.errors ?? [])
-          .map((e) => e.message)
-          .filter(Boolean)
-          .join('; ');
         throw new TranscriptionFailedError(
-          reasons
-            ? `The transcription service could not transcribe the audio: ${reasons}`
-            : 'The transcription service rejected the transcription job.',
+          'The transcription service could not transcribe the audio. Please try again in a moment.',
           'speechmatics_rejected',
         );
       }
@@ -259,7 +252,7 @@ export class SpeechmaticsService {
     });
     if (!res.ok) {
       throw new TranscriptionFailedError(
-        `Could not retrieve the transcript from the transcription service (${res.status}).`,
+        'Could not retrieve the transcript from the transcription service. Please try again.',
         'speechmatics_transcript',
       );
     }

@@ -174,11 +174,7 @@ export async function authenticate(request: Request): Promise<AuthUser | Respons
   const provided = request.headers.get('x-openminutes-token');
   if (config.security.token) {
     if (!provided) {
-      return apiError(
-        401,
-        'auth_required',
-        'This server requires an access token. Send it in the x-openminutes-token header.',
-      );
+      return apiError(401, 'auth_required', 'This server requires a sign-in token to continue.');
     }
     if (!secureEquals(provided, config.security.token)) {
       return apiError(401, 'auth_invalid', 'The access token was rejected.');
