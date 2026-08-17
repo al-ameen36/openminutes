@@ -699,7 +699,12 @@ export async function runJob(id: string): Promise<void> {
       originalTranscript: transcript,
       audios: job.audios.map((part) => ({
         ...part,
-        durationMs: partDurations.get(part.id) ?? part.durationMs,
+        durationMs:
+          partDurations.get(part.id) ??
+          part.durationMs ??
+          // A lone non-WAV part goes to the provider as-is, so the transcript
+          // length is the part length.
+          (job.audios.length === 1 ? result.durationMs : null),
         startOffsetMs: resolvedStart.get(part.id) ?? part.startOffsetMs,
         autoOffset: undefined,
       })),

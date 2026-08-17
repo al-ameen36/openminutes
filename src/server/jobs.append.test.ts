@@ -165,4 +165,45 @@ describe('appendJobParts re-transcription', () => {
 
     expect(job?.audios).toHaveLength(2);
   });
+
+  it('backfills durationMs from the transcript for a lone non-WAV part', async () => {
+    // A direct upload that was never cleaned: readWavInfo rejects it, so the
+    // file is handed to the provider as-is and the part duration is unknown
+    // until the transcript reports the real length.
+    const notWav = join(dir, 'recording.m4a');
+    await writeFile(notWav, Buffer.from('not a wav file at all, definitely m4a bytes'));
+
+    transcribe.mockImplementation(async () => ({
+      durationMs: 45_000,
+      language: 'en',
+      source: 'mock',
+      segments: [{ startMs: 0, endMs: 45_000, speaker: null, text: 'x', words: [] }],
+    }));
+
+    const created = jobs.createJob({
+      ownerId: null,
+      id: 'job-lone',
+      parts: [
+        {
+          id: 'part-lone',
+          filename: 'recording.m4a',
+          size: 0,
+          mimeType: 'audio/mp4',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath: notWav,
+        },
+      ],
+    });
+    await jobs.runJob(created.id);
+
+    const job = await jobs.getJobForUser(created.id, null);
+    expect(job?.status).toBe('completed');
+    expect(transcribe).toHaveBeenCalledWith(
+      expect.objectContaining({ filePath: notWav, filename: 'recording.m4a' }),
+    );
+    expect(job?.audios[0].durationMs).toBe(45_000);
+    expect(job?.audios[0].startOffsetMs).toBe(0);
+  });
 });
