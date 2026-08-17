@@ -15,6 +15,7 @@ export function CleanAudioLink({ className }: { className?: string }) {
   return (
     <Link
       to={onCleanPage ? '/' : '/clean'}
+      data-tour="clean-audio"
       className={cn(
         'inline-flex items-center gap-2 rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:border-honey-400/40 hover:bg-honey-400/10 hover:text-honey-300',
         className,

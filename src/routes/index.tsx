@@ -95,7 +95,7 @@ function LandingPage() {
       />
 
       <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="fade-up flex items-center justify-between">
+        <header className="fade-up relative z-50 flex items-center justify-between">
           <Logo />
           <div className="flex items-center gap-3">
             <TourReplayButton onClick={replayTour} />

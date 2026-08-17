@@ -117,7 +117,7 @@ function BillingPage() {
         }}
       />
       <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="flex items-center justify-between">
+        <header className="relative z-50 flex items-center justify-between">
           <Link to="/">
             <Logo />
           </Link>

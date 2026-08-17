@@ -65,9 +65,20 @@ function CleanPage() {
     return () => window.clearTimeout(timer);
   }, [auth, accountKey, file]);
 
+  // Once cleaning finishes the result card and download button appear, so
+  // those steps run as their own one-shot stage.
+  useEffect(() => {
+    if (!isReady(auth)) return;
+    if (!cleaned) return;
+    if (isTourDone('clean-done', accountKey)) return;
+    const timer = window.setTimeout(() => setTourOpen(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [auth, accountKey, cleaned]);
+
   const replayTour = () => {
     resetTour('clean', accountKey);
     resetTour('clean-config', accountKey);
+    resetTour('clean-done', accountKey);
     setTourOpen(true);
   };
 
@@ -145,7 +156,7 @@ function CleanPage() {
       />
 
       <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="fade-up flex items-center justify-between">
+        <header className="fade-up relative z-50 flex items-center justify-between">
           <Link to="/" aria-label="OpenMinutes home">
             <Logo />
           </Link>
@@ -406,7 +417,7 @@ function CleanPage() {
                       <div className="flex flex-wrap items-center gap-3">
                         {cleaned ? (
                           <>
-                            <Button size="lg" onClick={download}>
+                            <Button size="lg" onClick={download} data-tour="clean-download">
                               <Download className="size-4" aria-hidden />
                               Download cleaned audio
                             </Button>
@@ -475,8 +486,8 @@ function CleanPage() {
 
       {tourOpen && (
         <CoachMarks
-          steps={activeSteps(cleanTour(file !== null))}
-          stage={file ? 'clean-config' : 'clean'}
+          steps={activeSteps(cleanTour(file !== null, cleaned !== null))}
+          stage={cleaned ? 'clean-done' : file ? 'clean-config' : 'clean'}
           accountKey={accountKey}
           onFinish={() => setTourOpen(false)}
         />

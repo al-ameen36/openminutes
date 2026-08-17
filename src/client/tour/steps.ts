@@ -35,6 +35,11 @@ export function homeTour(hasRecordings: boolean): TourScript {
         body: 'Drag a recording in here or browse from your computer. We support audio like MP3, WAV and M4A, and transcribe it on the server before writing the minutes.',
       },
       {
+        target: 'clean-audio',
+        title: 'Clean audio first',
+        body: 'Noisy recordings transcribe worse. Head to the Clean audio studio to strip background noise and shrink the file before you upload.',
+      },
+      {
         target: 'recordings',
         title: 'Your recordings',
         body: 'Every recording you upload lands here. Click one to reopen it, rename it, or delete it with the trash icon.',
@@ -56,9 +61,9 @@ export function homeTour(hasRecordings: boolean): TourScript {
  * once a recording is chosen the card swaps to the file panel, so the tour
  * leads with the sliders instead.
  */
-export function cleanTour(hasFile: boolean): TourScript {
+export function cleanTour(hasFile: boolean, hasCleaned: boolean): TourScript {
   return {
-    stage: 'clean',
+    stage: hasCleaned ? 'clean-done' : hasFile ? 'clean-config' : 'clean',
     steps: [
       {
         target: 'clean-dropzone',
@@ -70,31 +75,41 @@ export function cleanTour(hasFile: boolean): TourScript {
         target: 'clean-format',
         title: 'Pick the output format',
         body: 'Choose how the cleaned audio is saved. Opus is the smallest and the default; MP3, M4A and WAV are handy when you need wider playback compatibility.',
-        show: hasFile,
+        show: hasFile && !hasCleaned,
       },
       {
         target: 'clean-strength',
         title: 'Tune the cleaning',
         body: 'Drag Cleaning to set how much background noise is removed. Gentler keeps more of the original sound; Strong removes more noise but can dull the audio.',
-        show: hasFile,
+        show: hasFile && !hasCleaned,
       },
       {
         target: 'clean-compression',
         title: 'Tune the compression',
         body: 'Compression trades quality for size. A smaller file uploads and transcribes faster; the kbps readout shows the exact bitrate.',
-        show: hasFile,
+        show: hasFile && !hasCleaned,
       },
       {
         target: 'clean-submit',
-        title: 'Clean and download',
-        body: 'Press Clean audio, then download the result and upload it from the home page to get your minutes.',
-        show: hasFile,
+        title: 'Clean the audio',
+        body: 'Press Clean audio to start. Everything happens right here in your browser.',
+        show: hasFile && !hasCleaned,
+      },
+      {
+        target: 'clean-download',
+        title: 'Download the result',
+        body: 'Your cleaned file is ready. Download it, then upload it from the home page to get your minutes.',
+        show: hasCleaned,
       },
     ],
   };
 }
 
-export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): TourScript {
+export function workspaceTour(opts: {
+  aiEnabled: boolean;
+  canShare: boolean;
+  hasEdits: boolean;
+}): TourScript {
   return {
     stage: 'workspace',
     steps: [
@@ -108,13 +123,19 @@ export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): 
         target: 'workspace-title',
         tab: 'minutes',
         title: 'Rename and personalize',
-        body: 'Click the title to edit it in place — no menu needed. Click a speaker chip below to give that person a name across the minutes and transcript.',
+        body: 'Click the title to edit it in place — no menu needed. Below the content you can name each speaker once and it updates across the minutes and transcript.',
+      },
+      {
+        target: 'workspace-add-recording',
+        tab: 'minutes',
+        title: 'Add another recording',
+        body: 'Meetings often span more than one file. Add another recording to continue the same timeline, then re-arrange where each one sits.',
       },
       {
         target: 'workspace-ai',
         tab: 'minutes',
         title: 'AI insights',
-        body: 'Generate or regenerate the structured insights, and use the templates to produce an email, summary or formal minutes in one click.',
+        body: 'Generate or regenerate the structured insights, and use the templates to produce compact minutes or a formal site meeting report in one click.',
         show: opts.aiEnabled,
       },
       {
@@ -131,10 +152,29 @@ export function workspaceTour(opts: { aiEnabled: boolean; canShare: boolean }): 
         body: 'Select any words you want to fix and choose Edit. Your corrections save instantly and appear in green.',
       },
       {
+        target: 'transcript-search',
+        tab: 'transcript',
+        title: 'Search and download',
+        body: 'Find a phrase and hop between matches with the arrows, or download the whole transcript as a plain-text file.',
+      },
+      {
         target: 'transcript-speaker',
         tab: 'transcript',
         title: 'Name the speakers',
         body: 'Click a speaker name on any line and type who it is. The name updates everywhere that speaker appears.',
+      },
+      {
+        target: 'transcript-note',
+        tab: 'transcript',
+        title: 'Annotate the transcript',
+        body: 'Hover a paragraph and click the + to pin a note. Amber note cards keep follow-ups right where the discussion happened.',
+      },
+      {
+        target: 'transcript-history',
+        tab: 'transcript',
+        title: 'See what changed',
+        body: 'Every correction is tracked here — who made it and when — so the pristine transcript always stays one click away.',
+        show: opts.hasEdits,
       },
     ],
   };
