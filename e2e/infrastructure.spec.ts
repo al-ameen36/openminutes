@@ -30,5 +30,11 @@ test('unknown routes show the 404 page', async ({ page }) => {
 
 test('sign-in page renders', async ({ page }) => {
   await page.goto('/sign-in');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // With auth enabled the login form renders a heading; on a legacy/no-auth
+  // stack the page explains that sign-in is disabled instead. Accept either.
+  await expect(
+    page
+      .getByRole('heading', { level: 1 })
+      .or(page.getByText(/auth isn't configured on this server/i)),
+  ).toBeVisible();
 });
