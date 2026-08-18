@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Coins, LogIn, LogOut, User } from 'lucide-react';
 
 import { signOut } from '~/client/auth/session';
+import { CreditsBadge } from '~/client/components/ui/CreditsBadge';
 
 type UserMenuProps = {
   email: string | null;
@@ -41,7 +42,8 @@ export function UserMenu({ email, avatarUrl, signedIn }: UserMenuProps) {
   const initial = (email ?? '?').charAt(0).toUpperCase();
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative flex items-center gap-3">
+      {signedIn && <CreditsBadge />}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

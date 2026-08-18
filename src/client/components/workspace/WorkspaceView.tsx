@@ -34,6 +34,7 @@ import { MinutesView } from '~/client/components/workspace/MinutesView';
 import { TranscriptView } from '~/client/components/workspace/TranscriptView';
 import { ShareModal } from '~/client/components/workspace/ShareModal';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
+import { CreditsBadge } from '~/client/components/ui/CreditsBadge';
 
 export type Tab = 'minutes' | 'transcript';
 
@@ -175,6 +176,7 @@ export function WorkspaceView({
           </Link>
           <div className="flex items-center gap-2">
             {onReplayTour && <TourReplayButton onClick={onReplayTour} />}
+            <CreditsBadge />
             {onShareConfigChanged && (
               <button
                 type="button"
