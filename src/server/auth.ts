@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import { config } from './config';
 import { rememberOwnerToken } from './supabaseStore';
+import { transientFetch } from './transientFetch';
 import { apiError } from './http';
 import { enforceRateLimit, userRateLimitKey, type RateLimitOptions } from './rateLimit';
 import { capMap } from './capMap';
@@ -36,6 +37,9 @@ export type AuthUser = {
 const supabase: SupabaseClient | null = config.supabase.enabled
   ? createClient(config.supabase.url, config.supabase.publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false },
+      // A cold start can make the first outbound request fail at the network
+      // layer; retrying there keeps a valid session from ever looking rejected.
+      global: { fetch: transientFetch },
     })
   : null;
 

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { StoredJob } from './jobs';
 import { normaliseParts } from './audioParts';
 import { config } from './config';
+import { transientFetch } from './transientFetch';
 import { capMap } from './capMap';
 
 /**
@@ -57,7 +58,10 @@ function client(token: string | null): SupabaseClient {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
-    global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    global: {
+      fetch: transientFetch,
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    },
   });
 }
 
@@ -73,6 +77,7 @@ function systemClient(): SupabaseClient | null {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
+    global: { fetch: transientFetch },
   });
 }
 
@@ -217,9 +222,10 @@ export async function downloadAudioObject(
   ownerId: string | null,
   path: string,
 ): Promise<Uint8Array> {
-  const res = await fetch(`${config.supabase.url}/storage/v1/object/audio-uploads/${path}`, {
-    headers: bearerHeaders(ownerId),
-  });
+  const res = await transientFetch(
+    `${config.supabase.url}/storage/v1/object/audio-uploads/${path}`,
+    { headers: bearerHeaders(ownerId) },
+  );
   if (!res.ok) throw new Error(`audio download failed: ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());
 }

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from './config';
 import { apiError } from './http';
 import { ownerAccessToken } from './supabaseStore';
+import { transientFetch } from './transientFetch';
 import {
   fetchUsdToNgnRate,
   verifyTransactionByReference,
@@ -86,7 +87,10 @@ function rpcClient(token: string | null = null): SupabaseClient {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
-    global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    global: {
+      fetch: transientFetch,
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    },
   });
 }
 
