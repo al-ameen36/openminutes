@@ -209,6 +209,11 @@ export class SpeechmaticsService {
     const deadline = Date.now() + config.speechmatics.pollTimeoutMs;
     for (;;) {
       if (Date.now() > deadline) {
+        // The job is still running remotely; delete it so Speechmatics stops
+        // billing for a transcription nobody will ever collect. Best-effort:
+        // the API key may be gone or the network down, and the throw still
+        // stands either way.
+        await this.cancelJob(jobId);
         throw new TranscriptionFailedError(
           'Transcription took longer than expected to complete. Please try again.',
           'speechmatics_timeout',
@@ -242,6 +247,21 @@ export class SpeechmaticsService {
         );
       }
       await sleep(2000);
+    }
+  }
+
+  /** Best-effort deletion of a remote job so Speechmatics stops working (and
+   * billing) on it. The `force` parameter terminates a job that is still
+   * running; failures are ignored because there is nothing left to do here. */
+  private async cancelJob(jobId: string): Promise<void> {
+    try {
+      await fetch(`${this.baseUrl}/jobs/${jobId}?force=true`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        dispatcher,
+      });
+    } catch {
+      // Best-effort cleanup; the timeout error already stands.
     }
   }
 

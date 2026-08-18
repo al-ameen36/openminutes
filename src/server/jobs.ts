@@ -1,5 +1,5 @@
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { unlink, mkdir, writeFile } from 'node:fs/promises';
+import { unlink, mkdir } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { hashSync } from 'bcryptjs';
 
@@ -21,12 +21,12 @@ import { readWavInfo, AudioConvertError, overlapMessage } from './convert';
 import { mergeParts, probeDurationMs } from './merge';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config, supabaseMode } from './config';
-import { debitUsage } from './billing';
+import { debitUsage, hasCredits } from './billing';
 import { loadJobsOnBoot, queueSave, persistNowSync, sweepOrphans } from './store';
 import {
   deleteAudioObject,
   deleteOwnedJob,
-  downloadAudioObject,
+  downloadAudioObjectToFile,
   failStaleJobs,
   getOwnedJob,
   getSharedJob,
@@ -38,6 +38,9 @@ import {
 export type StoredJob = Omit<Job, 'audios'> & { audios: StoredPart[] };
 
 const jobs = new Map<string, StoredJob>();
+/** Jobs currently inside `runJob`, so a second trigger for the same id is a
+ * no-op instead of a second Speechmatics submission and charge. */
+const runningJobs = new Set<string>();
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const PERSIST_DEBOUNCE_MS = 500;
 /** In-flight jobs older than this at boot are orphans of a dead process. */
@@ -142,22 +145,22 @@ function finalizeRestored(restored: StoredJob): StoredJob {
 }
 
 async function sweepAll(): Promise<void> {
-  if (!supabaseMode) {
-    const now = Date.now();
-    for (const [id, job] of jobs) {
-      const stamped = Date.parse(job.updatedAt);
-      const age = Number.isFinite(stamped) ? now - stamped : Infinity;
-      if (age > config.jobs.ttlMs) {
-        for (const part of job.audios) {
-          if (part.filePath) await unlink(part.filePath).catch(() => {});
-        }
-        jobs.delete(id);
-        persist();
+  // Expired jobs are dropped from the working set in both modes so the Map
+  // (and the retained audio files) stay bounded. In local mode the prune is
+  // also persisted; Supabase rows are pruned per-owner on the next list, and
+  // the staged audio files on disk are reclaimed here in both modes.
+  const now = Date.now();
+  for (const [id, job] of jobs) {
+    const stamped = Date.parse(job.updatedAt);
+    const age = Number.isFinite(stamped) ? now - stamped : Infinity;
+    if (age > config.jobs.ttlMs) {
+      for (const part of job.audios) {
+        if (part.filePath) await unlink(part.filePath).catch(() => {});
       }
+      jobs.delete(id);
+      persist();
     }
   }
-  // Supabase rows are pruned per-owner on the next list; staged audio files on
-  // disk are reclaimed here in both modes.
   await sweepOrphans(sweepKeepFiles());
 }
 
@@ -631,8 +634,12 @@ export function audioDisplayName(job: Job): string {
 }
 
 export async function runJob(id: string): Promise<void> {
+  // A second trigger while the first is still transcribing would submit a
+  // second Speechmatics job and charge twice, so an in-flight run is a no-op.
+  if (runningJobs.has(id)) return;
   const job = getJob(id);
   if (!job) return;
+  runningJobs.add(id);
 
   patch(id, {
     status: 'queued',
@@ -690,6 +697,20 @@ export async function runJob(id: string): Promise<void> {
       }
       resolvedStart.set(part.id, cursorMs);
       if (durationMs !== null) cursorMs += durationMs;
+    }
+
+    // The batch route gates on a single credit (it seeds the trial); this is
+    // the real affordability check, against the measured meeting length, before
+    // any Speechmatics minutes are spent. A run the account can't afford fails
+    // here instead of billing after the fact.
+    if (job.ownerId) {
+      const needed = Math.max(1, Math.ceil(cursorMs / 60_000));
+      if (!(await hasCredits(job.ownerId, needed))) {
+        throw new TranscriptionFailedError(
+          `This needs ${needed} credits. Add credits to continue.`,
+          'out_of_credits',
+        );
+      }
     }
 
     const segments: TranscriptSegment[] = [];
@@ -824,18 +845,19 @@ export async function runJob(id: string): Promise<void> {
       },
     });
   } finally {
+    runningJobs.delete(id);
     for (const path of cleaned) await unlink(path).catch(() => {});
   }
 }
 
 /** Fetches a part from the bucket when no local copy survived a cold start. */
 async function fetchAudioObject(job: StoredJob, part: StoredPart): Promise<string> {
-  const bytes = await downloadAudioObject(job.ownerId, part.storagePath ?? '');
   const dir = join(config.storage.dir, 'audio', job.id);
   await mkdir(dir, { recursive: true });
   const path = join(dir, `${part.id}${extname(part.storagePath ?? part.filename) || '.wav'}`);
+  // Streamed straight to disk so a large recording is never buffered whole.
+  await downloadAudioObjectToFile(job.ownerId, part.storagePath ?? '', path);
   // The restored copy becomes the retained local source for this process.
-  await writeFile(path, bytes);
   part.filePath = path;
   return path;
 }

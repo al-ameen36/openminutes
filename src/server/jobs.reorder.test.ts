@@ -16,10 +16,13 @@ vi.mock('./transcription', () => ({
 
 vi.mock('./merge', () => ({ mergeParts, probeDurationMs }));
 
-vi.mock('./billing', () => ({ debitUsage: vi.fn(async () => true) }));
+vi.mock('./billing', () => ({
+  debitUsage: vi.fn(async () => true),
+  hasCredits: vi.fn(async () => true),
+}));
 
 vi.mock('./supabaseStore', () => ({
-  downloadAudioObject: vi.fn(async () => new Uint8Array()),
+  downloadAudioObjectToFile: vi.fn(async () => {}),
   deleteAudioObject: vi.fn(async () => {}),
   deleteOwnedJob: vi.fn(async () => true),
   upsertOwnedJob: vi.fn(async () => true),

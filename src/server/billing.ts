@@ -243,6 +243,26 @@ export async function assertCredits(userId: string, needed: number): Promise<Res
 }
 
 /**
+ * Whether the account currently holds at least `needed` credits. Unlike
+ * `assertCredits` this never grants the trial (that's the API gate's job) and
+ * returns a boolean for the background transcription run, which must not spend
+ * Speechmatics minutes on a meeting the account can't afford. No-op (true)
+ * when billing is off.
+ */
+export async function hasCredits(userId: string | null, needed: number): Promise<boolean> {
+  if (!billingEnabled() || userId == null) return true;
+  const { data, error } = await rpcClient().rpc('billing_assert_credits', {
+    p_user_id: userId,
+    p_needed: String(needed),
+  });
+  if (error) {
+    console.error('[billing] credit check failed:', error.message);
+    return false;
+  }
+  return data === true;
+}
+
+/**
  * The workspace owner for a share token, so share-driven AI runs are billed to
  * the account that owns the workspace rather than the visitor.
  */
@@ -254,6 +274,10 @@ export async function getShareOwner(shareToken: string): Promise<string | null> 
 /**
  * Applies a usage charge (positive minutes) or refund (negative minutes).
  * Idempotent on the reference server-side, so a retried run never double-charges.
+ * Transient failures are retried a few times — a lost debit is free
+ * transcription otherwise — but the job is not failed on a final miss: the
+ * transcript already landed, and the hourly sweep reconciles nothing for usage,
+ * so a retry is strictly better than silence.
  */
 export async function debitUsage(
   userId: string,
@@ -262,13 +286,24 @@ export async function debitUsage(
   kind: BillingKind,
 ): Promise<void> {
   if (!billingEnabled() || userId == null) return;
-  const { error } = await rpcClient().rpc('billing_apply_usage', {
-    p_user_id: userId,
-    p_reference: reference,
-    p_minutes: String(minutes),
-    p_kind: kind,
-  });
-  if (error) console.error('[billing] usage debit failed:', error.message);
+  const attempt = async (): Promise<string | null> => {
+    const { error } = await rpcClient().rpc('billing_apply_usage', {
+      p_user_id: userId,
+      p_reference: reference,
+      p_minutes: String(minutes),
+      p_kind: kind,
+    });
+    return error?.message ?? null;
+  };
+
+  const RETRY_DELAYS_MS = [250, 750, 2000];
+  let message: string | null = await attempt();
+  for (const delay of RETRY_DELAYS_MS) {
+    if (message === null) return;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    message = await attempt();
+  }
+  if (message !== null) console.error('[billing] usage debit failed:', message);
 }
 
 /** Records a checkout so the webhook knows how many minutes to credit. */

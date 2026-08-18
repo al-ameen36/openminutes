@@ -1,13 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
 import { assertCredits } from '~/server/billing';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
-import { downloadAudioObject } from '~/server/supabaseStore';
+import { downloadAudioObjectToFile } from '~/server/supabaseStore';
 import { apiError, unsafeSegmentError } from '~/server/http';
 import {
   audioExtension,
@@ -110,17 +110,18 @@ export const Route = createFileRoute('/api/transcribe/batch')({
                   'Storage uploads are not supported on this server.',
                 );
               }
-              const bytes = await downloadAudioObject(auth.id, spec.storagePath);
-              await writeFile(targetPath, bytes);
+              // Streamed to disk so a large recording is never buffered whole.
+              await downloadAudioObjectToFile(auth.id, spec.storagePath, targetPath);
               const invalid = await validateAudioContent(targetPath);
               if (invalid) {
                 await rm(targetPath, { force: true }).catch(() => {});
                 return invalid;
               }
+              const { size } = await stat(targetPath);
               parts.push({
                 id: partId,
                 filename: spec.filename ?? '',
-                size: spec.size ?? bytes.length,
+                size: spec.size ?? size,
                 mimeType: null,
                 durationMs: null,
                 startOffsetMs: 0,

@@ -11,10 +11,12 @@ const OPUS_FIXTURE = fileURLToPath(new URL('./fixtures/sine-3s.ogg', import.meta
 type MergePartsFn = (parts: { filePath: string }[], outputPath: string) => Promise<void>;
 type ProbeDurationMsFn = (filePath: string) => Promise<number | null>;
 
-const { transcribe, mergeParts, probeDurationMs } = vi.hoisted(() => ({
+const { transcribe, mergeParts, probeDurationMs, debitUsage, hasCredits } = vi.hoisted(() => ({
   transcribe: vi.fn(),
   mergeParts: vi.fn<MergePartsFn>(),
   probeDurationMs: vi.fn<ProbeDurationMsFn>(),
+  debitUsage: vi.fn(async () => true),
+  hasCredits: vi.fn(async () => true),
 }));
 
 vi.mock('./transcription', () => ({
@@ -23,10 +25,10 @@ vi.mock('./transcription', () => ({
 
 vi.mock('./merge', () => ({ mergeParts, probeDurationMs }));
 
-vi.mock('./billing', () => ({ debitUsage: vi.fn(async () => true) }));
+vi.mock('./billing', () => ({ debitUsage, hasCredits }));
 
 vi.mock('./supabaseStore', () => ({
-  downloadAudioObject: vi.fn(async () => new Uint8Array()),
+  downloadAudioObjectToFile: vi.fn(async () => {}),
   deleteAudioObject: vi.fn(async () => {}),
   deleteOwnedJob: vi.fn(async () => true),
   upsertOwnedJob: vi.fn(async () => true),
@@ -53,6 +55,9 @@ beforeEach(async () => {
   transcribe.mockReset();
   mergeParts.mockReset();
   probeDurationMs.mockReset();
+  debitUsage.mockReset();
+  hasCredits.mockReset();
+  hasCredits.mockResolvedValue(true);
   probeDurationMs.mockImplementation(async (filePath: string) =>
     filePath === OPUS_FIXTURE ? 3000 : null,
   );
@@ -304,5 +309,85 @@ describe('appendJobParts re-transcription', () => {
     );
     expect(job?.audios[0].durationMs).toBe(45_000);
     expect(job?.audios[0].startOffsetMs).toBe(0);
+  });
+
+  it('never transcribes the same job twice concurrently', async () => {
+    // A second runJob trigger while the first is still in flight must be a
+    // no-op: a double run would submit a second Speechmatics job and debit
+    // twice (each run mints a fresh reference, so nothing dedupes it).
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    transcribe.mockImplementation(async () => {
+      await gate;
+      return {
+        durationMs: 1000,
+        language: 'en',
+        source: 'mock',
+        segments: [{ startMs: 0, endMs: 1000, speaker: null, text: 'x', words: [] }],
+      };
+    });
+
+    const part = await writePart('lock.wav', 1, 1000);
+    const created = jobs.createJob({
+      ownerId: 'user-lock',
+      id: 'job-lock',
+      parts: [
+        {
+          id: 'part-lock',
+          filename: 'lock.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath: part,
+        },
+      ],
+    });
+
+    const first = jobs.runJob(created.id);
+    const second = jobs.runJob(created.id);
+    release();
+    await Promise.all([first, second]);
+
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(debitUsage).toHaveBeenCalledTimes(1);
+    expect((await jobs.getJobForUser(created.id, 'user-lock'))?.status).toBe('completed');
+  });
+
+  it('fails the job before transcribing when the account cannot afford it', async () => {
+    // The batch route gates on a single credit; runJob gates on the measured
+    // meeting length, so a 10-minute meeting with only 1 credit must never
+    // reach Speechmatics.
+    hasCredits.mockResolvedValue(false);
+
+    const part = await writePart('poor.wav', 10, 1000);
+    const created = jobs.createJob({
+      ownerId: 'user-poor',
+      id: 'job-poor',
+      parts: [
+        {
+          id: 'part-poor',
+          filename: 'poor.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath: part,
+        },
+      ],
+    });
+
+    await jobs.runJob(created.id);
+
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(debitUsage).not.toHaveBeenCalled();
+    const job = await jobs.getJobForUser(created.id, 'user-poor');
+    expect(job?.status).toBe('failed');
+    expect(job?.error?.code).toBe('out_of_credits');
+    expect(job?.error?.retryable).toBe(true);
   });
 });

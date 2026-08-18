@@ -1,4 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createWriteStream } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
+import { ReadableStream } from 'node:stream/web';
 
 import type { StoredJob } from './jobs';
 import { normaliseParts } from './audioParts';
@@ -217,17 +223,25 @@ export async function deleteOwnedJob(ownerId: string, id: string): Promise<boole
   return !error;
 }
 
-/** Downloads a retained audio object from the owner-scoped bucket. */
-export async function downloadAudioObject(
+/**
+ * Streams a retained audio object from the owner-scoped bucket straight to
+ * disk, so a large recording is never buffered whole in memory.
+ */
+export async function downloadAudioObjectToFile(
   ownerId: string | null,
   path: string,
-): Promise<Uint8Array> {
+  destPath: string,
+): Promise<void> {
   const res = await transientFetch(
     `${config.supabase.url}/storage/v1/object/audio-uploads/${path}`,
     { headers: bearerHeaders(ownerId) },
   );
   if (!res.ok) throw new Error(`audio download failed: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
+  await mkdir(dirname(destPath), { recursive: true });
+  await pipeline(
+    Readable.fromWeb(res.body as unknown as ReadableStream<Uint8Array>),
+    createWriteStream(destPath),
+  );
 }
 
 /** Best-effort removal of a retained audio object from the bucket. */
