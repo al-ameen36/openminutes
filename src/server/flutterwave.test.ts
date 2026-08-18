@@ -192,4 +192,20 @@ describe('fetchUsdToNgnRate', () => {
     );
     await expect(fetchUsdToNgnRate()).rejects.toThrow(FlutterwaveError);
   });
+
+  it('rejects the sandbox ~1:1 stub rate as implausible', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'success', data: { rate: 0.985 } })),
+    );
+    await expect(fetchUsdToNgnRate()).rejects.toThrow(FlutterwaveError);
+  });
+
+  it('rejects a pre-convention-flip (source-per-destination) rate', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'success', data: { rate: 0.0007 } })),
+    );
+    await expect(fetchUsdToNgnRate()).rejects.toThrow(FlutterwaveError);
+  });
 });

@@ -44,6 +44,17 @@ function intNonNegative(name: string, fallback: number): number {
   return Math.round(parsed);
 }
 
+/** A positive number, or null when unset/empty (used for optional knobs). */
+function intNullable(name: string): number | null {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return null;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(`Invalid value for ${name}: expected a positive number, got "${raw}".`);
+  }
+  return Math.round(parsed);
+}
+
 /** Parses a "$USD:minutes" bundle list like "2:60,4:120,6:180", sorted by price. */
 function bundleList(name: string, fallback: string): { usd: number; minutes: number }[] {
   const raw = process.env[name];
@@ -224,6 +235,12 @@ export const config = {
     minPurchaseUsd: int('FLUTTERWAVE_MIN_PURCHASE_USD', 2),
     /** Naira added to the daily Flutterwave rate to absorb conversion swings. */
     fxMarginNgn: int('FLUTTERWAVE_FX_MARGIN_NGN', 50),
+    /**
+     * Pinned USD->NGN rate that overrides the daily Flutterwave fetch. Set
+     * when a deployment uses test-mode keys: Flutterwave's sandbox returns a
+     * ~1:1 stub rate that would otherwise show wildly wrong Naira pricing.
+     */
+    fxOverrideNgn: intNullable('FLUTTERWAVE_FX_OVERRIDE_NGN'),
     /** Every checkout is charged in Naira, priced from the USD catalog. */
     currency: 'NGN' as const,
   },

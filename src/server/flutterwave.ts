@@ -152,6 +152,19 @@ export function chargeFromWebhook(payload: {
   return { event, txRef, status, currency };
 }
 
+/**
+ * Plausibility floor for a USD->NGN rate. Flutterwave's sandbox returns a
+ * ~1:1 stub (0.985) and the pre-April-2026 API returned source-per-destination
+ * (~0.0007); the real rate has stayed well above 100 NGN/USD for years, so
+ * anything below the floor is an artifact, not a usable rate.
+ */
+export const MIN_PLAUSIBLE_NGN_PER_USD = 100;
+
+/** Whether a USD->NGN rate could be real (see `MIN_PLAUSIBLE_NGN_PER_USD`). */
+export function plausibleUsdToNgnRate(rate: number): boolean {
+  return Number.isFinite(rate) && rate >= MIN_PLAUSIBLE_NGN_PER_USD;
+}
+
 /** Current Flutterwave USD->NGN transfer rate (NGN needed per 1 USD). */
 export async function fetchUsdToNgnRate(fetchFn: Fetcher = fetch): Promise<number> {
   const data = await fwRequest<{ rate: number }>(
@@ -160,7 +173,7 @@ export async function fetchUsdToNgnRate(fetchFn: Fetcher = fetch): Promise<numbe
     fetchFn,
   );
   const rate = Number(data?.rate);
-  if (!Number.isFinite(rate) || rate <= 0) {
+  if (!plausibleUsdToNgnRate(rate)) {
     throw new FlutterwaveError('Flutterwave returned an invalid USD->NGN rate.');
   }
   return rate;

@@ -7,6 +7,7 @@ import { ownerAccessToken } from './supabaseStore';
 import { transientFetch } from './transientFetch';
 import {
   fetchUsdToNgnRate,
+  plausibleUsdToNgnRate,
   verifyTransactionByReference,
   type FlutterwaveTransaction,
 } from './flutterwave';
@@ -102,6 +103,12 @@ function rpcClient(token: string | null = null): SupabaseClient {
 export async function getFxRate(now: number = Date.now()): Promise<number | null> {
   if (!billingEnabled()) return null;
 
+  // A pinned rate (test-mode deployments with sandbox keys) skips the fetch.
+  const pinned = config.flutterwave.fxOverrideNgn;
+  if (pinned !== null && pinned > 0) {
+    return effectiveRate(pinned, config.flutterwave.fxMarginNgn);
+  }
+
   if (fxMemoryCache && now - fxMemoryCache.at < FX_MEMORY_TTL_MS) {
     return fxMemoryCache.rate;
   }
@@ -110,7 +117,10 @@ export async function getFxRate(now: number = Date.now()): Promise<number | null
   const { data: stored, error: storedError } = await db.rpc('billing_get_fx');
   const storedRate = stored ? Number((stored as { rate?: unknown }).rate) : NaN;
 
-  if (!storedError && Number.isFinite(storedRate) && storedRate > 0) {
+  // The stored rate is only usable if it plausibly represents NGN-per-USD:
+  // Flutterwave's sandbox returns a ~1:1 stub that must not be trusted or
+  // served, even though it was persisted by an earlier fetch.
+  if (!storedError && plausibleUsdToNgnRate(storedRate)) {
     const fetchedAt = new Date((stored as { fetchedAt?: unknown }).fetchedAt as string).getTime();
     if (!fxStale(fetchedAt, now, FX_TTL_MS)) {
       const rate = effectiveRate(storedRate, config.flutterwave.fxMarginNgn);
@@ -127,7 +137,7 @@ export async function getFxRate(now: number = Date.now()): Promise<number | null
     fxMemoryCache = { rate, at: now };
     return rate;
   } catch (err) {
-    if (Number.isFinite(storedRate) && storedRate > 0) {
+    if (plausibleUsdToNgnRate(storedRate)) {
       const rate = effectiveRate(storedRate, config.flutterwave.fxMarginNgn);
       fxMemoryCache = { rate, at: now };
       return rate;

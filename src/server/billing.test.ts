@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { config } from './config';
 import {
@@ -10,6 +10,16 @@ import {
   nairaAmountFor,
   shouldCredit,
 } from './billing';
+
+const ORIGINAL_BILLING_ENABLED = config.deployment.billingEnabled;
+const ORIGINAL_FX_OVERRIDE = config.flutterwave.fxOverrideNgn;
+const ORIGINAL_FX_MARGIN = config.flutterwave.fxMarginNgn;
+
+afterEach(() => {
+  config.deployment.billingEnabled = ORIGINAL_BILLING_ENABLED;
+  config.flutterwave.fxOverrideNgn = ORIGINAL_FX_OVERRIDE;
+  config.flutterwave.fxMarginNgn = ORIGINAL_FX_MARGIN;
+});
 
 describe('effectiveRate', () => {
   it('adds the margin to the raw Flutterwave rate', () => {
@@ -52,6 +62,15 @@ describe('fxStale', () => {
   it('is stale at the window boundary and beyond', () => {
     expect(fxStale(0, DAY_MS, DAY_MS)).toBe(true);
     expect(fxStale(0, DAY_MS + 1, DAY_MS)).toBe(true);
+  });
+});
+
+describe('getFxRate', () => {
+  it('serves the pinned override with margin and skips any fetch', async () => {
+    config.deployment.billingEnabled = true;
+    config.flutterwave.fxOverrideNgn = 1350;
+    config.flutterwave.fxMarginNgn = 50;
+    await expect(getFxRate()).resolves.toBe(1400);
   });
 });
 
