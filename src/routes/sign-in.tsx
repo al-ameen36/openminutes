@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
 
 import { useAuth } from '~/client/auth/session';
+import { safeLocalNext } from '~/client/lib/next';
 import { AuthForm, type AuthMode } from '~/client/components/auth/AuthForm';
 import { Logo } from '~/client/components/ui/Logo';
 
@@ -29,9 +30,8 @@ function SignInPage() {
   let oauthTarget: URL | null = null;
   if (typeof window !== 'undefined') {
     oauthTarget = new URL(window.location.origin);
-    if (next && next.startsWith('/') && !next.startsWith('/sign-in') && next !== '/') {
-      oauthTarget.searchParams.set('next', next);
-    }
+    const target = safeLocalNext(next, window.location.origin);
+    if (target) oauthTarget.searchParams.set('next', target);
   }
 
   // Once booted (or a Google redirect exchanges the code), head to the
@@ -39,7 +39,7 @@ function SignInPage() {
   // which would just reload it forever.
   useEffect(() => {
     if (auth.status === 'signed-in') {
-      const target = next && next.startsWith('/') && !next.startsWith('/sign-in') ? next : '/';
+      const target = safeLocalNext(next, window.location.origin) ?? '/';
       window.location.assign(target);
     }
   }, [auth.status, next]);

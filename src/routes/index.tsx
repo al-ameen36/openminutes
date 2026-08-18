@@ -25,6 +25,7 @@ import { UserMenu } from '~/client/components/ui/UserMenu';
 import { CleanAudioLink } from '~/client/components/ui/CleanAudioLink';
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
+import { safeLocalNext } from '~/client/lib/next';
 import { CoachMarks } from '~/client/tour/CoachMarks';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 import { activeSteps, homeTour } from '~/client/tour/steps';
@@ -41,14 +42,9 @@ function LandingPage() {
   const search = location.search as Record<string, unknown>;
   // Resume the page requested before sign-in: the sign-in page forwards Google
   // OAuth here with ?next=, so we don't bounce the code exchange through the
-  // login form. Only a local, non-root path is accepted.
+  // login form. Only a same-origin local path is accepted.
   const next =
-    typeof search.next === 'string' &&
-    search.next.startsWith('/') &&
-    !search.next.startsWith('/sign-in') &&
-    search.next !== '/'
-      ? search.next
-      : null;
+    typeof window !== 'undefined' ? safeLocalNext(search.next, window.location.origin) : null;
   const { maxUploadBytes } = Route.useLoaderData();
   const auth = useRequireAuth();
   const jobsQuery = useJobs();
