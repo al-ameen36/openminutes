@@ -27,3 +27,19 @@ export function completeTour(stage: TourStage, accountKey: string): void {
 export function resetTour(stage: TourStage, accountKey: string): void {
   localStorage.removeItem(key(stage, accountKey));
 }
+
+const REORDER_TIP_PREFIX = 'openminutes:reorder-tip:v1';
+
+function reorderTipKey(accountKey: string): string {
+  return `${REORDER_TIP_PREFIX}:${accountKey}`;
+}
+
+/** Whether the home "order your recordings" tip has been shown before. */
+export function isReorderTipSeen(accountKey: string): boolean {
+  return localStorage.getItem(reorderTipKey(accountKey)) === '1';
+}
+
+/** Marks the home reorder tip as seen so it only fires once per account. */
+export function markReorderTipSeen(accountKey: string): void {
+  localStorage.setItem(reorderTipKey(accountKey), '1');
+}

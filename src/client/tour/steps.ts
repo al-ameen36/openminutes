@@ -32,12 +32,17 @@ export function homeTour(hasRecordings: boolean): TourScript {
       {
         target: 'dropzone',
         title: 'Add a meeting recording',
-        body: 'Drag a recording in here or browse from your computer. We support audio like MP3, WAV and M4A, and transcribe it on the server before writing the minutes.',
+        body: 'Drag a recording in here or browse from your computer. Add several files and drag them into the order you want — we measure each one and stack them on a single timeline before writing the minutes.',
       },
       {
         target: 'clean-audio',
         title: 'Clean audio first',
         body: 'Noisy recordings transcribe worse. Head to the Clean audio studio to strip background noise and shrink the file before you upload.',
+      },
+      {
+        target: 'upload-reorder',
+        title: 'Order your recordings',
+        body: 'Selected a few files? Drag them into the order you want — we measure each one and stack them on one timeline when we transcribe.',
       },
       {
         target: 'recordings',
@@ -126,10 +131,22 @@ export function workspaceTour(opts: {
         body: 'Click the title to edit it in place — no menu needed. Below the content you can name each speaker once and it updates across the minutes and transcript.',
       },
       {
+        target: 'workspace-reorder',
+        tab: 'minutes',
+        title: 'Order the recordings',
+        body: 'Drag a recording to where it belongs on the timeline. The transcript re-keys itself around the new order, so the minutes always match how the meeting actually went.',
+      },
+      {
+        target: 'workspace-retime',
+        tab: 'minutes',
+        title: 'Set where each recording starts',
+        body: "Adjust a recording's start time and everything after it shifts along — handy when one file doesn't begin right where the last one ended.",
+      },
+      {
         target: 'workspace-add-recording',
         tab: 'minutes',
         title: 'Add another recording',
-        body: 'Meetings often span more than one file. Add another recording to continue the same timeline, then re-arrange where each one sits.',
+        body: 'Meetings often span more than one file. Add another recording to continue the same timeline, then drag each one into place.',
       },
       {
         target: 'workspace-ai',

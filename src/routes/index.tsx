@@ -28,7 +28,7 @@ import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format'
 import { CoachMarks } from '~/client/tour/CoachMarks';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 import { activeSteps, homeTour } from '~/client/tour/steps';
-import { isTourDone, resetTour } from '~/client/tour/storage';
+import { isReorderTipSeen, isTourDone, markReorderTipSeen, resetTour } from '~/client/tour/storage';
 
 export const Route = createFileRoute('/')({
   loader: () => getAppConfig(),
@@ -53,6 +53,8 @@ function LandingPage() {
   const auth = useRequireAuth();
   const jobsQuery = useJobs();
   const [tourOpen, setTourOpen] = useState(false);
+  const [tourStartIndex, setTourStartIndex] = useState(0);
+  const [selectedParts, setSelectedParts] = useState(0);
 
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
   const hasRecordings = (jobsQuery.data?.length ?? 0) > 0;
@@ -66,6 +68,24 @@ function LandingPage() {
     const timer = window.setTimeout(() => setTourOpen(true), 650);
     return () => window.clearTimeout(timer);
   }, [auth, accountKey]);
+
+  // The home tour runs on load, before any files are selected, so the "order
+  // your recordings" step can't reach its target then. Re-open the tour at that
+  // step the moment the first file lands in the picker — one time per account.
+  useEffect(() => {
+    if (!isReady(auth)) return;
+    if (tourOpen || selectedParts <= 0) return;
+    if (isReorderTipSeen(accountKey)) return;
+    markReorderTipSeen(accountKey);
+    const steps = activeSteps(homeTour(hasRecordings));
+    setTourStartIndex(
+      Math.max(
+        0,
+        steps.findIndex((s) => s.target === 'upload-reorder'),
+      ),
+    );
+    setTourOpen(true);
+  }, [auth, accountKey, selectedParts, hasRecordings, tourOpen]);
 
   // Forward to the pre-sign-in destination once the session is resolved
   // (Google OAuth lands here with ?next= to skip the sign-in page flash).
@@ -138,6 +158,7 @@ function LandingPage() {
               maxBytes={maxUploadBytes}
               onJobCreated={(jobId) => navigate({ to: '/workspace/$jobId', params: { jobId } })}
               tourTarget="dropzone"
+              onPartsChange={setSelectedParts}
             />
           </div>
         </main>
@@ -206,6 +227,7 @@ function LandingPage() {
       {tourOpen && (
         <CoachMarks
           steps={activeSteps(homeTour(hasRecordings))}
+          startIndex={tourStartIndex}
           stage="home"
           accountKey={accountKey}
           onFinish={() => setTourOpen(false)}

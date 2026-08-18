@@ -243,6 +243,7 @@ export function WorkspaceView({
             </h2>
             <ul
               ref={sort.listRef}
+              data-tour="workspace-reorder"
               onPointerDown={sort.onPointerDown}
               onPointerMove={sort.onPointerMove}
               onPointerUp={sort.onPointerUp}
@@ -284,7 +285,7 @@ export function WorkspaceView({
                       </p>
                     </div>
                     {onRetimePart && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2" data-tour="workspace-retime">
                         <PartStartEditor
                           valueMs={audio.startOffsetMs}
                           minMs={prevEnd}

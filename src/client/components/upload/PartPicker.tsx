@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AudioLines, FileAudio, Plus, Trash2, UploadCloud } from 'lucide-react';
 
@@ -33,6 +33,7 @@ export function PartPicker({
   onSubmitted,
   onCancel,
   tourTarget,
+  onPartsChange,
 }: {
   maxBytes: number;
   /** When set, uploaded parts append to this meeting instead of a new one. */
@@ -41,6 +42,8 @@ export function PartPicker({
   onSubmitted: (jobId: string) => void;
   onCancel?: () => void;
   tourTarget?: string;
+  /** Fired whenever the number of selected files changes (0 → 1+). */
+  onPartsChange?: (count: number) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [parts, setParts] = useState<PendingPart[]>([]);
@@ -53,6 +56,10 @@ export function PartPicker({
   const onProgress = useCallback((p: MeetingUploadProgress) => {
     setProgress(p);
   }, []);
+
+  useEffect(() => {
+    onPartsChange?.(parts.length);
+  }, [parts.length, onPartsChange]);
 
   const pickFiles = useCallback(
     (candidates: FileList | File[] | null | undefined) => {
@@ -216,6 +223,7 @@ export function PartPicker({
 
               <ul
                 ref={sort.listRef}
+                data-tour="upload-reorder"
                 onPointerDown={sort.onPointerDown}
                 onPointerMove={sort.onPointerMove}
                 onPointerUp={sort.onPointerUp}

@@ -28,6 +28,7 @@ export function CoachMarks({
   accountKey,
   onFinish,
   onStepChange,
+  startIndex = 0,
 }: {
   steps: TourStep[];
   stage: TourStage;
@@ -35,8 +36,10 @@ export function CoachMarks({
   onFinish: () => void;
   /** Fired when a step becomes active, so pages can surface its target. */
   onStepChange?: (step: TourStep) => void;
+  /** Open the tour at this step instead of the first (e.g. a contextual tip). */
+  startIndex?: number;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(startIndex);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
