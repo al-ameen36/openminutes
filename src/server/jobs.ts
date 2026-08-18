@@ -1,6 +1,6 @@
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { unlink, mkdir, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { hashSync } from 'bcryptjs';
 
 import type {
@@ -18,6 +18,7 @@ import {
   TranscriptionUnavailableError,
 } from './transcription/speechmatics';
 import { readWavInfo, AudioConvertError, overlapMessage } from './convert';
+import { mergeParts, probeDurationMs } from './merge';
 import { isStoredJob, normaliseParts, toPublicPart, type StoredPart } from './audioParts';
 import { config, supabaseMode } from './config';
 import { debitUsage } from './billing';
@@ -597,13 +598,14 @@ export async function runJob(id: string): Promise<void> {
   });
   const cleaned: string[] = [];
   try {
-    // Resolve every part's local source, then transcribe each recording
-    // as-is: Speechmatics accepts every allowed format, so nothing is merged
-    // or re-encoded server-side. Each transcript is measured and laid out on
-    // the meeting timeline (explicit offsets keep a gap, overlap is not
-    // allowed; auto-placed parts start where the previous section ends), then
-    // stitched into one transcript with absolute timestamps.
-    const resolved: { part: StoredPart; source: string }[] = [];
+    // Resolve every part's local source, then merge them server-side into a
+    // single recording. Speechmatics accepts exactly one data file per job and
+    // labels speakers per recording, so concatenating the parts is what keeps
+    // one speaker's labels consistent across a multi-part meeting. The merged
+    // file is transcribed once; its timestamps are mapped back onto the
+    // meeting timeline (explicit offsets keep a gap, overlap is not allowed;
+    // auto-placed parts start where the previous section ends).
+    const resolved: { part: StoredPart; source: string; durationMs: number | null }[] = [];
     for (const part of job.audios) {
       let source = part.filePath;
       if (!source && part.storagePath) {
@@ -615,37 +617,22 @@ export async function runJob(id: string): Promise<void> {
           `The audio for "${part.filename}" is no longer available. Delete this recording and upload it again.`,
         );
       }
-      resolved.push({ part, source });
-    }
-
-    patch(id, { status: 'transcribing' });
-
-    const transcribed: {
-      part: StoredPart;
-      source: string;
-      durationMs: number | null;
-      result: Awaited<ReturnType<typeof transcriptionService.transcribe>>;
-    }[] = [];
-    for (const { part, source } of resolved) {
       let durationMs: number | null = null;
       try {
         durationMs = (await readWavInfo(source)).durationMs;
       } catch {
-        // Not a canonical WAV — the transcript's measured length is used below.
+        // Not a canonical WAV — the provider's own headers still carry a
+        // duration, and the merged timeline needs each part's length up front.
+        durationMs = await probeDurationMs(source);
       }
-      const result = await transcriptionService.transcribe({
-        filePath: source,
-        filename: part.filename,
-        mimeType: part.mimeType,
-      });
-      transcribed.push({ part, source, durationMs: durationMs ?? result.durationMs, result });
+      resolved.push({ part, source, durationMs });
     }
 
-    const partDurations = new Map(transcribed.map((r) => [r.part.id, r.durationMs]));
+    patch(id, { status: 'transcribing' });
+
     const resolvedStart = new Map<string, number>();
-    const segments: TranscriptSegment[] = [];
     let cursorMs = 0;
-    for (const { part, durationMs, result } of transcribed) {
+    for (const { part, durationMs } of resolved) {
       if (!part.autoOffset) {
         if (part.startOffsetMs < cursorMs) {
           throw new AudioConvertError(
@@ -655,10 +642,23 @@ export async function runJob(id: string): Promise<void> {
         }
         cursorMs = part.startOffsetMs;
       }
-      const startOffsetMs = cursorMs;
+      resolvedStart.set(part.id, cursorMs);
       if (durationMs !== null) cursorMs += durationMs;
-      resolvedStart.set(part.id, startOffsetMs);
-      // Shift this part's transcript from its own timeline into the meeting's.
+    }
+
+    const segments: TranscriptSegment[] = [];
+    let result: Awaited<ReturnType<typeof transcriptionService.transcribe>>;
+    if (resolved.length === 1) {
+      // A lone part is transcribed as-is; merging exists only to make speaker
+      // labels consistent across more than one recording.
+      const only = resolved[0];
+      result = await transcriptionService.transcribe({
+        filePath: only.source,
+        filename: only.part.filename,
+        mimeType: only.part.mimeType,
+      });
+      const startOffsetMs = resolvedStart.get(only.part.id) ?? 0;
+      if (only.durationMs == null) only.durationMs = result.durationMs;
       for (const segment of result.segments) {
         segments.push({
           ...segment,
@@ -666,11 +666,57 @@ export async function runJob(id: string): Promise<void> {
           endMs: startOffsetMs + segment.endMs,
         });
       }
+    } else {
+      const unmeasured = resolved.find((r) => r.durationMs == null);
+      if (unmeasured) {
+        throw new AudioConvertError(
+          `The length of "${unmeasured.part.filename}" could not be read, so its place on the meeting timeline is unknown. Delete this recording and upload it again.`,
+        );
+      }
+      const mergedPath = join(config.storage.dir, 'audio', job.id, 'merged.wav');
+      await mkdir(dirname(mergedPath), { recursive: true });
+      cleaned.push(mergedPath);
+      await mergeParts(
+        resolved.map((r) => ({ filePath: r.source })),
+        mergedPath,
+      );
+      result = await transcriptionService.transcribe({
+        filePath: mergedPath,
+        filename: 'merged.wav',
+        mimeType: 'audio/wav',
+      });
+      // The merged recording is parts back-to-back, so a segment's timestamp
+      // maps to the meeting timeline by whichever part contains it, shifted by
+      // that part's resolved start (gaps stay gaps). A boundary timestamp is
+      // the last sample of the part before it, so segment ends use <= while
+      // starts use <.
+      const mergedStarts: number[] = [];
+      let mergedCursor = 0;
+      for (const { durationMs } of resolved) {
+        mergedStarts.push(mergedCursor);
+        mergedCursor += durationMs as number;
+      }
+      const mapMergedTime = (t: number, inclusiveEnd: boolean): number => {
+        for (let i = 0; i < resolved.length; i++) {
+          const end = mergedStarts[i] + (resolved[i].durationMs ?? 0);
+          const within = inclusiveEnd ? t <= end : t < end;
+          if (within) return (resolvedStart.get(resolved[i].part.id) ?? 0) + t - mergedStarts[i];
+        }
+        const last = resolved.length - 1;
+        return (resolvedStart.get(resolved[last].part.id) ?? 0) + t - mergedStarts[last];
+      };
+      for (const segment of result.segments) {
+        segments.push({
+          ...segment,
+          startMs: mapMergedTime(segment.startMs, false),
+          endMs: mapMergedTime(segment.endMs, true),
+        });
+      }
     }
 
     // The provider output is the pristine transcript, kept for later use once
     // a correction overwrites `transcript`.
-    const first = transcribed[0]?.result;
+    const partDurations = new Map(resolved.map((r) => [r.part.id, r.durationMs]));
     const audios = job.audios.map((part) => ({
       ...part,
       durationMs: partDurations.get(part.id) ?? part.durationMs ?? null,
@@ -679,10 +725,10 @@ export async function runJob(id: string): Promise<void> {
     }));
     const transcript = {
       id: job.id,
-      language: first?.language ?? null,
+      language: result?.language ?? null,
       durationMs: meetingDurationMs(audios) ?? cursorMs,
       segments,
-      source: first?.source ?? 'speechmatics',
+      source: result?.source ?? 'speechmatics',
       createdAt: new Date().toISOString(),
     };
     patch(id, {

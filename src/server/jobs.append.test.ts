@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,11 +8,20 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 const OPUS_FIXTURE = fileURLToPath(new URL('./fixtures/sine-3s.ogg', import.meta.url));
 
-const { transcribe } = vi.hoisted(() => ({ transcribe: vi.fn() }));
+type MergePartsFn = (parts: { filePath: string }[], outputPath: string) => Promise<void>;
+type ProbeDurationMsFn = (filePath: string) => Promise<number | null>;
+
+const { transcribe, mergeParts, probeDurationMs } = vi.hoisted(() => ({
+  transcribe: vi.fn(),
+  mergeParts: vi.fn<MergePartsFn>(),
+  probeDurationMs: vi.fn<ProbeDurationMsFn>(),
+}));
 
 vi.mock('./transcription', () => ({
   transcriptionService: { id: 'mock', transcribe },
 }));
+
+vi.mock('./merge', () => ({ mergeParts, probeDurationMs }));
 
 vi.mock('./billing', () => ({ debitUsage: vi.fn(async () => true) }));
 
@@ -41,6 +51,11 @@ beforeEach(async () => {
   vi.stubEnv('CRON_SECRET', '');
   seen.length = 0;
   transcribe.mockReset();
+  mergeParts.mockReset();
+  probeDurationMs.mockReset();
+  probeDurationMs.mockImplementation(async (filePath: string) =>
+    filePath === OPUS_FIXTURE ? 3000 : null,
+  );
   jobs = await import('./jobs');
   convert = await import('./convert');
   transcribe.mockImplementation(async (input: { filePath: string }) => {
@@ -106,10 +121,11 @@ async function writePart(name: string, seconds: number, tone: number): Promise<s
 }
 
 describe('appendJobParts re-transcription', () => {
-  it('transcribes mixed-format parts as-is and stitches them on one timeline', async () => {
+  it('merges parts into one recording and maps the transcript back onto the timeline', async () => {
     // Part A mirrors the client pipeline: a browser-cleaned Opus file named
-    // *.ogg, kept on disk under the audio dir. Part B is a plain WAV. Neither
-    // is merged — each is handed to the provider as-is.
+    // *.ogg, kept on disk under the audio dir. Part B is a plain WAV. A
+    // multi-part meeting is merged server-side into a single file, so the
+    // provider sees one recording and labels speakers consistently across both.
     const partB = await writePart('b.wav', 1, 1000); // 1s of a tone
 
     const created = jobs.createJob({
@@ -149,14 +165,36 @@ describe('appendJobParts re-transcription', () => {
     ]);
     expect(appended?.audios).toHaveLength(2);
 
+    // A merged re-run transcribes the single merged file once.
+    transcribe.mockImplementation(async (input: { filename: string }) => {
+      if (input.filename === 'merged.wav') {
+        return {
+          durationMs: 4000,
+          language: 'en',
+          source: 'mock',
+          segments: [
+            { startMs: 0, endMs: 3000, speaker: 'S1', text: 'a', words: [] },
+            { startMs: 3000, endMs: 4000, speaker: 'S1', text: 'b', words: [] },
+          ],
+        };
+      }
+      return transcribe.mock.results[0].value;
+    });
+
     await jobs.runJob(created.id);
     const job = await jobs.getJobForUser(created.id, null);
     expect(job?.status).toBe('completed');
-    expect(transcribe).toHaveBeenCalledTimes(3); // part-a (first run) + both (re-run)
-    expect(seen[1].path).toBe(OPUS_FIXTURE);
-    expect(seen[2].path).toBe(partB);
+    expect(mergeParts).toHaveBeenCalledTimes(1);
+    expect(mergeParts.mock.calls[0][0].map((r: { filePath: string }) => r.filePath)).toEqual([
+      OPUS_FIXTURE,
+      partB,
+    ]);
+    const mergedPath = mergeParts.mock.calls[0][1];
+    expect(transcribe).toHaveBeenCalledTimes(2); // part-a (first run) + merged (re-run)
+    expect(transcribe).toHaveBeenLastCalledWith(expect.objectContaining({ filePath: mergedPath }));
+    expect(existsSync(mergedPath)).toBe(false); // the temp merge is cleaned up
 
-    // The stitched transcript spans both parts on the meeting timeline: part B
+    // The merged transcript is mapped back onto the meeting timeline: part B
     // starts where part A's ~3s ends.
     expect(job?.transcript?.segments).toHaveLength(2);
     expect(job?.transcript?.segments[0]).toMatchObject({ startMs: 0, endMs: 3000 });
@@ -170,9 +208,65 @@ describe('appendJobParts re-transcription', () => {
     expect(job?.audios[1].startOffsetMs).toBe(3000);
   });
 
+  it('keeps gaps between parts when mapping the merged transcript', async () => {
+    const partA = await writePart('a.wav', 1, 1000); // 1s of a tone
+    const partB = await writePart('b.wav', 1, 2000); // starts 4s after A ends
+
+    transcribe.mockImplementation(async (input: { filename: string }) => {
+      if (input.filename !== 'merged.wav') throw new Error('unexpected non-merged call');
+      return {
+        durationMs: 2000,
+        language: 'en',
+        source: 'mock',
+        segments: [
+          { startMs: 0, endMs: 1000, speaker: 'S1', text: 'a', words: [] },
+          { startMs: 1000, endMs: 2000, speaker: 'S1', text: 'b', words: [] },
+        ],
+      };
+    });
+
+    const created = jobs.createJob({
+      ownerId: null,
+      id: 'job-gap',
+      parts: [
+        {
+          id: 'gap-a',
+          filename: 'a.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath: partA,
+        },
+        {
+          id: 'gap-b',
+          filename: 'b.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 5000,
+          autoOffset: false,
+          filePath: partB,
+        },
+      ],
+    });
+    await jobs.runJob(created.id);
+
+    const job = await jobs.getJobForUser(created.id, null);
+    expect(job?.status).toBe('completed');
+    expect(mergeParts).toHaveBeenCalledTimes(1);
+    expect(job?.transcript?.segments).toHaveLength(2);
+    expect(job?.transcript?.segments[0]).toMatchObject({ startMs: 0, endMs: 1000 });
+    expect(job?.transcript?.segments[1]).toMatchObject({ startMs: 5000, endMs: 6000 });
+    expect(job?.transcript?.durationMs).toBe(6000);
+    expect(job?.audios[0].startOffsetMs).toBe(0);
+    expect(job?.audios[1].startOffsetMs).toBe(5000);
+  });
+
   it('backfills durationMs from the transcript for a lone non-WAV part', async () => {
-    // A direct upload that was never cleaned: readWavInfo rejects it, so the
-    // file is handed to the provider as-is and the part duration is unknown
+    // A direct upload that was never cleaned: readWavInfo rejects it and no
+    // merge happens (nothing to concatenate), so the part duration is unknown
     // until the transcript reports the real length.
     const notWav = join(dir, 'recording.m4a');
     await writeFile(notWav, Buffer.from('not a wav file at all, definitely m4a bytes'));
@@ -204,6 +298,7 @@ describe('appendJobParts re-transcription', () => {
 
     const job = await jobs.getJobForUser(created.id, null);
     expect(job?.status).toBe('completed');
+    expect(mergeParts).not.toHaveBeenCalled();
     expect(transcribe).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: notWav, filename: 'recording.m4a' }),
     );
