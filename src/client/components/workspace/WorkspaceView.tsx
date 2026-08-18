@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   FileAudio,
+  GripVertical,
   Link2,
   Plus,
   Trash2,
@@ -23,6 +24,7 @@ import {
   speakerDisplayName,
   timeInputToMs,
 } from '~/client/lib/format';
+import { useDragSort } from '~/client/hooks/useDragSort';
 import { Logo } from '~/client/components/ui/Logo';
 import { Badge } from '~/client/components/ui/Badge';
 import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
@@ -63,6 +65,8 @@ export function WorkspaceView({
   deletingPartId = null,
   onRetimePart,
   retimingPartId = null,
+  onReorderPart,
+  reorderingParts = false,
   notes = [],
   onSaveNotes,
   noteAuthor = null,
@@ -105,6 +109,10 @@ export function WorkspaceView({
   onRetimePart?: (partId: string, startOffsetMs: number) => void;
   /** The audio part currently being moved, to disable its editor. */
   retimingPartId?: string | null;
+  /** Owner-only: rearranges the recordings into a new timeline order. */
+  onReorderPart?: (orderedIds: string[]) => void;
+  /** True while the reorder request is in flight. */
+  reorderingParts?: boolean;
   /** User-added annotations pinned after transcript paragraphs. */
   notes?: TranscriptNote[];
   /** Persists the full note list; omitted (or readOnly) hides note editing. */
@@ -146,6 +154,13 @@ export function WorkspaceView({
     setTab('transcript');
     setFocusRefId(refId);
   };
+
+  const sort = useDragSort<Job['audios'][number]>({
+    items: job.audios,
+    getId: (audio) => audio.id,
+    onCommit: (ordered) => onReorderPart?.(ordered.map((audio) => audio.id)),
+    disabled: !onReorderPart || reorderingParts,
+  });
 
   return (
     <div className="min-h-dvh bg-desk-900 text-white">
@@ -226,7 +241,14 @@ export function WorkspaceView({
             <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
               Recordings
             </h2>
-            <ul className="space-y-2">
+            <ul
+              ref={sort.listRef}
+              onPointerDown={sort.onPointerDown}
+              onPointerMove={sort.onPointerMove}
+              onPointerUp={sort.onPointerUp}
+              onPointerCancel={sort.onPointerCancel}
+              className={cn('space-y-2', sort.dragId && 'select-none')}
+            >
               {job.audios.map((audio, i) => {
                 const prevEnd =
                   i === 0
@@ -236,8 +258,21 @@ export function WorkspaceView({
                 return (
                   <li
                     key={audio.id}
-                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3"
+                    ref={sort.itemRef(audio.id)}
+                    data-drag-id={audio.id}
+                    style={sort.dragStyle(audio.id, i) ?? undefined}
+                    title={onReorderPart ? 'Drag to reorder' : undefined}
+                    className={cn(
+                      'flex touch-none flex-wrap items-center gap-3 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3',
+                      onReorderPart && !reorderingParts && 'cursor-grab active:cursor-grabbing',
+                      sort.dragId === audio.id && 'shadow-raise',
+                    )}
                   >
+                    {onReorderPart && (
+                      <span aria-hidden className="shrink-0 text-desk-500">
+                        <GripVertical className="size-4" aria-hidden />
+                      </span>
+                    )}
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-desk-400">
                       <FileAudio className="size-4" aria-hidden />
                     </span>
@@ -262,7 +297,11 @@ export function WorkspaceView({
                       <button
                         type="button"
                         onClick={() => onDeletePart(audio.id)}
-                        disabled={deletingPartId === audio.id || retimingPartId === audio.id}
+                        disabled={
+                          deletingPartId === audio.id ||
+                          retimingPartId === audio.id ||
+                          reorderingParts
+                        }
                         aria-label={`Remove ${audio.filename}`}
                         title="Remove this audio (re-transcribes the meeting)"
                         className="grid size-8 shrink-0 place-items-center rounded-full text-desk-500 transition-colors hover:bg-berry-500/10 hover:text-berry-400 disabled:opacity-40"

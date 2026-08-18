@@ -26,6 +26,7 @@ import { Route as ApiShareTokenRouteImport } from './routes/api/share/$token'
 import { Route as ApiTranscribeBatchRouteImport } from './routes/api/transcribe/batch'
 import { Route as ApiTranscribePartRouteImport } from './routes/api/transcribe/part'
 import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api/webhooks/flutterwave'
+import { Route as ApiJobsJobIdPartsRouteImport } from './routes/api/jobs/$jobId/parts'
 import { Route as ApiJobsJobIdRetryRouteImport } from './routes/api/jobs/$jobId/retry'
 import { Route as ApiJobsJobIdShareRouteImport } from './routes/api/jobs/$jobId/share'
 import { Route as ApiJobsJobIdStructuredMinutesRouteImport } from './routes/api/jobs/$jobId/structured-minutes'
@@ -118,6 +119,11 @@ const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
   path: '/api/webhooks/flutterwave',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJobsJobIdPartsRoute = ApiJobsJobIdPartsRouteImport.update({
+  id: '/parts',
+  path: '/parts',
+  getParentRoute: () => ApiJobsJobIdRoute,
+} as any)
 const ApiJobsJobIdRetryRoute = ApiJobsJobIdRetryRouteImport.update({
   id: '/retry',
   path: '/retry',
@@ -146,9 +152,9 @@ const ApiShareTokenVerifyRoute = ApiShareTokenVerifyRouteImport.update({
   getParentRoute: () => ApiShareTokenRoute,
 } as any)
 const ApiJobsJobIdPartsPartIdRoute = ApiJobsJobIdPartsPartIdRouteImport.update({
-  id: '/parts/$partId',
-  path: '/parts/$partId',
-  getParentRoute: () => ApiJobsJobIdRoute,
+  id: '/$partId',
+  path: '/$partId',
+  getParentRoute: () => ApiJobsJobIdPartsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -169,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/api/transcribe/part': typeof ApiTranscribePartRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs/': typeof ApiJobsIndexRoute
+  '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   '/api/transcribe/part': typeof ApiTranscribePartRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs': typeof ApiJobsIndexRoute
+  '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
@@ -220,6 +228,7 @@ export interface FileRoutesById {
   '/api/transcribe/part': typeof ApiTranscribePartRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
   '/api/jobs/': typeof ApiJobsIndexRoute
+  '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
   '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
     | '/api/transcribe/part'
     | '/api/webhooks/flutterwave'
     | '/api/jobs/'
+    | '/api/jobs/$jobId/parts'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
     | '/api/jobs/$jobId/structured-minutes'
@@ -272,6 +282,7 @@ export interface FileRouteTypes {
     | '/api/transcribe/part'
     | '/api/webhooks/flutterwave'
     | '/api/jobs'
+    | '/api/jobs/$jobId/parts'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
     | '/api/jobs/$jobId/structured-minutes'
@@ -297,6 +308,7 @@ export interface FileRouteTypes {
     | '/api/transcribe/part'
     | '/api/webhooks/flutterwave'
     | '/api/jobs/'
+    | '/api/jobs/$jobId/parts'
     | '/api/jobs/$jobId/retry'
     | '/api/jobs/$jobId/share'
     | '/api/jobs/$jobId/structured-minutes'
@@ -443,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksFlutterwaveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jobs/$jobId/parts': {
+      id: '/api/jobs/$jobId/parts'
+      path: '/parts'
+      fullPath: '/api/jobs/$jobId/parts'
+      preLoaderRoute: typeof ApiJobsJobIdPartsRouteImport
+      parentRoute: typeof ApiJobsJobIdRoute
+    }
     '/api/jobs/$jobId/retry': {
       id: '/api/jobs/$jobId/retry'
       path: '/retry'
@@ -480,10 +499,10 @@ declare module '@tanstack/react-router' {
     }
     '/api/jobs/$jobId/parts/$partId': {
       id: '/api/jobs/$jobId/parts/$partId'
-      path: '/parts/$partId'
+      path: '/$partId'
       fullPath: '/api/jobs/$jobId/parts/$partId'
       preLoaderRoute: typeof ApiJobsJobIdPartsPartIdRouteImport
-      parentRoute: typeof ApiJobsJobIdRoute
+      parentRoute: typeof ApiJobsJobIdPartsRoute
     }
   }
 }
@@ -504,18 +523,29 @@ const ApiBillingRouteWithChildren = ApiBillingRoute._addFileChildren(
   ApiBillingRouteChildren,
 )
 
-interface ApiJobsJobIdRouteChildren {
-  ApiJobsJobIdRetryRoute: typeof ApiJobsJobIdRetryRoute
-  ApiJobsJobIdShareRoute: typeof ApiJobsJobIdShareRoute
-  ApiJobsJobIdStructuredMinutesRoute: typeof ApiJobsJobIdStructuredMinutesRoute
+interface ApiJobsJobIdPartsRouteChildren {
   ApiJobsJobIdPartsPartIdRoute: typeof ApiJobsJobIdPartsPartIdRoute
 }
 
+const ApiJobsJobIdPartsRouteChildren: ApiJobsJobIdPartsRouteChildren = {
+  ApiJobsJobIdPartsPartIdRoute: ApiJobsJobIdPartsPartIdRoute,
+}
+
+const ApiJobsJobIdPartsRouteWithChildren =
+  ApiJobsJobIdPartsRoute._addFileChildren(ApiJobsJobIdPartsRouteChildren)
+
+interface ApiJobsJobIdRouteChildren {
+  ApiJobsJobIdPartsRoute: typeof ApiJobsJobIdPartsRouteWithChildren
+  ApiJobsJobIdRetryRoute: typeof ApiJobsJobIdRetryRoute
+  ApiJobsJobIdShareRoute: typeof ApiJobsJobIdShareRoute
+  ApiJobsJobIdStructuredMinutesRoute: typeof ApiJobsJobIdStructuredMinutesRoute
+}
+
 const ApiJobsJobIdRouteChildren: ApiJobsJobIdRouteChildren = {
+  ApiJobsJobIdPartsRoute: ApiJobsJobIdPartsRouteWithChildren,
   ApiJobsJobIdRetryRoute: ApiJobsJobIdRetryRoute,
   ApiJobsJobIdShareRoute: ApiJobsJobIdShareRoute,
   ApiJobsJobIdStructuredMinutesRoute: ApiJobsJobIdStructuredMinutesRoute,
-  ApiJobsJobIdPartsPartIdRoute: ApiJobsJobIdPartsPartIdRoute,
 }
 
 const ApiJobsJobIdRouteWithChildren = ApiJobsJobIdRoute._addFileChildren(

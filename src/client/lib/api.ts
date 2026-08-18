@@ -415,6 +415,13 @@ export async function retimeJobPart(
   );
 }
 
+/** Rearranges the meeting's recordings; the meeting is re-transcribed. */
+export async function reorderJobParts(jobId: string, orderedIds: string[]): Promise<Job> {
+  return jobMutation<Job>(`/api/jobs/${encodeURIComponent(jobId)}/parts`, 'PATCH', authHeaders(), {
+    orderedIds,
+  });
+}
+
 export async function saveTranscript(
   jobId: string,
   transcript: Transcript,

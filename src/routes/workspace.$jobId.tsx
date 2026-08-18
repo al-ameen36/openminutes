@@ -12,6 +12,7 @@ import {
   useDeleteJobPart,
   useJob,
   useRenameJob,
+  useReorderJobParts,
   useRetimeJobPart,
   useRetryJob,
   useSaveNotes,
@@ -52,6 +53,7 @@ function WorkspacePage() {
   const deleteJobMutation = useDeleteJob();
   const deletePart = useDeleteJobPart(jobId);
   const retimePart = useRetimeJobPart(jobId);
+  const reorderParts = useReorderJobParts(jobId);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const adoptedTranscript = useRef<Transcript | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -262,6 +264,8 @@ function WorkspacePage() {
           deletingPartId={deletePart.isPending ? deletePart.variables : null}
           onRetimePart={(partId, startOffsetMs) => retimePart.mutate({ partId, startOffsetMs })}
           retimingPartId={retimePart.isPending ? retimePart.variables?.partId : null}
+          onReorderPart={(orderedIds) => reorderParts.mutate(orderedIds)}
+          reorderingParts={reorderParts.isPending}
         />
         {addingRecording && (
           <Modal

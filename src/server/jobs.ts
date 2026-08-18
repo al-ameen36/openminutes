@@ -507,6 +507,49 @@ function invalidateTranscript(job: StoredJob): void {
 }
 
 /**
+ * Rearranges the meeting's recordings into a new timeline order. Parts are
+ * laid back-to-back by duration in the new order and the transcript segments
+ * are re-keyed into their new time ranges, so the workspace stays correct
+ * without a re-transcription. Generated minutes are marked stale. Returns null
+ * when the order isn't a permutation of the parts, a part has an unknown
+ * duration, or the job can't be reordered.
+ */
+export function reorderJobParts(id: string, orderedIds: string[]): StoredJob | null {
+  const job = jobs.get(id);
+  if (!job || job.status !== 'completed') return null;
+  if (!Array.isArray(orderedIds) || orderedIds.length !== job.audios.length) return null;
+  if (job.audios.some((part) => part.durationMs == null)) return null;
+
+  const byId = new Map(job.audios.map((part) => [part.id, part]));
+  const reordered: StoredPart[] = [];
+  for (const partId of orderedIds) {
+    const part = byId.get(partId);
+    if (!part) return null;
+    byId.delete(partId);
+    reordered.push(part);
+  }
+
+  if (reordered.every((part, i) => part.id === job.audios[i].id)) return job;
+
+  const oldAudios = job.audios;
+  const audios: StoredPart[] = [];
+  let cursor = 0;
+  for (const part of reordered) {
+    audios.push({ ...part, startOffsetMs: cursor, autoOffset: undefined });
+    cursor += part.durationMs ?? 0;
+  }
+
+  const transcript = job.transcript ? retimedTranscript(job.transcript, oldAudios, audios) : null;
+
+  job.audios = audios;
+  job.transcript = transcript;
+  if (job.structuredMinutes) job.structuredMinutesStale = true;
+  job.updatedAt = new Date().toISOString();
+  persist(job.id);
+  return job;
+}
+
+/**
  * Moves one part to a new start time and shifts every part after it by the
  * same delta, so gaps between recordings are preserved but nothing overlaps.
  * Transcript segments are re-mapped into their new time range and generated
@@ -552,10 +595,11 @@ function retimedTranscript(
   oldAudios: StoredPart[],
   newAudios: StoredPart[],
 ): NonNullable<StoredJob['transcript']> {
-  const ranges = oldAudios.map((part, i) => ({
+  const newStarts = new Map(newAudios.map((part) => [part.id, part.startOffsetMs]));
+  const ranges = oldAudios.map((part) => ({
     oldStart: part.startOffsetMs,
     oldEnd: part.startOffsetMs + (part.durationMs ?? 0),
-    newStart: newAudios[i].startOffsetMs,
+    newStart: newStarts.get(part.id) ?? part.startOffsetMs,
   }));
 
   const segments = transcript.segments.map((segment) => {
@@ -575,7 +619,9 @@ function retimedTranscript(
 
   return {
     ...transcript,
-    segments,
+    // A reorder can leave segments out of time order; sort so the transcript
+    // stays chronological for paragraph rendering and highlighting.
+    segments: segments.sort((a, b) => a.startMs - b.startMs),
     durationMs: meetingDurationMs(newAudios) ?? transcript.durationMs,
   };
 }

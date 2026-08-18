@@ -9,6 +9,7 @@ import {
 } from '~/shared/types';
 import { ApiError, createMeetingFromParts, type MeetingUploadProgress } from '~/client/lib/api';
 import { cn, fileExtension, formatBytes, stripExt } from '~/client/lib/format';
+import { useDragSort } from '~/client/hooks/useDragSort';
 import { Button } from '~/client/components/ui/Button';
 
 type PendingPart = {
@@ -90,6 +91,21 @@ export function PartPicker({
     },
     [uploading],
   );
+
+  const commitOrder = useCallback(
+    (ordered: PendingPart[]) => {
+      if (uploading) return;
+      setParts(ordered);
+    },
+    [uploading],
+  );
+
+  const sort = useDragSort<PendingPart>({
+    items: parts,
+    getId: (part) => part.key,
+    onCommit: commitOrder,
+    disabled: uploading,
+  });
 
   const start = useCallback(async () => {
     if (parts.length === 0 || uploading) return;
@@ -198,11 +214,26 @@ export function PartPicker({
                 Meeting recordings ({parts.length})
               </p>
 
-              <ul className="space-y-2.5" aria-label="Selected recordings">
-                {parts.map((part) => (
+              <ul
+                ref={sort.listRef}
+                onPointerDown={sort.onPointerDown}
+                onPointerMove={sort.onPointerMove}
+                onPointerUp={sort.onPointerUp}
+                onPointerCancel={sort.onPointerCancel}
+                className={cn('space-y-2.5', sort.dragId && 'select-none')}
+                aria-label="Selected recordings"
+              >
+                {parts.map((part, i) => (
                   <li
                     key={part.key}
-                    className="flex items-center gap-4 rounded-2xl border border-paper-200 bg-paper-100/70 p-4"
+                    ref={sort.itemRef(part.key)}
+                    data-drag-id={part.key}
+                    style={sort.dragStyle(part.key, i) ?? undefined}
+                    title="Drag to reorder"
+                    className={cn(
+                      'flex cursor-grab touch-none items-center gap-4 rounded-2xl border border-paper-200 bg-paper-100/70 p-4 active:cursor-grabbing',
+                      sort.dragId === part.key && 'shadow-raise',
+                    )}
                   >
                     <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-paper-200 text-ink-600">
                       <FileAudio className="size-6" aria-hidden />

@@ -9,6 +9,7 @@ import {
   getJob,
   listJobs,
   renameJob,
+  reorderJobParts,
   retimeJobPart,
   retryTranscription,
   saveNotes,
@@ -57,6 +58,42 @@ export function useRetimeJobPart(jobId: string | null) {
   return useMutation({
     mutationFn: ({ partId, startOffsetMs }: { partId: string; startOffsetMs: number }) =>
       retimeJobPart(jobId!, partId, startOffsetMs),
+    onSuccess: (job) => {
+      syncJob(queryClient, jobId!, job);
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+/** Rearranges the meeting's recordings; the transcript is re-keyed into the
+ * new timeline without a re-transcription. The cache is reordered
+ * optimistically and reverted if the server rejects it. */
+export function useReorderJobParts(jobId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) => reorderJobParts(jobId!, orderedIds),
+    onMutate: (orderedIds) => {
+      // Fire-and-forget: the reorder below must land synchronously so the
+      // optimistic update batches with the drag-state cleanup, otherwise the
+      // old order flashes for a frame on drop.
+      void queryClient.cancelQueries({ queryKey: ['job', jobId] });
+      const previous = queryClient.getQueryData<Job>(['job', jobId]);
+      queryClient.setQueryData<Job>(['job', jobId], (old) => {
+        if (!old) return old;
+        const byId = new Map(old.audios.map((audio) => [audio.id, audio]));
+        const audios = orderedIds
+          .map((id) => byId.get(id))
+          .filter((a): a is Job['audios'][number] => Boolean(a));
+        if (audios.length !== old.audios.length) return old;
+        return { ...old, audios };
+      });
+      return { previous };
+    },
+    onError: (_err, _orderedIds, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['job', jobId], context.previous);
+      }
+    },
     onSuccess: (job) => {
       syncJob(queryClient, jobId!, job);
       queryClient.invalidateQueries({ queryKey: ['jobs'] });

@@ -279,9 +279,9 @@ function RecordingItem({ job }: { job: JobSummary }) {
         <div
           role="alertdialog"
           aria-label="Confirm delete"
-          className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-desk-950/80 backdrop-blur-sm"
+          className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-desk-800/90 backdrop-blur-sm"
         >
-          <div className="fade-in flex items-center gap-3 rounded-2xl border border-red-500/70 bg-desk-900/90 px-4 py-3 h-full shadow-raise">
+          <div className="fade-in flex items-center gap-3 px-4 py-3 h-full shadow-raise">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-500/25 text-red-400">
               {deleteJobMutation.isPending ? (
                 <Loader2 className="size-5 animate-spin" aria-hidden />
