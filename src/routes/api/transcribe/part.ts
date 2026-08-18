@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises';
 
 import { authorize } from '~/server/auth';
 import { config } from '~/server/config';
-import { apiError } from '~/server/http';
+import { apiError, unsafeSegmentError } from '~/server/http';
 import {
   audioExtension,
   audioExtensionError,
@@ -35,6 +35,8 @@ export const Route = createFileRoute('/api/transcribe/part')({
         if (!uploadId || !filename) {
           return apiError(400, 'missing_metadata', 'Missing upload id or filename.');
         }
+        const badUploadId = unsafeSegmentError(uploadId, 'upload_id');
+        if (badUploadId) return badUploadId;
         const ext = audioExtension(filename);
         const unsupported = audioExtensionError(filename);
         if (unsupported) return unsupported;

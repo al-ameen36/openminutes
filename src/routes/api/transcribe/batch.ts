@@ -8,7 +8,7 @@ import { config } from '~/server/config';
 import { assertCredits } from '~/server/billing';
 import { appendJobParts, createJob, getJobForUser, runJob } from '~/server/jobs';
 import { downloadAudioObject } from '~/server/supabaseStore';
-import { apiError } from '~/server/http';
+import { apiError, unsafeSegmentError } from '~/server/http';
 import {
   audioExtension,
   audioExtensionError,
@@ -65,6 +65,8 @@ export const Route = createFileRoute('/api/transcribe/batch')({
         if (!uploadId) {
           return apiError(400, 'missing_upload', 'The upload id is required.');
         }
+        const badUploadId = unsafeSegmentError(uploadId, 'upload_id');
+        if (badUploadId) return badUploadId;
 
         try {
           // Validate the manifest up front so nothing is staged for a bad
@@ -73,9 +75,13 @@ export const Route = createFileRoute('/api/transcribe/batch')({
           // transcribes. The meeting's position is adjusted later, in the
           // workspace, after the user can see the timeline.
           if (body.jobId) {
+            const badJobId = unsafeSegmentError(body.jobId, 'job_id');
+            if (badJobId) return badJobId;
             await ensureAppendable(body.jobId, auth.id);
           }
           for (const part of rawParts) {
+            const badPartId = unsafeSegmentError(part.partId, 'part_id');
+            if (badPartId) return badPartId;
             const filename = part.filename ?? '';
             const unsupported = audioExtensionError(filename);
             if (unsupported) return unsupported;
@@ -124,8 +130,16 @@ export const Route = createFileRoute('/api/transcribe/batch')({
               });
             } else if (spec.partId) {
               const stagedPath = join(stagedDir, `${spec.partId}${ext}`);
-              await stat(stagedPath);
-              await rename(stagedPath, targetPath);
+              try {
+                await stat(stagedPath);
+                await rename(stagedPath, targetPath);
+              } catch {
+                throw new BatchError(
+                  404,
+                  'part_not_found',
+                  'A staged part was no longer available. Please upload it again.',
+                );
+              }
               const invalid = await validateAudioContent(targetPath);
               if (invalid) {
                 await rm(targetPath, { force: true }).catch(() => {});

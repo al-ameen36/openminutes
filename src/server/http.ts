@@ -3,6 +3,24 @@ export function apiError(status: number, code: string, message: string): Respons
   return Response.json({ error: { code, message } }, { status });
 }
 
+/** Characters allowed in client-supplied ids that become filesystem path segments. */
+const SAFE_SEGMENT_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A 400 Response when a client-supplied id (upload/job/part) is unsafe as a
+ * filesystem path segment, or null when it is safe. Path separators, dot-dot
+ * escapes and anything outside [A-Za-z0-9_-] are rejected so ids can't walk
+ * out of their staging/audio directories. */
+export function unsafeSegmentError(value: string | undefined, kind: string): Response | null {
+  if (value !== undefined && value !== '' && !SAFE_SEGMENT_PATTERN.test(value)) {
+    return apiError(
+      400,
+      `invalid_${kind}`,
+      `The ${kind} contains characters that are not allowed.`,
+    );
+  }
+  return null;
+}
+
 /** Parses a request body as JSON, or null when it isn't valid JSON. */
 export async function readJson<T>(request: Request): Promise<T | null> {
   try {
