@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { Download, FileAudio, Sparkles, UploadCloud } from 'lucide-react';
+import { Download, FileAudio, Play, Sparkles, UploadCloud } from 'lucide-react';
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_UPPER } from '~/shared/types';
 import {
@@ -38,6 +38,8 @@ function CleanPage() {
   const [cleaned, setCleaned] = useState<File | null>(null);
   const [progress, setProgress] = useState<CleanAudioProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Object URL for the cleaned file, revoked whenever a new result replaces it.
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   // 0 = downmix + compress only, 50 = original default, 100 = strongest denoise.
   const [strength, setStrength] = useState(50);
   // 0 = most compressed, 100 = least; default sits at the original 24 kbps.
@@ -46,6 +48,18 @@ function CleanPage() {
   const [tourOpen, setTourOpen] = useState(false);
 
   const accountKey = auth.status === 'signed-in' ? auth.user.id : 'guest';
+
+  // Keep an object URL for the latest cleaned result alive so the player can
+  // point at it; revoke the previous URL whenever a new result replaces it.
+  useEffect(() => {
+    if (!cleaned) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(cleaned);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cleaned]);
 
   useEffect(() => {
     if (!isReady(auth)) return;
@@ -410,6 +424,26 @@ function CleanPage() {
                             {formatBytes(file.size)} → {formatBytes(cleaned.size)}
                           </p>
                         </div>
+                      </div>
+                    )}
+
+                    {!cleaning && cleaned && previewUrl && (
+                      <div
+                        data-tour="clean-preview"
+                        className="rounded-2xl border border-paper-200 bg-paper-100/70 p-3"
+                      >
+                        <div className="mb-2 flex items-center gap-2 text-xs text-ink-600">
+                          <Play className="size-3.5 text-honey-600" aria-hidden />
+                          <span>Hear the result before downloading</span>
+                        </div>
+                        <audio
+                          controls
+                          src={previewUrl}
+                          className="h-11 w-full"
+                          aria-label="Preview of the cleaned recording"
+                        >
+                          Your browser does not support audio preview.
+                        </audio>
                       </div>
                     )}
 

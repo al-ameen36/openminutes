@@ -101,9 +101,15 @@ export function cleanTour(hasFile: boolean, hasCleaned: boolean): TourScript {
         show: hasFile && !hasCleaned,
       },
       {
+        target: 'clean-preview',
+        title: 'Preview the result',
+        body: 'Play the cleaned audio right here before you save it. Not happy with it? Tweak the Cleaning or Compression sliders and run Clean audio again.',
+        show: hasCleaned,
+      },
+      {
         target: 'clean-download',
         title: 'Download the result',
-        body: 'Your cleaned file is ready. Download it, then upload it from the home page to get your minutes.',
+        body: 'Once it sounds right, download the cleaned file, then upload it from the home page to get your minutes.',
         show: hasCleaned,
       },
     ],
