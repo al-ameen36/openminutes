@@ -42,12 +42,18 @@ export function buildSecurityHeaders(): Record<string, string> {
     scriptSrc.push(assetsOrigin);
   }
 
+  // Avatar images served by the OAuth providers Supabase can sign in with.
+  const avatarImgSrc = [
+    'https://lh3.googleusercontent.com',
+    'https://avatars.githubusercontent.com',
+  ];
+
   return {
     'Content-Security-Policy': [
       "default-src 'self'",
       `script-src ${scriptSrc.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      `img-src 'self' data: blob: ${avatarImgSrc.join(' ')}`,
       "font-src 'self' data:",
       `connect-src ${connectSrc.join(' ')}`,
       "worker-src 'self' blob:",
