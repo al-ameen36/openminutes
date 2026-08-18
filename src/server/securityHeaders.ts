@@ -8,6 +8,21 @@ function originOf(value: string): string | null {
   }
 }
 
+/** The PostHog assets host that serves the config/flags JS bundle, derived
+ * from the configured API host (https://us.i.posthog.com →
+ * https://us-assets.i.posthog.com). The SDK loads that bundle with a script
+ * tag and fetches its config from the same host, so both script-src and
+ * connect-src must allow it. */
+function posthogAssetsOrigin(host: string): string | null {
+  const origin = originOf(host);
+  if (!origin) return null;
+  const url = new URL(origin);
+  const match = /^([a-z0-9-]+)\.i\.posthog\.com$/i.exec(url.hostname);
+  if (!match) return null;
+  url.hostname = `${match[1]}-assets.i.posthog.com`;
+  return url.origin;
+}
+
 export function buildSecurityHeaders(): Record<string, string> {
   const connectSrc = ["'self'"];
   for (const value of [
@@ -20,10 +35,17 @@ export function buildSecurityHeaders(): Record<string, string> {
     if (origin) connectSrc.push(origin);
   }
 
+  const assetsOrigin = posthogAssetsOrigin(config.observability.posthogHost);
+  const scriptSrc = ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"];
+  if (assetsOrigin) {
+    connectSrc.push(assetsOrigin);
+    scriptSrc.push(assetsOrigin);
+  }
+
   return {
     'Content-Security-Policy': [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+      `script-src ${scriptSrc.join(' ')}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
