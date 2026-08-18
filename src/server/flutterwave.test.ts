@@ -4,6 +4,7 @@ import { config } from './config';
 import {
   chargeFromWebhook,
   createPayment,
+  fetchPublicUsdToNgnRate,
   FlutterwaveError,
   fetchUsdToNgnRate,
   flutterwaveSignature,
@@ -207,5 +208,36 @@ describe('fetchUsdToNgnRate', () => {
       vi.fn(async () => jsonResponse({ status: 'success', data: { rate: 0.0007 } })),
     );
     await expect(fetchUsdToNgnRate()).rejects.toThrow(FlutterwaveError);
+  });
+});
+
+describe('fetchPublicUsdToNgnRate', () => {
+  it('parses the NGN rate from open.er-api.com', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ result: 'success', rates: { NGN: 1360.58 } })),
+    );
+    await expect(fetchPublicUsdToNgnRate()).resolves.toBe(1360.58);
+  });
+
+  it('rejects an implausible NGN rate', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ result: 'success', rates: { NGN: 0.985 } })),
+    );
+    await expect(fetchPublicUsdToNgnRate()).rejects.toThrow(/invalid USD->NGN rate/);
+  });
+
+  it('throws when the provider fails or omits rates', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'upstream' }, 500)),
+    );
+    await expect(fetchPublicUsdToNgnRate()).rejects.toThrow(/could not provide/);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ result: 'success', rates: {} })),
+    );
+    await expect(fetchPublicUsdToNgnRate()).rejects.toThrow(/invalid USD->NGN rate/);
   });
 });

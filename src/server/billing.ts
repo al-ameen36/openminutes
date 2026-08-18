@@ -6,6 +6,7 @@ import { apiError } from './http';
 import { ownerAccessToken } from './supabaseStore';
 import { transientFetch } from './transientFetch';
 import {
+  fetchPublicUsdToNgnRate,
   fetchUsdToNgnRate,
   plausibleUsdToNgnRate,
   verifyTransactionByReference,
@@ -99,8 +100,14 @@ function rpcClient(token: string | null = null): SupabaseClient {
  * The effective USD->NGN rate (raw Flutterwave rate + margin) for today,
  * refreshed from Flutterwave at most once a day. Returns the last known rate
  * when a refresh fails (fail-open), or null when there is no rate at all yet.
+ * Pass `allowFetch: false` from consumers that must not trigger a provider
+ * call (e.g. the credits badge on non-billing pages): they get the last known
+ * plausible rate — stale or not — without fetching.
  */
-export async function getFxRate(now: number = Date.now()): Promise<number | null> {
+export async function getFxRate(
+  now: number = Date.now(),
+  options: { allowFetch?: boolean } = {},
+): Promise<number | null> {
   if (!billingEnabled()) return null;
 
   // A pinned rate (test-mode deployments with sandbox keys) skips the fetch.
@@ -129,9 +136,25 @@ export async function getFxRate(now: number = Date.now()): Promise<number | null
     }
   }
 
+  // Consumers that must not hit Flutterwave (credits badge on non-billing
+  // pages) serve the last known plausible rate instead of fetching.
+  if (options.allowFetch === false && plausibleUsdToNgnRate(storedRate)) {
+    const rate = effectiveRate(storedRate, config.flutterwave.fxMarginNgn);
+    fxMemoryCache = { rate, at: now };
+    return rate;
+  }
+
   // Stale or missing: one daily call to Flutterwave, persisted for everyone.
+  // Sandbox keys return an implausible ~1:1 stub, so fall back to the public
+  // FX source when Flutterwave cannot produce a plausible rate.
   try {
-    const raw = await fetchUsdToNgnRate();
+    let raw: number;
+    try {
+      raw = await fetchUsdToNgnRate();
+    } catch (err) {
+      console.warn('[billing] Flutterwave rate unavailable, using public FX fallback:', err);
+      raw = await fetchPublicUsdToNgnRate();
+    }
     await db.rpc('billing_set_fx', { p_rate: String(raw) });
     const rate = effectiveRate(raw, config.flutterwave.fxMarginNgn);
     fxMemoryCache = { rate, at: now };
@@ -382,7 +405,15 @@ export async function refundAiRun(userId: string, reference: string): Promise<vo
 
 export type { BillingSnapshot };
 
-export async function getBilling(userId: string): Promise<BillingSnapshot> {
+/**
+ * The user's billing snapshot. Pass `refreshFx: true` only when the caller is
+ * the billing page, so a stale or missing rate triggers the one daily
+ * Flutterwave fetch; other surfaces (credits badge) read the last known rate.
+ */
+export async function getBilling(
+  userId: string,
+  options: { refreshFx?: boolean } = {},
+): Promise<BillingSnapshot> {
   if (!billingEnabled()) {
     return {
       enabled: false,
@@ -395,7 +426,7 @@ export async function getBilling(userId: string): Promise<BillingSnapshot> {
       bundlesUsd: [],
     };
   }
-  const fx = await getFxRate();
+  const fx = await getFxRate(Date.now(), { allowFetch: options.refreshFx });
   const balance = await getBalance(userId);
   return {
     enabled: true,

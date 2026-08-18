@@ -643,8 +643,9 @@ export async function setShareConfig(
 
 export type { BillingSnapshot };
 
-export async function getBilling(): Promise<BillingSnapshot> {
-  return jsonRequest<BillingSnapshot>('/api/billing', { headers: authHeaders() });
+export async function getBilling(refreshFx = false): Promise<BillingSnapshot> {
+  const query = refreshFx ? '?refreshFx=1' : '';
+  return jsonRequest<BillingSnapshot>(`/api/billing${query}`, { headers: authHeaders() });
 }
 
 export type CheckoutResult = {

@@ -32,7 +32,7 @@ function BillingPage() {
   // URL) because the effect below drops ?status= to keep the URL clean — and
   // that must not cancel the poll before the webhook lands.
   const [settling, setSettling] = useState(wasSuccessful);
-  const billing = useBilling(settling ? SETTLE_POLL_MS : false);
+  const billing = useBilling(settling ? SETTLE_POLL_MS : false, true);
   const checkout = useCreateCheckout();
   const resolveCheckout = useResolveCheckout();
 

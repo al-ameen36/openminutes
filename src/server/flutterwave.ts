@@ -178,3 +178,21 @@ export async function fetchUsdToNgnRate(fetchFn: Fetcher = fetch): Promise<numbe
   }
   return rate;
 }
+
+/**
+ * Public USD->NGN reference rate from open.er-api.com, used as a fallback when
+ * Flutterwave's sandbox returns its implausible ~1:1 stub (test-mode keys).
+ * Shares the same plausibility floor so an artifact can never leak through.
+ */
+export async function fetchPublicUsdToNgnRate(fetchFn: Fetcher = fetch): Promise<number> {
+  const res = await fetchFn('https://open.er-api.com/v6/latest/USD');
+  const body = (await res.json().catch(() => null)) as { rates?: Record<string, unknown> } | null;
+  if (!res.ok || !body?.rates) {
+    throw new Error('The public FX service could not provide a USD->NGN rate.');
+  }
+  const rate = Number(body.rates.NGN);
+  if (!plausibleUsdToNgnRate(rate)) {
+    throw new Error('The public FX service returned an invalid USD->NGN rate.');
+  }
+  return rate;
+}

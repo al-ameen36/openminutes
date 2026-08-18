@@ -6,13 +6,15 @@ import { createCheckout, getBilling, resolveCheckout } from '~/client/lib/api';
 /**
  * Live billing view (balance, FX rate, bundles). Pass a refetch interval so
  * the balance keeps polling right after a payment redirect while the webhook
- * settles.
+ * settles. `refreshFx` is true only on the billing page, so a stale or missing
+ * rate triggers the one daily Flutterwave fetch; the credits badge elsewhere
+ * just reads the last known rate.
  */
-export function useBilling(refetchIntervalMs: number | false = false) {
+export function useBilling(refetchIntervalMs: number | false = false, refreshFx = false) {
   const auth = useAuth();
   return useQuery({
-    queryKey: ['billing'],
-    queryFn: () => getBilling(),
+    queryKey: ['billing', refreshFx ? 'refresh' : 'peek'],
+    queryFn: () => getBilling(refreshFx),
     enabled: isReady(auth),
     refetchInterval: refetchIntervalMs,
   });

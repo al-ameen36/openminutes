@@ -10,7 +10,8 @@ export const Route = createFileRoute('/api/billing')({
         const auth = await authenticate(request);
         if (auth instanceof Response) return auth;
 
-        return Response.json(await getBilling(auth.id ?? ''));
+        const refreshFx = new URL(request.url).searchParams.get('refreshFx') === '1';
+        return Response.json(await getBilling(auth.id ?? '', { refreshFx }));
       },
     },
   },
