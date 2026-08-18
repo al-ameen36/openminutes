@@ -107,7 +107,7 @@ export function useJob(jobId: string | null) {
     queryKey: ['job', jobId],
     queryFn: () => getJob(jobId!),
     enabled: Boolean(jobId) && isReady(auth),
-    refetchInterval: (query) => pollUntilDone(query.state.data?.status, Boolean(query.state.error)),
+    refetchInterval: (query) => pollUntilDone(query.state.data, Boolean(query.state.error)),
   });
 }
 

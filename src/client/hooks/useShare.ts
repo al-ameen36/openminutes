@@ -20,7 +20,7 @@ export function useSharedJob(shareToken: string) {
     refetchInterval: (query) => {
       // A null job means the link is password-locked; there's nothing to poll.
       if (!query.state.data?.job) return false;
-      return pollUntilDone(query.state.data.job.status, Boolean(query.state.error));
+      return pollUntilDone(query.state.data.job, Boolean(query.state.error));
     },
   });
 }
