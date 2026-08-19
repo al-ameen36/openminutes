@@ -13,4 +13,6 @@ playwright-report/
 supabase/.temp/
 
 # Local smoke/payment drivers (contain test-account credentials + test cards)
-scripts/
+scripts/*
+# ...but the ffmpeg bundling step must exist on every build (CI, Vercel)
+!scripts/copy-ffmpeg.mjs

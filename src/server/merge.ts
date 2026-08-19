@@ -1,20 +1,48 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
-
-import ffmpegPath from 'ffmpeg-static';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { AudioConvertError, SAMPLE_RATE } from './convert';
 
 const execFileAsync = promisify(execFile);
 
+const require = createRequire(import.meta.url);
+
 /**
- * The server bundles a static ffmpeg binary (via `ffmpeg-static`) so parts can
- * be concatenated into a single recording before transcription — this is what
- * makes speaker labels consistent across a multi-part meeting. The binary is
- * null only when the platform is unsupported or the postinstall was skipped.
+ * The server bundles a static ffmpeg binary so parts can be concatenated into
+ * a single recording before transcription — this is what makes speaker labels
+ * consistent across a multi-part meeting. ffmpeg-static's own entry point is
+ * deliberately not imported: the Nitro build wraps it as ESM, where `__dirname`
+ * is undefined and evaluating the module throws on every request. Resolve the
+ * binary ourselves instead — FFMPEG_BIN override, a copy bundled next to the
+ * built server, then the installed package.
  */
-const ffmpegAvailable = typeof ffmpegPath === 'string' && existsSync(ffmpegPath);
+function resolveFfmpegBinary(): string | null {
+  const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  if (process.env.FFMPEG_BIN && existsSync(process.env.FFMPEG_BIN)) {
+    return process.env.FFMPEG_BIN;
+  }
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 3; depth += 1) {
+    const candidate = join(dir, 'ffmpeg-static', exe);
+    if (existsSync(candidate)) return candidate;
+    dir = dirname(dir);
+  }
+  try {
+    const pkgDir = dirname(require.resolve('ffmpeg-static/package.json'));
+    const candidate = join(pkgDir, exe);
+    if (existsSync(candidate)) return candidate;
+  } catch {
+    // package not installed — treated as "ffmpeg unavailable" below
+  }
+  return null;
+}
+
+const ffmpegPath = resolveFfmpegBinary();
+const ffmpegAvailable = ffmpegPath !== null;
 
 type FfmpegError = Error & { stderr?: string };
 

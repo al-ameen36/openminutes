@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite dev",
     "prebuild": "biome format --write .",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/copy-ffmpeg.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
