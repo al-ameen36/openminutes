@@ -83,13 +83,16 @@ describe('requireShareWrite (account gate)', () => {
   it('demands a signed-in account for shared edits when Supabase auth is enabled', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
     vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'publishable-key');
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
+    vi.stubEnv('SUPABASE_SECRET_KEY', 'service-role-key');
     const { requireShareWrite } = await import('./share');
     // The link password is sent and would be correct; the missing account is
     // the only reason this write is rejected.
     const request = new Request('http://openminutes.test/api/share/tok', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'x-share-password': 's3cret' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-share-password': 's3cret',
+      },
     });
     const res = await requireShareWrite(request, job({ sharePasswordHash: null }), 'tok');
     expect(res).toBeInstanceOf(Response);
@@ -121,7 +124,9 @@ describe('toPublicJob (share boundary)', () => {
 
   it('hides editor emails from share consumers but keeps the timestamps', () => {
     const pub = toPublicJob(
-      job({ transcriptEdits: [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }] }),
+      job({
+        transcriptEdits: [{ by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' }],
+      }),
       { hideEditorEmails: true },
     );
     expect(pub.transcriptEdits).toEqual([{ by: null, at: '2026-01-03T00:00:00.000Z' }]);
@@ -129,7 +134,13 @@ describe('toPublicJob (share boundary)', () => {
 
   it('keeps note author emails in the owner view', () => {
     const notes = [
-      { id: 'n1', paraId: 0, text: 'Hi', by: 'ada@example.com', at: '2026-01-03T00:00:00.000Z' },
+      {
+        id: 'n1',
+        paraId: 0,
+        text: 'Hi',
+        by: 'ada@example.com',
+        at: '2026-01-03T00:00:00.000Z',
+      },
     ];
     const pub = toPublicJob(job({ notes }));
     expect(pub.notes).toEqual(notes);
@@ -151,7 +162,13 @@ describe('toPublicJob (share boundary)', () => {
       { hideEditorEmails: true },
     );
     expect(pub.notes).toEqual([
-      { id: 'n1', paraId: 0, text: 'Hi', by: null, at: '2026-01-03T00:00:00.000Z' },
+      {
+        id: 'n1',
+        paraId: 0,
+        text: 'Hi',
+        by: null,
+        at: '2026-01-03T00:00:00.000Z',
+      },
     ]);
   });
 });

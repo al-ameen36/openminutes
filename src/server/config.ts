@@ -94,9 +94,9 @@ const deploymentType = (() => {
 
 // The SECURITY DEFINER billing/share RPCs are revoked from the published anon
 // key (migration 0014) and must be called as the service role.
-if (supabaseEnabled && !str('SUPABASE_SERVICE_ROLE_KEY', '')) {
+if (supabaseEnabled && !str('SUPABASE_SECRET_KEY', '')) {
   throw new Error(
-    'SUPABASE_SERVICE_ROLE_KEY is required in Supabase mode: the billing and share RPCs ' +
+    'SUPABASE_SECRET_KEY is required in Supabase mode: the billing and share RPCs ' +
       'are no longer executable by the anon key.',
   );
 }
@@ -161,7 +161,7 @@ export const config = {
     /** Server-only service role key; empty falls back to the recorded owner
      * access token for background job writes. Recommended so a long
      * transcription never fails its upsert when the owner's token expired. */
-    serviceRoleKey: str('SUPABASE_SERVICE_ROLE_KEY', ''),
+    serviceRoleKey: str('SUPABASE_SECRET_KEY', ''),
     enabled: supabaseEnabled,
   },
   jobs: {
