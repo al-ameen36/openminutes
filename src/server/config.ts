@@ -107,7 +107,10 @@ export const config = {
     type: deploymentType,
     /** Billing is enforced in every mode except test. */
     billingEnabled: deploymentType !== 'test',
-    /** Free minutes granted to a brand-new account on first use; 0 disables the trial. */
+    /** Free minutes granted to a brand-new account on first use; 0 disables the
+     * trial. The activation trigger grants from app_settings.free_trial_minutes
+     * (migration 0016); this value is the fallback for accounts created before
+     * the trigger and the seed the trigger's row is initialized with. */
     freeTrialMinutes: deploymentType === 'test' ? 0 : intNonNegative('FREE_TRIAL_MINUTES', 60),
     /** Sentry + PostHog are wired in every mode except test. */
     analyticsEnabled: deploymentType !== 'test',

@@ -1,10 +1,33 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const rpc = vi.hoisted(() => vi.fn());
+const from = vi.hoisted(() => vi.fn());
+const ownerAccessToken = vi.hoisted(() => vi.fn());
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    rpc,
+    from: (table: string) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => from(table),
+        }),
+      }),
+    }),
+  }),
+}));
+
+vi.mock('./supabaseStore', () => ({
+  ownerAccessToken: (ownerId: string | null) => ownerAccessToken(ownerId),
+}));
 
 import { config } from './config';
 import {
+  assertCredits,
   effectiveRate,
   fxStale,
   getBilling,
+  getBalance,
   getFxRate,
   minutesForUsd,
   nairaAmountFor,
@@ -12,13 +35,18 @@ import {
 } from './billing';
 
 const ORIGINAL_BILLING_ENABLED = config.deployment.billingEnabled;
+const ORIGINAL_FREE_TRIAL = config.deployment.freeTrialMinutes;
 const ORIGINAL_FX_OVERRIDE = config.flutterwave.fxOverrideNgn;
 const ORIGINAL_FX_MARGIN = config.flutterwave.fxMarginNgn;
 
 afterEach(() => {
   config.deployment.billingEnabled = ORIGINAL_BILLING_ENABLED;
+  config.deployment.freeTrialMinutes = ORIGINAL_FREE_TRIAL;
   config.flutterwave.fxOverrideNgn = ORIGINAL_FX_OVERRIDE;
   config.flutterwave.fxMarginNgn = ORIGINAL_FX_MARGIN;
+  rpc.mockReset();
+  from.mockReset();
+  ownerAccessToken.mockReset();
 });
 
 describe('effectiveRate', () => {
@@ -119,5 +147,78 @@ describe('disabled billing', () => {
     expect(snapshot.enabled).toBe(false);
     expect(snapshot.balanceMinutes).toBe(0);
     expect(snapshot.bundlesUsd).toEqual([]);
+  });
+});
+
+describe('trial grant', () => {
+  it('grants the configured trial to a new account then reads its balance', async () => {
+    config.deployment.billingEnabled = true;
+    config.deployment.freeTrialMinutes = 60;
+    ownerAccessToken.mockReturnValue('owner-token');
+    rpc.mockImplementation(async (fn: string) => {
+      if (fn === 'billing_grant_trial') return { data: true, error: null };
+      return { data: null, error: null };
+    });
+    from.mockResolvedValue({ data: { credits_minutes: 60 }, error: null });
+
+    await expect(getBalance('user-1')).resolves.toBe(60);
+    expect(rpc).toHaveBeenCalledWith('billing_grant_trial', {
+      p_user_id: 'user-1',
+      p_minutes: '60',
+    });
+  });
+
+  it('returns the existing balance without touching the DB when there is no owner token', async () => {
+    config.deployment.billingEnabled = true;
+    ownerAccessToken.mockReturnValue(null);
+
+    await expect(getBalance('user-1')).resolves.toBe(0);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('grants the trial once in assertCredits, then lets the transcribe through', async () => {
+    config.deployment.billingEnabled = true;
+    config.deployment.freeTrialMinutes = 60;
+    rpc
+      .mockResolvedValueOnce({ data: false, error: null })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    await expect(assertCredits('user-1', 1)).resolves.toBeNull();
+    expect(rpc).toHaveBeenNthCalledWith(1, 'billing_assert_credits', {
+      p_user_id: 'user-1',
+      p_needed: '1',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, 'billing_grant_trial', {
+      p_user_id: 'user-1',
+      p_minutes: '60',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(3, 'billing_assert_credits', {
+      p_user_id: 'user-1',
+      p_needed: '1',
+    });
+  });
+
+  it('rejects with 402 when a spent trial is the only balance', async () => {
+    config.deployment.billingEnabled = true;
+    config.deployment.freeTrialMinutes = 60;
+    rpc
+      .mockResolvedValueOnce({ data: false, error: null })
+      .mockResolvedValueOnce({ error: { message: 'grant failed' } });
+
+    const res = await assertCredits('user-1', 1);
+    expect(res).toBeInstanceOf(Response);
+    expect(res?.status).toBe(402);
+  });
+
+  it('does not attempt a grant when the trial is disabled', async () => {
+    config.deployment.billingEnabled = true;
+    config.deployment.freeTrialMinutes = 0;
+    ownerAccessToken.mockReturnValue('owner-token');
+    from.mockResolvedValue({ data: { credits_minutes: 12 }, error: null });
+
+    await expect(getBalance('user-1')).resolves.toBe(12);
+    expect(rpc).not.toHaveBeenCalledWith('billing_grant_trial', expect.anything());
   });
 });

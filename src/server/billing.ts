@@ -190,10 +190,13 @@ export async function getBalance(userId: string): Promise<number> {
 
   const trialMinutes = config.deployment.freeTrialMinutes;
   if (trialMinutes > 0) {
-    await rpcClient().rpc('billing_grant_trial', {
+    const grant = await rpcClient().rpc('billing_grant_trial', {
       p_user_id: userId,
       p_minutes: String(trialMinutes),
     });
+    if (grant.error) {
+      console.error('[billing] trial grant failed:', grant.error.message);
+    }
   }
 
   const { data, error } = await rpcClient(token)
