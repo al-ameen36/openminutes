@@ -1,0 +1,19 @@
+name: Billing sweep
+
+on:
+  # Vercel Hobby cron is limited to once per day, so the hourly reconciliation
+  # runs here instead: hit /api/billing/sweep every hour (UTC) with the cron
+  # secret. Keep Vercel's daily cron as a guaranteed fallback.
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reconcile pending checkouts
+        run: |
+          curl -fsS \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.APP_BASE_URL }}/api/billing/sweep"
