@@ -9,8 +9,9 @@ import {
 } from '~/server/jobActions';
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
 import { tryAuthenticate } from '~/server/auth';
-import { supabaseMode } from '~/server/config';
+import { config, supabaseMode } from '~/server/config';
 import { writeSharedJob, sharedJobFromRpc } from '~/server/supabaseStore';
+import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
 import { apiError, notTranscribed, readJson, shareNotFound } from '~/server/http';
 
 export const Route = createFileRoute('/api/share/$token')({
@@ -28,9 +29,15 @@ export const Route = createFileRoute('/api/share/$token')({
             params.token,
             request.headers.get('x-share-password') ?? '',
           ));
-        // When the link is password-protected and the password isn't (yet)
-        // unlocked for this session, no workspace data leaves the server.
+        // A failed password attempt is a brute-force probe: cap guesses without
+        // throttling the client's successful 10s polling. Only failed checks
+        // consume the limiter, so an unlocked session polls freely.
         if (requiresPassword && !unlocked) {
+          const limited = enforceRateLimit(
+            shareRateLimitKey(params.token, request),
+            config.rateLimit.shareVerify,
+          );
+          if (limited) return limited;
           return Response.json({ job: null, requiresPassword: true });
         }
 
@@ -63,6 +70,9 @@ export const Route = createFileRoute('/api/share/$token')({
                 by: editor?.email ?? null,
                 at: new Date().toISOString(),
               };
+              // A corrected transcript invalidates existing structured minutes,
+              // matching the owner path (updateJobTranscript).
+              if (job.structuredMinutes) changes.structuredMinutesStale = true;
             }
             const updated = await writeSharedJob(
               params.token,
@@ -95,6 +105,11 @@ export const Route = createFileRoute('/api/share/$token')({
         });
       },
       POST: async ({ params, request }) => {
+        const limited = enforceRateLimit(
+          shareRateLimitKey(params.token, request),
+          config.rateLimit.shareStructuredMinutes,
+        );
+        if (limited) return limited;
         return handleWrite(params.token, request, async (job) => {
           if (job.status !== 'completed') {
             return notTranscribed();
@@ -121,7 +136,17 @@ async function handleWrite(
   if (!job) return shareNotFound();
 
   const denied = await requireShareWrite(request, job, token);
-  if (denied instanceof Response) return denied;
+  if (denied instanceof Response) {
+    // A rejected write (wrong/missing password, rejected account) is the
+    // brute-force path, so failed gates consume the verify limiter while
+    // successful writes never do.
+    const limited = enforceRateLimit(
+      shareRateLimitKey(token, request),
+      config.rateLimit.shareVerify,
+    );
+    if (limited) return limited;
+    return denied;
+  }
 
   return run(job);
 }

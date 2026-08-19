@@ -662,8 +662,9 @@ export async function runJob(id: string): Promise<void> {
     for (const part of job.audios) {
       let source = part.filePath;
       if (!source && part.storagePath) {
+        // The restored copy becomes the retained local source (fetchAudioObject
+        // sets part.filePath), so it is not pushed to `cleaned` and unlinked.
         source = await fetchAudioObject(job, part);
-        cleaned.push(source);
       }
       if (!source) {
         throw new AudioConvertError(

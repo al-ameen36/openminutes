@@ -258,6 +258,7 @@ function WorkspacePage() {
           onSaveNotes={handleSaveNotes}
           noteAuthor={auth.status === 'signed-in' ? auth.user.email : null}
           onShareConfigChanged={() => queryClient.invalidateQueries({ queryKey: ['job', jobId] })}
+          authEnabled={appConfig.auth.enabled}
           onReplayTour={replayTour}
           onAddRecording={() => setAddingRecording(true)}
           onDeletePart={(partId) => deletePart.mutate(partId)}

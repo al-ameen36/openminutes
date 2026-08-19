@@ -12,12 +12,15 @@ export function ShareModal({
   job,
   onClose,
   onChanged,
+  authEnabled,
 }: {
   isOpen: boolean;
   job: Job;
   onClose: () => void;
   /** Fired after a successful share-settings change so the job can be refetched. */
   onChanged: () => void;
+  /** Account auth (Supabase) on: editing any link requires a signed-in user. */
+  authEnabled: boolean;
 }) {
   const shareToken = job.shareToken ?? null;
   const sharing = job.shareEnabled && shareToken !== null;
@@ -119,6 +122,8 @@ export function ShareModal({
               <p className="text-sm leading-relaxed text-desk-400">
                 Anyone with the link can view the minutes. Add a password so only people who know it
                 can edit.
+                {authEnabled &&
+                  ' Editing always requires a free account, even when no password is set.'}
               </p>
             </div>
           </div>
@@ -222,7 +227,8 @@ export function ShareModal({
                   </Button>
                 ) : (
                   <p className="text-xs text-desk-500">
-                    No password set — the link can be edited by anyone who has it.
+                    No password set — the link can be edited by{' '}
+                    {authEnabled ? 'any signed-in user' : 'anyone who has it'}.
                   </p>
                 )}
               </div>

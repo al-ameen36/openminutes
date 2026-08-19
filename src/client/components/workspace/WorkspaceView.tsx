@@ -56,6 +56,7 @@ export function WorkspaceView({
   onGenerateStructured,
   readOnly = false,
   shareToken,
+  authEnabled = false,
   tab: controlledTab,
   onTabChange,
   onShareConfigChanged,
@@ -91,6 +92,8 @@ export function WorkspaceView({
   readOnly?: boolean;
   /** When present, AI minutes are generated through the shared-workspace API. */
   shareToken?: string;
+  /** Account auth (Supabase) on: drives the share-modal copy about editing. */
+  authEnabled?: boolean;
   /** Controlled active tab; defaults to internal state when omitted. */
   tab?: Tab;
   onTabChange?: (tab: Tab) => void;
@@ -442,6 +445,7 @@ export function WorkspaceView({
           job={job}
           onClose={() => setShowShare(false)}
           onChanged={onShareConfigChanged}
+          authEnabled={authEnabled}
         />
       )}
     </div>

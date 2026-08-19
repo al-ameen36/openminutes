@@ -52,7 +52,7 @@ export function validatePatch(
     if (!trimmed || trimmed.length > 120) {
       return {
         ok: false,
-        response: notTranscribed(),
+        response: apiError(400, 'invalid_body', 'The title must be between 1 and 120 characters.'),
       };
     }
     changes.title = trimmed;

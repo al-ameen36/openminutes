@@ -13,13 +13,14 @@ export const Route = createFileRoute('/api/jobs/$jobId/retry')({
         const auth = await authorize(request, config.rateLimit.retry);
         if (auth instanceof Response) return auth;
 
-        const denied = await assertCredits(auth.id ?? '', 1);
-        if (denied) return denied;
-
         const job = await getJobForUser(params.jobId, auth.id);
         if (!job) {
           return notFound();
         }
+
+        const denied = await assertCredits(auth.id ?? '', 1);
+        if (denied) return denied;
+
         const started = await retryJob(job.id);
         if (!started) {
           return apiError(

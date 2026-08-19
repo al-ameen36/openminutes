@@ -73,18 +73,8 @@ function SharePage() {
     }
   }, [job]);
 
-  // Editors auto-generate persisted structured minutes once, like the owner
-  // page. Guests never trigger LLM work.
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (autoStarted.current) return;
-    if (!editingAllowed || !appConfig.aiEnabled) return;
-    if (job?.status !== 'completed' || !job.transcript) return;
-    if (job.structuredMinutes) return;
-    autoStarted.current = true;
-    generateMinutes.mutate(false);
-  }, [editingAllowed, appConfig.aiEnabled, job, generateMinutes]);
-
+  // Editors generate structured minutes on demand (they are billed to the
+  // workspace owner, so never auto-triggered from a share view).
   const structuredMinutes = job?.structuredMinutes ?? null;
   const structuredMinutesStale = job?.structuredMinutesStale ?? false;
 

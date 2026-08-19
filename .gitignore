@@ -10,6 +10,7 @@ node_modules/
 .init/
 test-results/
 playwright-report/
+supabase/.temp/
 
 # Local smoke/payment drivers (contain test-account credentials + test cards)
 scripts/
