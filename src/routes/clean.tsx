@@ -27,6 +27,9 @@ export const Route = createFileRoute('/clean')({
   component: CleanPage,
 });
 
+/** Above this size a recording is processed fully in memory; warn the user. */
+const BIG_FILE_BYTES = 300 * 1024 * 1024;
+
 function CleanPage() {
   const { maxUploadBytes } = Route.useLoaderData();
   const auth = useAuth();
@@ -155,7 +158,7 @@ function CleanPage() {
     anchor.href = url;
     anchor.download = cleaned.name;
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [cleaned]);
 
   return (
@@ -223,7 +226,6 @@ function CleanPage() {
                 {!file ? (
                   <button
                     type="button"
-                    role="button"
                     data-tour="clean-dropzone"
                     aria-label="Choose a recording to clean"
                     onClick={() => inputRef.current?.click()}
@@ -271,6 +273,11 @@ function CleanPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-ink-950">{file.name}</p>
                         <p className="mt-0.5 text-sm text-ink-500">{formatBytes(file.size)}</p>
+                        {file.size > BIG_FILE_BYTES && (
+                          <p className="mt-1 text-xs text-ink-400">
+                            Large file — cleaning runs in your browser and may use a lot of memory.
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"

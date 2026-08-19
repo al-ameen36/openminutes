@@ -275,13 +275,18 @@ export async function cleanAudioFile(
     });
   };
   ffmpeg.on('progress', handler);
-  // Free the worker and forget the module-level instance so the (cached) core
-  // is reloaded next time a recording is cleaned.
-  const cancel = (): never => {
-    ffmpeg.terminate();
+  // ffmpeg.exec cannot be interrupted, so terminate the worker the moment the
+  // caller aborts — Cancel then takes effect immediately instead of after the
+  // current exec returns. The cached core is reloaded on the next call.
+  const onAbort = () => {
+    try {
+      ffmpeg.terminate();
+    } catch {
+      // the worker is already gone
+    }
     ffmpegPromise = null;
-    throw new CleanAudioError('Audio cleaning cancelled.');
   };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     // Re-encode the cleaned audio instead of keeping raw WAV so uploads stay
     // tiny — a 40-minute meeting at 24 kbps drops from ~77 MB to ~7 MB. The
@@ -303,15 +308,17 @@ export async function cleanAudioFile(
     }
     args.push(outName);
     await ffmpeg.exec(args);
-    if (signal?.aborted) cancel();
+    signal?.throwIfAborted();
     const data = await ffmpeg.readFile(outName);
     return new File([data as BlobPart], outName, { type: format.mime });
   } catch {
-    if (signal?.aborted) cancel();
     throw new CleanAudioError(
-      'Audio cleaning failed. Try a different recording or adjust the settings.',
+      signal?.aborted
+        ? 'Audio cleaning cancelled.'
+        : 'Audio cleaning failed. Try a different recording or adjust the settings.',
     );
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     try {
       ffmpeg.off('progress', handler);
     } catch {
