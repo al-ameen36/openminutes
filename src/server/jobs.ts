@@ -31,6 +31,7 @@ import {
   getOwnedJob,
   getSharedJob,
   listOwnedJobs,
+  pruneExpiredJobs,
   sharedJobFromRpc,
   upsertOwnedJob,
 } from './supabaseStore';
@@ -43,8 +44,6 @@ const jobs = new Map<string, StoredJob>();
 const runningJobs = new Set<string>();
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const PERSIST_DEBOUNCE_MS = 500;
-/** In-flight jobs older than this at boot are orphans of a dead process. */
-const STALE_JOB_GRACE_MS = 5 * 60 * 1000;
 
 const jobsSnapshot = () => [...jobs.values()];
 
@@ -101,7 +100,7 @@ if (!supabaseMode) {
   // anymore. Fail them so the client's poll stops and the owner can retry. A
   // short grace keeps a zero-downtime deploy (new instance booting while the
   // old one is still running) from killing the old instance's in-flight work.
-  const staleCutoff = new Date(Date.now() - STALE_JOB_GRACE_MS);
+  const staleCutoff = new Date(Date.now() - config.jobs.staleGraceMs);
   void failStaleJobs(staleCutoff).catch(() => {});
 }
 
@@ -147,19 +146,31 @@ function finalizeRestored(restored: StoredJob): StoredJob {
 async function sweepAll(): Promise<void> {
   // Expired jobs are dropped from the working set in both modes so the Map
   // (and the retained audio files) stay bounded. In local mode the prune is
-  // also persisted; Supabase rows are pruned per-owner on the next list, and
-  // the staged audio files on disk are reclaimed here in both modes.
+  // also persisted; Supabase rows are pruned from the table here too, and the
+  // staged audio files on disk are reclaimed in both modes.
   const now = Date.now();
   for (const [id, job] of jobs) {
+    // A job inside runJob must not be pruned from under its transcription: the
+    // run would still finish and charge the owner for work the app no longer
+    // tracks.
+    if (runningJobs.has(id)) continue;
     const stamped = Date.parse(job.updatedAt);
     const age = Number.isFinite(stamped) ? now - stamped : Infinity;
     if (age > config.jobs.ttlMs) {
       for (const part of job.audios) {
         if (part.filePath) await unlink(part.filePath).catch(() => {});
+        // Supabase mode retains each part's object in the bucket for
+        // re-transcription; drop it with the job or it leaks forever.
+        if (part.storagePath) await deleteAudioObject(job.ownerId, part.storagePath);
       }
       jobs.delete(id);
       persist();
     }
+  }
+  if (supabaseMode) {
+    // Rows pruned here stay in the table until TTL is enforced there too —
+    // otherwise a share link keeps resolving a workspace that expired here.
+    await pruneExpiredJobs(new Date(now - config.jobs.ttlMs));
   }
   await sweepOrphans(sweepKeepFiles());
 }

@@ -25,7 +25,12 @@ export function loadJobsOnBoot(): unknown[] {
     ensureDir();
     const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
     return Array.isArray(parsed) ? parsed : [];
-  } catch {
+  } catch (err) {
+    // A missing snapshot is a clean first boot; a corrupt one is data loss and
+    // worth surfacing instead of silently starting empty.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.error('[store] jobs.json is unreadable; starting empty', err);
+    }
     return [];
   }
 }
@@ -43,13 +48,15 @@ export function queueSave(getJobs: () => unknown[]): void {
   }, PERSIST_DEBOUNCE_MS);
 }
 
-/** Blocking flush for shutdown, where async work can't complete. */
+/** Blocking flush for shutdown, where async work can't complete. Always writes
+ * the current snapshot even when no write is pending: a debounced async write
+ * already in flight when the process exits would otherwise be skipped and
+ * truncated mid-rename. */
 export function persistNowSync(getJobs: () => unknown[]): void {
   if (writeTimer) {
     clearTimeout(writeTimer);
     writeTimer = null;
   }
-  if (!dirty) return;
   dirty = false;
   const file = join(config.storage.dir, JOBS_FILE);
   try {
@@ -101,5 +108,20 @@ export async function sweepOrphans(keepFiles: Set<string>): Promise<void> {
     } catch {
       // File disappeared or touched between reads; let the next sweep decide.
     }
+  }
+}
+
+/** Health probe for local mode: the data dir must be writable, or the server
+ * cannot stage uploads or persist its snapshot. Returns an error message, or
+ * null when the dir answers. */
+export async function checkLocalStorageReachable(): Promise<string | null> {
+  const probe = join(config.storage.dir, `.health-${process.pid}`);
+  try {
+    await mkdir(config.storage.dir, { recursive: true });
+    await writeFile(probe, String(Date.now()), 'utf8');
+    await unlink(probe);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'data dir not writable';
   }
 }

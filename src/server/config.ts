@@ -164,6 +164,8 @@ export const config = {
   jobs: {
     /** How long jobs are kept before they are pruned. */
     ttlMs: int('JOB_TTL_MS', 7 * 24 * 60 * 60 * 1000),
+    /** In-flight jobs older than this at boot are orphans of a dead process. */
+    staleGraceMs: int('STALE_JOB_GRACE_MS', 5 * 60 * 1000),
   },
   rateLimit: {
     /** Creating a transcription meeting (fires Speechmatics billing). */

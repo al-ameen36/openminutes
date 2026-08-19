@@ -31,6 +31,7 @@ vi.mock('./supabaseStore', () => ({
   listOwnedJobs: vi.fn(async () => []),
   sharedJobFromRpc: vi.fn(() => null),
   failStaleJobs: vi.fn(async () => {}),
+  pruneExpiredJobs: vi.fn(async () => 0),
 }));
 
 let dir: string;

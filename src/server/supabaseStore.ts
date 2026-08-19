@@ -94,13 +94,26 @@ function rpcClient(): SupabaseClient {
 }
 
 /** Cheap reachability probe for the health endpoint. Returns an error message,
- * or null when the storage layer answers. Skipped when no service-role client
- * is configured (dev/guest mode — nothing to probe). */
+ * or null when the durable store answers. Skipped when no service-role client
+ * is configured (dev/guest mode — nothing to probe). Bounded by a timeout so a
+ * degraded host never hangs the health check. */
 export async function checkStorageReachable(): Promise<string | null> {
-  const system = systemClient();
-  if (!system) return null;
-  const { error } = await system.from('jobs').select('id').limit(1);
-  return error ? error.message : null;
+  if (!config.supabase.serviceRoleKey) return null;
+  try {
+    const res = await transientFetch(`${config.supabase.url}/rest/v1/jobs?select=id&limit=1`, {
+      headers: {
+        apikey: config.supabase.serviceRoleKey,
+        Authorization: `Bearer ${config.supabase.serviceRoleKey}`,
+        Accept: 'application/json',
+        // PostgREST needs the schema named or the probe is rejected (401).
+        'Accept-Profile': 'public',
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+    return res.ok ? null : `storage probe failed: ${res.status}`;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'storage probe failed';
+  }
 }
 
 /** Bearer headers for storage-bucket calls: the service role key when
@@ -204,15 +217,18 @@ export async function listOwnedJobs(ownerId: string): Promise<StoredJob[]> {
   return (data as unknown as JobRow[]).map(rowToJob);
 }
 
-/** Reads a single owner-owned job, or null when it doesn't exist (RLS-scoped). */
+/** Reads a single owner-owned job, or null when it doesn't exist (RLS-scoped)
+ * or is past its retention cutoff. */
 export async function getOwnedJob(ownerId: string, id: string): Promise<StoredJob | null> {
   const token = ownerToken(ownerId);
   if (!token) return null;
+  const ttlCutoff = new Date(Date.now() - config.jobs.ttlMs).toISOString();
   const { data, error } = await client(token)
     .from('jobs')
     .select('id,owner_id,share_token,share_password_hash,data,created_at,updated_at')
     .eq('id', id)
     .eq('owner_id', ownerId)
+    .gte('updated_at', ttlCutoff)
     .maybeSingle();
   if (error) {
     console.error(`[supabase] get job ${id} failed:`, error.message);
@@ -258,6 +274,12 @@ export async function deleteAudioObject(ownerId: string | null, path: string): P
   }).catch(() => {});
 }
 
+/** Retention cutoff for share lookups and row prunes — JOB_TTL_MS is the
+ * single source of truth, and the SQL shares it via p_cutoff. */
+function retentionCutoff(): string {
+  return new Date(Date.now() - config.jobs.ttlMs).toISOString();
+}
+
 /** Fails rows still mid-flight after a restart, so the client's poll stops and
  * the owner can retry. See migration 0007. */
 export async function failStaleJobs(cutoff: Date): Promise<number> {
@@ -271,10 +293,26 @@ export async function failStaleJobs(cutoff: Date): Promise<number> {
   return Number(data) || 0;
 }
 
-/** Public job for a share token, or null when no job shares it. */
+/** Deletes rows past the retention cutoff — the map-side TTL prune mirrored
+ * onto the table so expired workspaces stop resolving and the table stays
+ * bounded. Returns the number of rows removed. */
+export async function pruneExpiredJobs(cutoff: Date): Promise<number> {
+  const { data, error } = await rpcClient().rpc('jobs_prune_expired', {
+    p_cutoff: cutoff.toISOString(),
+  });
+  if (error) {
+    console.error('[supabase] prune expired jobs:', error.message);
+    return 0;
+  }
+  return Number(data) || 0;
+}
+
+/** Public job for a share token, or null when no job shares it (or the row is
+ * past its retention cutoff). */
 export async function getSharedJob(token: string): Promise<Record<string, unknown> | null> {
   const { data, error } = await rpcClient().rpc('get_shared_job', {
     p_token: token,
+    p_cutoff: retentionCutoff(),
   });
   if (error) {
     console.error('[supabase] get_shared_job:', error.message);
@@ -283,11 +321,13 @@ export async function getSharedJob(token: string): Promise<Record<string, unknow
   return data as Record<string, unknown> | null;
 }
 
-/** Share-password check against the row's bcrypt hash, in SQL. */
+/** Share-password check against the row's bcrypt hash, in SQL. Returns false
+ * for rows past the retention cutoff. */
 export async function verifySharePassword(token: string, password: string): Promise<boolean> {
   const { data, error } = await rpcClient().rpc('verify_share_password', {
     p_token: token,
     p_password: password,
+    p_cutoff: retentionCutoff(),
   });
   return !error && data === true;
 }
@@ -306,6 +346,7 @@ export async function writeSharedJob(
     p_token: token,
     p_password: password,
     p_changes: changes,
+    p_cutoff: retentionCutoff(),
   });
   if (error) {
     console.error('[supabase] write_shared_job:', error.message);

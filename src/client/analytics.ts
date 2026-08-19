@@ -19,6 +19,10 @@ let ready = false;
 const pendingEvents: { event: string; props?: Record<string, unknown> }[] = [];
 let pendingIdentity: { userId: string; email?: string | null } | null = null;
 const completedJobs = new Set<string>();
+/** Bound the pre-init queue in case the SDK bundle never loads. */
+const MAX_PENDING_EVENTS = 100;
+/** Bound the completed-job dedupe set for a long-lived tab. */
+const MAX_COMPLETED_JOBS = 1000;
 
 /**
  * Loads the analytics SDKs on demand so posthog-js and the Sentry browser
@@ -110,11 +114,15 @@ export function resetUser(): void {
     return;
   }
   posthog?.reset();
+  // Sentry keeps the identified user attached to later captures until told
+  // otherwise — clear it on sign-out so post-logout errors aren't attributed
+  // to the previous account.
+  sentry?.setUser(null);
 }
 
 export function track(event: string, props?: Record<string, unknown>): void {
   if (!ready) {
-    pendingEvents.push({ event, props });
+    if (pendingEvents.length < MAX_PENDING_EVENTS) pendingEvents.push({ event, props });
     return;
   }
   capture(event, props);
@@ -122,6 +130,12 @@ export function track(event: string, props?: Record<string, unknown>): void {
 
 export function trackJobCompleted(jobId: string): void {
   if (completedJobs.has(jobId)) return;
+  // Evict the oldest completed id rather than stopping tracking or growing the
+  // set without bound for the life of the tab.
+  if (completedJobs.size >= MAX_COMPLETED_JOBS) {
+    const oldest = completedJobs.values().next().value;
+    if (oldest !== undefined) completedJobs.delete(oldest);
+  }
   completedJobs.add(jobId);
   track('transcription_completed', { jobId });
 }
