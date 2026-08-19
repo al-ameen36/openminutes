@@ -92,6 +92,15 @@ const deploymentType = (() => {
   return raw as 'test' | 'beta' | 'live';
 })();
 
+// The SECURITY DEFINER billing/share RPCs are revoked from the published anon
+// key (migration 0014) and must be called as the service role.
+if (supabaseEnabled && !str('SUPABASE_SERVICE_ROLE_KEY', '')) {
+  throw new Error(
+    'SUPABASE_SERVICE_ROLE_KEY is required in Supabase mode: the billing and share RPCs ' +
+      'are no longer executable by the anon key.',
+  );
+}
+
 export const config = {
   deployment: {
     /** test | beta | live — the mode this server is running in. */

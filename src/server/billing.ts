@@ -82,7 +82,13 @@ function billingEnabled(): boolean {
   return config.deployment.billingEnabled;
 }
 
+/**
+ * Supabase client for billing calls. The SECURITY DEFINER RPCs are revoked
+ * from the anon key (migration 0014), so they run as the service role; RLS
+ * reads pass the account's recorded token instead.
+ */
 function rpcClient(token: string | null = null): SupabaseClient {
+  const bearer = token ?? config.supabase.serviceRoleKey;
   return createClient(config.supabase.url, config.supabase.publishableKey, {
     auth: {
       persistSession: false,
@@ -91,7 +97,7 @@ function rpcClient(token: string | null = null): SupabaseClient {
     },
     global: {
       fetch: transientFetch,
-      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      ...(bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {}),
     },
   });
 }
@@ -278,6 +284,9 @@ export async function getShareOwner(shareToken: string): Promise<string | null> 
  * transcription otherwise — but the job is not failed on a final miss: the
  * transcript already landed, and the hourly sweep reconciles nothing for usage,
  * so a retry is strictly better than silence.
+ *
+ * The check and debit are not atomic, so concurrent runs can both pass the
+ * affordability gate and the balance is clamped at zero on the later debit.
  */
 export async function debitUsage(
   userId: string,

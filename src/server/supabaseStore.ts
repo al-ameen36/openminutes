@@ -87,6 +87,12 @@ function systemClient(): SupabaseClient | null {
   });
 }
 
+/** RPC client for the SECURITY DEFINER functions (share + job sweeps), which
+ * migration 0014 revoked from the published anon key: always the service role. */
+function rpcClient(): SupabaseClient {
+  return client(config.supabase.serviceRoleKey);
+}
+
 /** Cheap reachability probe for the health endpoint. Returns an error message,
  * or null when the storage layer answers. Skipped when no service-role client
  * is configured (dev/guest mode — nothing to probe). */
@@ -255,7 +261,7 @@ export async function deleteAudioObject(ownerId: string | null, path: string): P
 /** Fails rows still mid-flight after a restart, so the client's poll stops and
  * the owner can retry. See migration 0007. */
 export async function failStaleJobs(cutoff: Date): Promise<number> {
-  const { data, error } = await client(null).rpc('jobs_fail_stale', {
+  const { data, error } = await rpcClient().rpc('jobs_fail_stale', {
     p_cutoff: cutoff.toISOString(),
   });
   if (error) {
@@ -267,7 +273,7 @@ export async function failStaleJobs(cutoff: Date): Promise<number> {
 
 /** Public job for a share token, or null when no job shares it. */
 export async function getSharedJob(token: string): Promise<Record<string, unknown> | null> {
-  const { data, error } = await client(null).rpc('get_shared_job', {
+  const { data, error } = await rpcClient().rpc('get_shared_job', {
     p_token: token,
   });
   if (error) {
@@ -279,7 +285,7 @@ export async function getSharedJob(token: string): Promise<Record<string, unknow
 
 /** Share-password check against the row's bcrypt hash, in SQL. */
 export async function verifySharePassword(token: string, password: string): Promise<boolean> {
-  const { data, error } = await client(null).rpc('verify_share_password', {
+  const { data, error } = await rpcClient().rpc('verify_share_password', {
     p_token: token,
     p_password: password,
   });
@@ -296,7 +302,7 @@ export async function writeSharedJob(
   password: string | null,
   changes: Record<string, unknown>,
 ): Promise<Record<string, unknown> | null> {
-  const { data, error } = await client(null).rpc('write_shared_job', {
+  const { data, error } = await rpcClient().rpc('write_shared_job', {
     p_token: token,
     p_password: password,
     p_changes: changes,

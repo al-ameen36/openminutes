@@ -83,6 +83,7 @@ describe('requireShareWrite (account gate)', () => {
   it('demands a signed-in account for shared edits when Supabase auth is enabled', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
     vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'publishable-key');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
     const { requireShareWrite } = await import('./share');
     // The link password is sent and would be correct; the missing account is
     // the only reason this write is rejected.
