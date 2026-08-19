@@ -57,6 +57,12 @@ export function ownerAccessToken(ownerId: string | null): string | null {
   return ownerId ? (ownerTokens.get(ownerId) ?? null) : null;
 }
 
+/**
+ * Creates a client authenticated as a real signed-in user (JWT). The
+ * publishableKey goes on apikey; the JWT goes on Authorization — this is the
+ * correct pattern for user JWTs, which PostgREST verifies independently.
+ * Do NOT call this with the service role key: use systemClient() instead.
+ */
 function client(token: string | null): SupabaseClient {
   return createClient(config.supabase.url, config.supabase.publishableKey, {
     auth: {
@@ -88,9 +94,14 @@ function systemClient(): SupabaseClient | null {
 }
 
 /** RPC client for the SECURITY DEFINER functions (share + job sweeps), which
- * migration 0014 revoked from the published anon key: always the service role. */
+ * migration 0014 revoked from the published anon key: always the service role.
+ *
+ * Uses systemClient() so the service role key appears on the apikey header
+ * (matching Authorization), satisfying Supabase's new key format requirement. */
 function rpcClient(): SupabaseClient {
-  return client(config.supabase.serviceRoleKey);
+  const sys = systemClient();
+  if (!sys) throw new Error('rpcClient: SUPABASE_SECRET_KEY is required');
+  return sys;
 }
 
 /** Cheap reachability probe for the health endpoint. Returns an error message,
@@ -117,10 +128,17 @@ export async function checkStorageReachable(): Promise<string | null> {
 }
 
 /** Bearer headers for storage-bucket calls: the service role key when
- * configured (long-lived), otherwise the account's access token. */
+ * configured (long-lived), otherwise the account's access token.
+ *
+ * When using the service role key, it goes on both apikey and Authorization
+ * so they match — required by Supabase's new sb_secret_ key format. */
 function bearerHeaders(ownerId: string | null): Record<string, string> {
+  const serviceKey = config.supabase.serviceRoleKey;
+  if (serviceKey) {
+    return { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+  }
   const headers: Record<string, string> = { apikey: config.supabase.publishableKey };
-  const token = config.supabase.serviceRoleKey || ownerAccessToken(ownerId);
+  const token = ownerAccessToken(ownerId);
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }

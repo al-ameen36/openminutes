@@ -26,14 +26,28 @@ function getOpenAI(): OpenAI {
 }
 
 /** Normalizes SDK/network errors into a readable message for the 502 response,
- * without exposing internal endpoint URLs or raw provider errors. */
+ * without exposing internal endpoint URLs or raw provider errors. Logs the
+ * original error first so the server operator can see the real failure reason. */
 function toLlmError(err: unknown): Error {
-  if (err instanceof OpenAI.APIConnectionError || err instanceof OpenAI.APIError) {
+  if (err instanceof OpenAI.APIError) {
+    console.error(
+      `[llm] OpenAI API error: status=${err.status} code=${err.code} message=${err.message}`,
+    );
     return new Error(
       'The minutes service could not complete the request. Please try again in a moment.',
     );
   }
-  if (err instanceof Error) return err;
+  if (err instanceof OpenAI.APIConnectionError) {
+    console.error('[llm] OpenAI connection error:', err.message);
+    return new Error(
+      'The minutes service could not complete the request. Please try again in a moment.',
+    );
+  }
+  if (err instanceof Error) {
+    console.error('[llm] unexpected error:', err.message);
+    return err;
+  }
+  console.error('[llm] unknown error:', err);
   return new Error(
     'The minutes service could not complete the request. Please try again in a moment.',
   );

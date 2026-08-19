@@ -286,14 +286,12 @@ export async function structuredMinutesForJob(
     await persist(minutes);
     return { ok: true, value: minutes };
   } catch (err) {
-    if (err instanceof Error) {
-      console.error('[structured-minutes] generation failed:', err);
-      return {
-        ok: false,
-        response: apiError(502, 'ai_failed', err.message),
-      };
-    }
-    throw err;
+    const error = err instanceof Error ? err : new Error(String(err));
+    console.error('[structured-minutes] generation failed:', error);
+    return {
+      ok: false,
+      response: apiError(502, 'ai_failed', error.message),
+    };
   }
 }
 
@@ -301,6 +299,10 @@ export async function structuredMinutesForJob(
  * The shared fresh-structured-minutes flow: a stored result is served without
  * charging, otherwise the run is billed to `payerId` up front and refunded when
  * generation fails. Used by the owner and shared-workspace routes.
+ *
+ * The refund runs in a finally block so it fires even when structuredMinutesForJob
+ * throws unexpectedly (non-Error values, runtime bugs, etc.), preventing a
+ * stranded debit from ever reaching the user's balance.
  */
 export async function runStructuredMinutes(input: {
   job: StoredJob;
@@ -315,7 +317,13 @@ export async function runStructuredMinutes(input: {
   const charge = await chargeAiRun(input.payerId, input.job.id);
   if (!charge.ok) return charge.response;
 
-  const result = await structuredMinutesForJob(input.job, input.regenerate, input.persist);
+  let result: ActionResult<MeetingMinutes>;
+  try {
+    result = await structuredMinutesForJob(input.job, input.regenerate, input.persist);
+  } catch (err) {
+    await refundAiRun(charge.ownerId, charge.reference);
+    throw err;
+  }
   if (!result.ok) await refundAiRun(charge.ownerId, charge.reference);
   return result.ok ? Response.json(result.value) : result.response;
 }
