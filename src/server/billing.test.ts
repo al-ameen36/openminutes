@@ -32,6 +32,11 @@ import {
   minutesForUsd,
   nairaAmountFor,
   shouldCredit,
+  debitUsage,
+  chargeAiRun,
+  refundAiRun,
+  createPendingPayment,
+  settlePayment,
 } from './billing';
 
 const ORIGINAL_BILLING_ENABLED = config.deployment.billingEnabled;
@@ -220,5 +225,118 @@ describe('trial grant', () => {
 
     await expect(getBalance('user-1')).resolves.toBe(12);
     expect(rpc).not.toHaveBeenCalledWith('billing_grant_trial', expect.anything());
+  });
+});
+
+describe('debitUsage and retry logic', () => {
+  it('calls billing_apply_usage once and succeeds immediately', async () => {
+    config.deployment.billingEnabled = true;
+    rpc.mockResolvedValue({ error: null });
+
+    await debitUsage('user-1', 'ref-1', 10, 'ai');
+
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('billing_apply_usage', {
+      p_user_id: 'user-1',
+      p_reference: 'ref-1',
+      p_minutes: '10',
+      p_kind: 'ai',
+    });
+  });
+
+  it('retries on failure using configured delays and logs error on final fail', async () => {
+    config.deployment.billingEnabled = true;
+    vi.useFakeTimers();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    rpc.mockResolvedValue({ error: { message: 'DB down' } });
+
+    const promise = debitUsage('user-1', 'ref-1', 10, 'ai');
+
+    // Attempt 1 fails. Now waiting 250ms
+    await vi.advanceTimersByTimeAsync(250);
+    // Attempt 2 fails. Now waiting 750ms
+    await vi.advanceTimersByTimeAsync(750);
+    // Attempt 3 fails. Now waiting 2000ms
+    await vi.advanceTimersByTimeAsync(2000);
+    // Attempt 4 fails. Finished.
+    await promise;
+
+    expect(rpc).toHaveBeenCalledTimes(4);
+    expect(consoleErrorSpy).toHaveBeenCalledWith('[billing] usage debit failed:', 'DB down');
+
+    vi.useRealTimers();
+    consoleErrorSpy.mockRestore();
+  });
+});
+
+describe('chargeAiRun and refundAiRun', () => {
+  it('charges credits when account has balance', async () => {
+    config.deployment.billingEnabled = true;
+    // 1st assertCredits (true)
+    rpc.mockResolvedValueOnce({ data: true, error: null }); // assertCredits
+    rpc.mockResolvedValueOnce({ error: null }); // debitUsage
+
+    const res = await chargeAiRun('user-1', 'job-1');
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.ownerId).toBe('user-1');
+      expect(res.reference).toContain('ai:job-1:');
+    }
+  });
+
+  it('denies the charge and returns 402 Response if user has no credits', async () => {
+    config.deployment.billingEnabled = true;
+    config.deployment.freeTrialMinutes = 0;
+    rpc.mockResolvedValue({ data: false, error: null }); // assertCredits returns false
+
+    const res = await chargeAiRun('user-1', 'job-1');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.response).toBeInstanceOf(Response);
+      expect(res.response.status).toBe(402);
+    }
+  });
+
+  it('refunds an AI run with negative credits', async () => {
+    config.deployment.billingEnabled = true;
+    rpc.mockResolvedValue({ error: null });
+
+    await refundAiRun('user-1', 'ref-1');
+
+    expect(rpc).toHaveBeenCalledWith('billing_apply_usage', {
+      p_user_id: 'user-1',
+      p_reference: 'ai:refund:ref-1',
+      p_minutes: `-${config.flutterwave.aiRunCredits}`,
+      p_kind: 'ai',
+    });
+  });
+});
+
+describe('createPendingPayment and settlePayment', () => {
+  it('creates a pending payment row via RPC', async () => {
+    config.deployment.billingEnabled = true;
+    rpc.mockResolvedValue({ data: true, error: null });
+
+    const ok = await createPendingPayment('user-1', 'tx-ref-1', 5.0, 150, 7500);
+    expect(ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('billing_create_payment', {
+      p_user_id: 'user-1',
+      p_tx_ref: 'tx-ref-1',
+      p_usd_amount: '5',
+      p_minutes: '150',
+      p_naira_amount: '7500',
+    });
+  });
+
+  it('settles a payment and returns the credited minutes', async () => {
+    config.deployment.billingEnabled = true;
+    rpc.mockResolvedValue({ data: '150', error: null });
+
+    const minutes = await settlePayment('tx-ref-1');
+    expect(minutes).toBe(150);
+    expect(rpc).toHaveBeenCalledWith('billing_settle_payment', {
+      p_tx_ref: 'tx-ref-1',
+    });
   });
 });
