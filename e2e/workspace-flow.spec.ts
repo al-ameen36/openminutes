@@ -57,7 +57,10 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
   await page.waitForURL('**/workspace/**', { timeout: 60_000 });
 
   // Transcribing happens in-process; poll until the completed workspace renders.
-  await expect(page.getByText('Completed', { exact: true })).toBeVisible({ timeout: 240_000 });
+  // Scope to the workspace title so a home-page job-list badge can't match.
+  await expect(
+    page.locator('[data-tour="workspace-title"]').getByText('Completed', { exact: true }),
+  ).toBeVisible({ timeout: 240_000 });
 
   // Minutes auto-generate once the transcript lands. Either real insights or
   // the empty state proves the AI run completed.
@@ -85,7 +88,9 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
   seedToursDone(guest);
   const guestPage = await guest.newPage();
   await guestPage.goto(url);
-  await expect(guestPage.getByText('Completed', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(
+    guestPage.locator('[data-tour="workspace-title"]').getByText('Completed', { exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
   await guest.close();
 
   await context.close();
