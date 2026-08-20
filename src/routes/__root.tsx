@@ -15,10 +15,6 @@ export const Route = createRootRoute({
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: 'OpenMinutes — Turn meeting recordings into useful minutes' },
       {
-        name: 'strix-verification',
-        content: 'strix-verify-b71ff5c331aa3d252e01680add80567b',
-      },
-      {
         name: 'description',
         content:
           'Upload a meeting recording and get a clean transcript plus structured minutes — decisions, action items and key points.',
