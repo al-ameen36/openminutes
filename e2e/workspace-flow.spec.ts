@@ -1,7 +1,27 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+/**
+ * The one-shot onboarding tour keys its "seen" marker in localStorage as
+ * `openminutes:tour:v1:<stage>:<accountKey>` (and the reorder tip similarly),
+ * where the account key is the signed-in user's id — unknowable until after
+ * login. Override the reads so the tour and reorder tip are considered done
+ * for every account and never mount, keeping the coach-marks overlay from
+ * intercepting clicks on the real UI.
+ */
+function seedToursDone(context: BrowserContext): void {
+  void context.addInitScript(() => {
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = function getItem(key: string) {
+      if (key.startsWith('openminutes:tour:v1') || key.startsWith('openminutes:reorder-tip:v1')) {
+        return '1';
+      }
+      return original.call(this, key);
+    };
+  });
+}
 
 /**
  * Full happy path: sign in -> upload a recording -> transcribe -> minutes ->
@@ -26,10 +46,10 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
     : resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src/server/fixtures/sine-3s.ogg');
 
   const context = await browser.newContext();
+  seedToursDone(context);
   const page = await context.newPage();
 
   await signIn(page, email, password);
-  await dismissTour(page);
 
   // Upload the fixture and wait for the workspace to open.
   await page.setInputFiles('input[type="file"]', fixture);
@@ -38,7 +58,6 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
 
   // Transcribing happens in-process; poll until the completed workspace renders.
   await expect(page.getByText('Completed', { exact: true })).toBeVisible({ timeout: 240_000 });
-  await dismissTour(page);
 
   // Minutes auto-generate once the transcript lands. Either real insights or
   // the "no structured content" state proves the AI run completed.
@@ -63,6 +82,7 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
 
   // The link works from an unauthenticated context.
   const guest = await browser.newContext();
+  seedToursDone(guest);
   const guestPage = await guest.newPage();
   await guestPage.goto(url);
   await expect(guestPage.getByText('Completed', { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -78,11 +98,4 @@ async function signIn(page: Page, email: string, password: string): Promise<void
   await page.locator('input[type="password"]').fill(password);
   await page.locator('form button[type="submit"]').click();
   await page.waitForURL('**/', { timeout: 30_000 });
-}
-
-/** Dismisses the one-shot onboarding overlay so it can't block the upload UI. */
-async function dismissTour(page: Page): Promise<void> {
-  const tour = page.locator('[role="dialog"]').first();
-  await tour.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
-  await page.keyboard.press('Escape');
 }
