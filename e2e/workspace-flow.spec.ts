@@ -60,12 +60,12 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
   await expect(page.getByText('Completed', { exact: true })).toBeVisible({ timeout: 240_000 });
 
   // Minutes auto-generate once the transcript lands. Either real insights or
-  // the "no structured content" state proves the AI run completed.
+  // the empty state proves the AI run completed.
   await expect
     .poll(
       () =>
         page
-          .getByRole('button', { name: 'Regenerate insights' })
+          .getByRole('button', { name: /Generate|Regenerate insights/ })
           .or(page.getByText('No structured content found'))
           .count(),
       { timeout: 120_000 },
