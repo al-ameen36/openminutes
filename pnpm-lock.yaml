@@ -68,6 +68,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.2.8(react@19.2.8)
+      strtok3:
+        specifier: ^10.3.5
+        version: 10.3.5
       tailwind-merge:
         specifier: ^3.6.0
         version: 3.6.0
