@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "transcription_config": {
+      "language": "en"
+    }
+  },
+  "results": [
+    {
+      "type": "word",
+      "start_time": 0.1,
+      "end_time": 0.4,
+      "alternatives": [{ "content": "Hello", "confidence": 0.95, "speaker": "S1" }]
+    },
+    {
+      "type": "word",
+      "start_time": 0.6,
+      "end_time": 0.9,
+      "alternatives": [{ "content": "world", "confidence": 0.92, "speaker": "S1" }]
+    },
+    {
+      "type": "punctuation",
+      "start_time": 0.9,
+      "end_time": 0.9,
+      "is_eos": true,
+      "alternatives": [{ "content": "." }]
+    }
+  ]
+}

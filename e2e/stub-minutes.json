@@ -1,0 +1,11 @@
+{
+  "title": "Test Meeting",
+  "date": { "text": "2024-01-01", "certainty": "exact" },
+  "durationMs": 3000,
+  "language": "en",
+  "participants": [{ "label": "S1", "name": "Speaker 1" }],
+  "discussionPoints": [],
+  "decisions": [],
+  "actionItems": [],
+  "conclusions": []
+}

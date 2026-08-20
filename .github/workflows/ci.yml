@@ -66,3 +66,7 @@ jobs:
           E2E_WEB_SERVER_COMMAND: vite dev
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          SPEECHMATICS_API_KEY: dummy
+          OPENAI_API_KEY: dummy
+          SPEECHMATICS_BASE_URL: http://localhost:9999
+          OPENAI_BASE_URL: http://localhost:9999/v1
