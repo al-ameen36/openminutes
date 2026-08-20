@@ -44,7 +44,6 @@ jobs:
             --silent --plain)
           pnpm test:e2e
         env:
-          INFISICAL_DOMAIN: https://eu.infisical.com
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
