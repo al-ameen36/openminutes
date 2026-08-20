@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -22,7 +23,7 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
 
   const fixture = process.env.E2E_AUDIO_FIXTURE
     ? resolve(process.env.E2E_AUDIO_FIXTURE)
-    : resolve(__dirname, '..', 'src/server/fixtures/sine-3s.ogg');
+    : resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src/server/fixtures/sine-3s.ogg');
 
   const context = await browser.newContext();
   const page = await context.newPage();
