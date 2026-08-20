@@ -61,7 +61,7 @@ export function ownerAccessToken(ownerId: string | null): string | null {
  * Creates a client authenticated as a real signed-in user (JWT). The
  * publishableKey goes on apikey; the JWT goes on Authorization — this is the
  * correct pattern for user JWTs, which PostgREST verifies independently.
- * Do NOT call this with the service role key: use systemClient() instead.
+ * Do NOT call this with the secret key: use systemClient() instead.
  */
 function client(token: string | null): SupabaseClient {
   return createClient(config.supabase.url, config.supabase.publishableKey, {
@@ -77,13 +77,13 @@ function client(token: string | null): SupabaseClient {
   });
 }
 
-/** The service-role client, or null when no service role key is configured.
+/** The secret-key (admin) client, or null when no secret key is configured.
  * Background writes that must outlive a signed-in session (the transcription
  * pipeline's debounced upsert) go through this so an expired owner access
  * token can never strand a job. */
 function systemClient(): SupabaseClient | null {
-  if (!config.supabase.serviceRoleKey) return null;
-  return createClient(config.supabase.url, config.supabase.serviceRoleKey, {
+  if (!config.supabase.secretKey) return null;
+  return createClient(config.supabase.url, config.supabase.secretKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -94,10 +94,10 @@ function systemClient(): SupabaseClient | null {
 }
 
 /** RPC client for the SECURITY DEFINER functions (share + job sweeps), which
- * migration 0014 revoked from the published anon key: always the service role.
+ * migration 0014 revoked from the published anon key: always the secret key.
  *
- * Uses systemClient() so the service role key appears on the apikey header
- * (matching Authorization), satisfying Supabase's new key format requirement. */
+ * Uses systemClient(), so the secret key goes on the apikey header (and is
+ * mirrored to Authorization by supabase-js). */
 function rpcClient(): SupabaseClient {
   const sys = systemClient();
   if (!sys) throw new Error('rpcClient: SUPABASE_SECRET_KEY is required');
@@ -105,16 +105,16 @@ function rpcClient(): SupabaseClient {
 }
 
 /** Cheap reachability probe for the health endpoint. Returns an error message,
- * or null when the durable store answers. Skipped when no service-role client
+ * or null when the durable store answers. Skipped when no secret-key client
  * is configured (dev/guest mode — nothing to probe). Bounded by a timeout so a
  * degraded host never hangs the health check. */
 export async function checkStorageReachable(): Promise<string | null> {
-  if (!config.supabase.serviceRoleKey) return null;
+  if (!config.supabase.secretKey) return null;
   try {
     const res = await transientFetch(`${config.supabase.url}/rest/v1/jobs?select=id&limit=1`, {
       headers: {
-        apikey: config.supabase.serviceRoleKey,
-        Authorization: `Bearer ${config.supabase.serviceRoleKey}`,
+        apikey: config.supabase.secretKey,
+        Authorization: `Bearer ${config.supabase.secretKey}`,
         Accept: 'application/json',
         // PostgREST needs the schema named or the probe is rejected (401).
         'Accept-Profile': 'public',
@@ -127,13 +127,14 @@ export async function checkStorageReachable(): Promise<string | null> {
   }
 }
 
-/** Bearer headers for storage-bucket calls: the service role key when
- * configured (long-lived), otherwise the account's access token.
+/** Bearer headers for storage-bucket calls: the secret key when configured
+ * (long-lived), otherwise the account's access token.
  *
- * When using the service role key, it goes on both apikey and Authorization
- * so they match — required by Supabase's new sb_secret_ key format. */
+ * The secret key is sent on `apikey` (the gateway's primary auth surface) and
+ * mirrored to `Authorization: Bearer` — both are tolerated. The account token
+ * path uses the publishable key for `apikey` and the user JWT for Bearer. */
 function bearerHeaders(ownerId: string | null): Record<string, string> {
-  const serviceKey = config.supabase.serviceRoleKey;
+  const serviceKey = config.supabase.secretKey;
   if (serviceKey) {
     return { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
   }

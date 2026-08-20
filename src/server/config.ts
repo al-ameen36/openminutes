@@ -93,7 +93,7 @@ const deploymentType = (() => {
 })();
 
 // The SECURITY DEFINER billing/share RPCs are revoked from the published anon
-// key (migration 0014) and must be called as the service role.
+// key (migration 0014) and must be called with the secret key.
 if (supabaseEnabled && !str('SUPABASE_SECRET_KEY', '')) {
   throw new Error(
     'SUPABASE_SECRET_KEY is required in Supabase mode: the billing and share RPCs ' +
@@ -158,10 +158,10 @@ export const config = {
     url: str('SUPABASE_URL', ''),
     /** Public publishable key (the old "anon" key). Safe to expose to the browser. */
     publishableKey: str('SUPABASE_PUBLISHABLE_KEY', ''),
-    /** Server-only service role key; empty falls back to the recorded owner
-     * access token for background job writes. Recommended so a long
-     * transcription never fails its upsert when the owner's token expired. */
-    serviceRoleKey: str('SUPABASE_SECRET_KEY', ''),
+    /** Server-only secret key (sb_secret_…). Sent on the `apikey` header to
+     * PostgREST/Storage; supabase-js also mirrors it to `Authorization`. Empty
+     * falls back to the recorded owner access token for background job writes. */
+    secretKey: str('SUPABASE_SECRET_KEY', ''),
     enabled: supabaseEnabled,
   },
   jobs: {

@@ -84,19 +84,18 @@ function billingEnabled(): boolean {
 
 /**
  * Supabase client for billing calls. The SECURITY DEFINER RPCs are revoked
- * from the anon key (migration 0014), so they run as the service role; RLS
+ * from the anon key (migration 0014), so they run as the secret key; RLS
  * reads pass the account's recorded token instead.
  *
- * With Supabase's new key format (sb_secret_…) the apikey header IS the auth
- * mechanism — PostgREST rejects requests where apikey and the Authorization
- * bearer don't match. For service-role calls we therefore use the service role
- * key as the second createClient arg (which supabase-js puts in both apikey
- * and Authorization automatically). For user JWTs (real JWTs) the classic
- * publishableKey-as-apikey + JWT-as-bearer pattern still works fine.
+ * New-format `sb_secret_…`/`sb_publishable_…` keys are opaque (not JWTs), so
+ * supabase-js 2.74+ only sends them as `apikey` on the REST/RPC transport and
+ * omits them from `Authorization`; the PostgREST gateway authorizes from
+ * `apikey` alone. For user JWTs (real JWTs) the classic
+ * publishableKey-as-apikey + JWT-as-bearer pattern is used and works fine.
  */
 function rpcClient(token: string | null = null): SupabaseClient {
   const isUserJwt = token !== null;
-  const apiKey = isUserJwt ? config.supabase.publishableKey : config.supabase.serviceRoleKey;
+  const apiKey = isUserJwt ? config.supabase.publishableKey : config.supabase.secretKey;
   return createClient(config.supabase.url, apiKey, {
     auth: {
       persistSession: false,
