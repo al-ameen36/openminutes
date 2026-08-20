@@ -53,6 +53,9 @@ function job(overrides: Partial<StoredJob> = {}): StoredJob {
 describe('requireShareWrite (account gate)', () => {
   it('keeps anonymous editing on public links when account auth is off', async () => {
     // No SUPABASE_* env: local/legacy mode, where accounts don't exist.
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
+    vi.resetModules();
     const { requireShareWrite } = await import('./share');
     const request = new Request('http://openminutes.test/api/share/tok', {
       method: 'PATCH',
@@ -66,6 +69,9 @@ describe('requireShareWrite (account gate)', () => {
   });
 
   it('still enforces the link password when account auth is off', async () => {
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
+    vi.resetModules();
     const { requireShareWrite } = await import('./share');
     const request = new Request('http://openminutes.test/api/share/tok', {
       method: 'PATCH',
@@ -103,6 +109,9 @@ describe('requireShareWrite (account gate)', () => {
 
 describe('sharedViewAccessOk (view gate)', () => {
   it('keeps a password-protected link locked until the password matches', async () => {
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
+    vi.resetModules();
     const { sharedViewAccessOk } = await import('./share');
     const protectedJob = job({ sharePasswordHash: localShareHash('s3cret') });
     expect(await sharedViewAccessOk(protectedJob, 'tok', 's3cret')).toBe(true);
@@ -110,6 +119,9 @@ describe('sharedViewAccessOk (view gate)', () => {
   });
 
   it('is open for links without a password', async () => {
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
+    vi.resetModules();
     const { sharedViewAccessOk } = await import('./share');
     expect(await sharedViewAccessOk(job({ sharePasswordHash: null }), 'tok', '')).toBe(true);
   });
