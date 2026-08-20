@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "infisical run --projectId=75092da7-3b5f-4a44-8a89-7e8581bfa887 --env=dev -- vite dev",
+    "dev": "infisical run --env=dev -- vite dev",
     "prebuild": "biome format --write .",
     "build": "tsc --noEmit && vite build && node scripts/copy-ffmpeg.mjs",
     "typecheck": "tsc --noEmit",
@@ -16,7 +16,7 @@
     "format:check": "biome format .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "preview": "infisical run --projectId=75092da7-3b5f-4a44-8a89-7e8581bfa887 --env=staging -- vite preview",
+    "preview": "infisical run --env=staging -- vite preview",
     "start": "node .output/server/index.mjs",
     "scan": "infisical scan git-changes"
   },
