@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "infisical run --env=dev -- vite dev",
-    "prebuild": "biome format --write . && infisical scan git-changes",
+    "prebuild": "biome format --write .",
     "build": "tsc --noEmit && vite build && node scripts/copy-ffmpeg.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "preview": "infisical run --env=staging -- vite preview",
-    "start": "infisical run --env=prod -- node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "scan": "infisical scan git-changes"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",
