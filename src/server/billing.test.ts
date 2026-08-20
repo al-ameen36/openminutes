@@ -11,6 +11,7 @@ vi.mock('@supabase/supabase-js', () => ({
       select: () => ({
         eq: () => ({
           maybeSingle: () => from(table),
+          in: () => from(table),
         }),
       }),
     }),
@@ -19,6 +20,14 @@ vi.mock('@supabase/supabase-js', () => ({
 
 vi.mock('./supabaseStore', () => ({
   ownerAccessToken: (ownerId: string | null) => ownerAccessToken(ownerId),
+}));
+
+const verifyTransactionByReference = vi.hoisted(() => vi.fn());
+vi.mock('./flutterwave', () => ({
+  verifyTransactionByReference,
+  plausibleUsdToNgnRate: (rate: number) => rate > 100 && rate < 10000,
+  fetchUsdToNgnRate: vi.fn(),
+  fetchPublicUsdToNgnRate: vi.fn(),
 }));
 
 import { config } from './config';
@@ -37,21 +46,26 @@ import {
   refundAiRun,
   createPendingPayment,
   settlePayment,
+  resolvePendingPayments,
+  resolveStalePayments,
 } from './billing';
 
 const ORIGINAL_BILLING_ENABLED = config.deployment.billingEnabled;
 const ORIGINAL_FREE_TRIAL = config.deployment.freeTrialMinutes;
 const ORIGINAL_FX_OVERRIDE = config.flutterwave.fxOverrideNgn;
 const ORIGINAL_FX_MARGIN = config.flutterwave.fxMarginNgn;
+const ORIGINAL_FW_ENABLED = config.flutterwave.enabled;
 
 afterEach(() => {
   config.deployment.billingEnabled = ORIGINAL_BILLING_ENABLED;
   config.deployment.freeTrialMinutes = ORIGINAL_FREE_TRIAL;
   config.flutterwave.fxOverrideNgn = ORIGINAL_FX_OVERRIDE;
   config.flutterwave.fxMarginNgn = ORIGINAL_FX_MARGIN;
+  config.flutterwave.enabled = ORIGINAL_FW_ENABLED;
   rpc.mockReset();
   from.mockReset();
   ownerAccessToken.mockReset();
+  verifyTransactionByReference.mockReset();
 });
 
 describe('effectiveRate', () => {
@@ -143,11 +157,14 @@ describe('shouldCredit', () => {
 
 describe('disabled billing', () => {
   it('reports no FX rate when billing is off (no DB or provider calls)', async () => {
-    expect(config.flutterwave.enabled).toBe(false);
+    config.deployment.billingEnabled = false;
+    config.flutterwave.enabled = false;
     await expect(getFxRate()).resolves.toBeNull();
   });
 
   it('returns an empty billing snapshot when billing is off', async () => {
+    config.deployment.billingEnabled = false;
+    config.flutterwave.enabled = false;
     const snapshot = await getBilling('user-1');
     expect(snapshot.enabled).toBe(false);
     expect(snapshot.balanceMinutes).toBe(0);
@@ -337,6 +354,91 @@ describe('createPendingPayment and settlePayment', () => {
     expect(minutes).toBe(150);
     expect(rpc).toHaveBeenCalledWith('billing_settle_payment', {
       p_tx_ref: 'tx-ref-1',
+    });
+  });
+});
+
+describe('resolvePendingPayments and resolveStalePayments', () => {
+  it('returns 0 settled if billing is disabled or user token is missing', async () => {
+    config.deployment.billingEnabled = false;
+    await expect(resolvePendingPayments('user-1')).resolves.toEqual({ settled: 0 });
+
+    config.deployment.billingEnabled = true;
+    ownerAccessToken.mockReturnValue(null);
+    await expect(resolvePendingPayments('user-1')).resolves.toEqual({ settled: 0 });
+  });
+
+  it('resolves pending payments successfully', async () => {
+    config.deployment.billingEnabled = true;
+    ownerAccessToken.mockReturnValue('user-token');
+
+    // Mock payments query result
+    from.mockResolvedValue({
+      data: [{ tx_ref: 'tx-ref-1' }],
+      error: null,
+    });
+
+    // verifyTransactionByReference mock
+    verifyTransactionByReference.mockResolvedValue({
+      id: 999,
+      tx_ref: 'tx-ref-1',
+      status: 'successful',
+      currency: 'NGN',
+      amount: 7500,
+    });
+
+    // expectedNairaFor mock (billing_expected_amount)
+    rpc.mockResolvedValueOnce({ data: 7500, error: null });
+    // settlePayment mock (billing_settle_payment)
+    rpc.mockResolvedValueOnce({ data: '150', error: null });
+
+    const result = await resolvePendingPayments('user-1');
+    expect(result).toEqual({ settled: 150 });
+
+    expect(verifyTransactionByReference).toHaveBeenCalledWith('tx-ref-1');
+    expect(rpc).toHaveBeenNthCalledWith(1, 'billing_expected_amount', {
+      p_tx_ref: 'tx-ref-1',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, 'billing_settle_payment', {
+      p_tx_ref: 'tx-ref-1',
+    });
+  });
+
+  it('resolves stale payments successfully via sweep', async () => {
+    config.deployment.billingEnabled = true;
+
+    // rpc calls:
+    // 1st: billing_stale_payments
+    rpc.mockResolvedValueOnce({
+      data: ['tx-ref-stale'],
+      error: null,
+    });
+
+    verifyTransactionByReference.mockResolvedValue({
+      id: 888,
+      tx_ref: 'tx-ref-stale',
+      status: 'successful',
+      currency: 'NGN',
+      amount: 4500,
+    });
+
+    // 2nd: billing_expected_amount
+    rpc.mockResolvedValueOnce({ data: 4500, error: null });
+    // 3rd: billing_settle_payment
+    rpc.mockResolvedValueOnce({ data: '90', error: null });
+
+    const result = await resolveStalePayments(30);
+    expect(result).toEqual({ settled: 90 });
+
+    expect(rpc).toHaveBeenNthCalledWith(1, 'billing_stale_payments', {
+      p_older_than_minutes: '30',
+    });
+    expect(verifyTransactionByReference).toHaveBeenCalledWith('tx-ref-stale');
+    expect(rpc).toHaveBeenNthCalledWith(2, 'billing_expected_amount', {
+      p_tx_ref: 'tx-ref-stale',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(3, 'billing_settle_payment', {
+      p_tx_ref: 'tx-ref-stale',
     });
   });
 });
