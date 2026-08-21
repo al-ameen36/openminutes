@@ -66,6 +66,7 @@ jobs:
       - run: pnpm test:e2e
         env:
           E2E_WEB_SERVER_COMMAND: >-
+            DEPLOYMENT_TYPE=test
             SPEECHMATICS_API_KEY=dummy
             OPENAI_API_KEY=dummy
             SPEECHMATICS_BASE_URL=http://localhost:9999

@@ -12,6 +12,7 @@ infisical run --env=dev -- pnpm build
 
 echo "[dev-server] starting production server on port 3000..."
 infisical run --env=dev -- bash -c '
+  export DEPLOYMENT_TYPE=test
   export SPEECHMATICS_API_KEY=dummy
   export OPENAI_API_KEY=dummy
   export SPEECHMATICS_BASE_URL=http://localhost:9999
