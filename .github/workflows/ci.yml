@@ -61,12 +61,15 @@ jobs:
           timeout_minutes: 5
           max_attempts: 3
           command: pnpm exec playwright install --with-deps chromium
+      - name: Build production output
+        run: pnpm build
       - run: pnpm test:e2e
         env:
-          E2E_WEB_SERVER_COMMAND: vite dev
+          E2E_WEB_SERVER_COMMAND: >-
+            SPEECHMATICS_API_KEY=dummy
+            OPENAI_API_KEY=dummy
+            SPEECHMATICS_BASE_URL=http://localhost:9999
+            OPENAI_BASE_URL=http://localhost:9999/v1
+            node .output/server/index.mjs
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-          SPEECHMATICS_API_KEY: dummy
-          OPENAI_API_KEY: dummy
-          SPEECHMATICS_BASE_URL: http://localhost:9999
-          OPENAI_BASE_URL: http://localhost:9999/v1

@@ -18,14 +18,10 @@ export default defineConfig({
       timeout: 10_000,
     },
     {
-      command:
-        'SPEECHMATICS_API_KEY=dummy OPENAI_API_KEY=dummy ' +
-        'SPEECHMATICS_BASE_URL=http://localhost:9999 ' +
-        'OPENAI_BASE_URL=http://localhost:9999/v1 ' +
-        (process.env.E2E_WEB_SERVER_COMMAND ?? 'pnpm dev'),
+      command: process.env.E2E_WEB_SERVER_COMMAND ?? 'bash e2e/dev-server.sh',
       url: 'http://localhost:3000',
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 180_000,
     },
   ],
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
