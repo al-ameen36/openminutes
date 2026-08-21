@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Link2, Shield, X } from 'lucide-react';
+import { Check, Copy, Link2, Loader2, Shield, X } from 'lucide-react';
 
 import type { Job } from '~/shared/types';
 import { setShareConfig } from '~/client/lib/api';
@@ -144,25 +144,30 @@ export function ShareModal({
               <Shield className="size-4 text-desk-400" aria-hidden />
               Share via link
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={toggleSharing}
-              disabled={saving}
-              className={cn(
-                'relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors',
-                enabled ? 'bg-leaf-500/80' : 'bg-desk-700',
+            <div className="flex items-center gap-2">
+              {saving && (
+                <Loader2 className="size-4 animate-spin text-desk-400" aria-label="Saving" />
               )}
-              aria-label="Toggle sharing"
-            >
-              <span
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                onClick={toggleSharing}
+                disabled={saving}
                 className={cn(
-                  'block size-5 rounded-full bg-white shadow-sm transition-transform',
-                  enabled ? 'translate-x-5' : 'translate-x-0',
+                  'relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors',
+                  enabled ? 'bg-leaf-500/80' : 'bg-desk-700',
                 )}
-              />
-            </button>
+                aria-label="Toggle sharing"
+              >
+                <span
+                  className={cn(
+                    'block size-5 rounded-full bg-white shadow-sm transition-transform',
+                    enabled ? 'translate-x-5' : 'translate-x-0',
+                  )}
+                />
+              </button>
+            </div>
           </label>
 
           {enabled && shareUrl && (
@@ -236,7 +241,10 @@ export function ShareModal({
           )}
 
           {enabled && !shareUrl && saving && (
-            <p className="text-sm text-desk-400">Creating share link…</p>
+            <div className="flex items-center gap-3 rounded-xl border border-desk-line bg-white/[0.03] px-4 py-3">
+              <Loader2 className="size-4 animate-spin text-honey-400" aria-hidden />
+              <span className="text-sm text-desk-400">Creating share link…</span>
+            </div>
           )}
 
           {error && (

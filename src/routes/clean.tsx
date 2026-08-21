@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createFileRoute, Link } from '@tanstack/react-router';
-import { Download, FileAudio, Play, Sparkles, UploadCloud } from 'lucide-react';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import {
+  AudioLines,
+  Download,
+  FileAudio,
+  Loader2,
+  Play,
+  Sparkles,
+  UploadCloud,
+} from 'lucide-react';
 
 import { ALLOWED_AUDIO_EXTENSIONS, SUPPORTED_AUDIO_UPPER } from '~/shared/types';
 import {
@@ -10,11 +18,12 @@ import {
   type CleanAudioFormat,
   type CleanAudioProgress,
 } from '~/client/lib/cleanAudio';
+import { ApiError, createMeetingFromParts } from '~/client/lib/api';
 import { getAppConfig } from '~/server/appConfig';
 import { useAuth, isReady } from '~/client/auth/session';
 import { Button } from '~/client/components/ui/Button';
-import { CleanAudioLink } from '~/client/components/ui/CleanAudioLink';
 import { Logo } from '~/client/components/ui/Logo';
+import { ToolsMenu } from '~/client/components/ui/ToolsMenu';
 import { UserMenu } from '~/client/components/ui/UserMenu';
 import { CoachMarks } from '~/client/tour/CoachMarks';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
@@ -32,6 +41,7 @@ const BIG_FILE_BYTES = 300 * 1024 * 1024;
 
 function CleanPage() {
   const { maxUploadBytes } = Route.useLoaderData();
+  const navigate = useNavigate();
   const auth = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -41,6 +51,8 @@ function CleanPage() {
   const [cleaned, setCleaned] = useState<File | null>(null);
   const [progress, setProgress] = useState<CleanAudioProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   // Object URL for the cleaned file, revoked whenever a new result replaces it.
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   // 0 = downmix + compress only, 50 = original default, 100 = strongest denoise.
@@ -161,6 +173,28 @@ function CleanPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [cleaned]);
 
+  const transcribe = useCallback(
+    async (audioFile: File) => {
+      if (uploading) return;
+      setError(null);
+      setUploadError(null);
+      setUploading(true);
+      try {
+        const { jobId } = await createMeetingFromParts([{ file: audioFile }]);
+        navigate({ to: '/workspace/$jobId', params: { jobId } });
+      } catch (err) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : 'Upload failed. Check your connection and try again.';
+        setUploadError(message);
+      } finally {
+        setUploading(false);
+      }
+    },
+    [uploading, navigate],
+  );
+
   return (
     <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
       <div
@@ -179,7 +213,7 @@ function CleanPage() {
           </Link>
           <div className="flex items-center gap-3">
             <TourReplayButton onClick={replayTour} />
-            <CleanAudioLink />
+            <ToolsMenu />
             <UserMenu
               email={auth.status === 'signed-in' ? auth.user.email : null}
               avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
@@ -444,6 +478,7 @@ function CleanPage() {
                           <span>Hear the result before downloading</span>
                         </div>
                         <audio
+                          key={previewUrl}
                           controls
                           src={previewUrl}
                           className="h-11 w-full"
@@ -458,9 +493,22 @@ function CleanPage() {
                       <div className="flex flex-wrap items-center gap-3">
                         {cleaned ? (
                           <>
+                            <Button
+                              size="lg"
+                              onClick={() => transcribe(cleaned)}
+                              disabled={uploading}
+                              data-tour="clean-transcribe"
+                            >
+                              {uploading ? (
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                              ) : (
+                                <AudioLines className="size-4" aria-hidden />
+                              )}
+                              {uploading ? 'Uploading…' : 'Transcribe cleaned audio'}
+                            </Button>
                             <Button size="lg" onClick={download} data-tour="clean-download">
                               <Download className="size-4" aria-hidden />
-                              Download cleaned audio
+                              Download
                             </Button>
                             <Button
                               size="lg"
@@ -484,6 +532,19 @@ function CleanPage() {
                               <Sparkles className="size-4" aria-hidden />
                               Clean audio
                             </Button>
+                            <Button
+                              size="lg"
+                              variant="ghost"
+                              onClick={() => transcribe(file)}
+                              disabled={uploading}
+                            >
+                              {uploading ? (
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                              ) : (
+                                <AudioLines className="size-4" aria-hidden />
+                              )}
+                              {uploading ? 'Uploading…' : 'Transcribe as-is'}
+                            </Button>
                             <Button size="lg" variant="ghost" onClick={() => setFile(null)}>
                               Choose a different recording
                             </Button>
@@ -499,6 +560,16 @@ function CleanPage() {
                       >
                         <span aria-hidden>&#9888;</span>
                         <span>{error}</span>
+                      </p>
+                    )}
+
+                    {uploadError && (
+                      <p
+                        role="alert"
+                        className="flex items-start gap-2 rounded-xl bg-berry-500/10 px-4 py-3 text-sm text-berry-600"
+                      >
+                        <span aria-hidden>&#9888;</span>
+                        <span>{uploadError}</span>
                       </p>
                     )}
                   </div>

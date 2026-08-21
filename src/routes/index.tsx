@@ -22,7 +22,7 @@ import { Logo } from '~/client/components/ui/Logo';
 import { Badge } from '~/client/components/ui/Badge';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
 import { UserMenu } from '~/client/components/ui/UserMenu';
-import { CleanAudioLink } from '~/client/components/ui/CleanAudioLink';
+import { ToolsMenu } from '~/client/components/ui/ToolsMenu';
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
 import { safeLocalNext } from '~/client/lib/next';
@@ -115,7 +115,7 @@ function LandingPage() {
           <Logo />
           <div className="flex items-center gap-3">
             <TourReplayButton onClick={replayTour} />
-            <CleanAudioLink />
+            <ToolsMenu />
             <UserMenu
               email={auth.status === 'signed-in' ? auth.user.email : null}
               avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
