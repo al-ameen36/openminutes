@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Coins, Loader2, ShieldCheck, XCircle } from 'lucide-react';
@@ -35,6 +35,7 @@ function BillingPage() {
   const billing = useBilling(settling ? SETTLE_POLL_MS : false, true);
   const checkout = useCreateCheckout();
   const resolveCheckout = useResolveCheckout();
+  const resolveFired = useRef(false);
 
   const [selectedUsd, setSelectedUsd] = useState<number | null>(null);
   const [customUsd, setCustomUsd] = useState('');
@@ -60,7 +61,8 @@ function BillingPage() {
   // still loading would get a 401 that — arriving after sign-in — could boot
   // the just-signed-in user back to /sign-in.
   useEffect(() => {
-    if (wasSuccessful && auth.status === 'signed-in') {
+    if (wasSuccessful && auth.status === 'signed-in' && !resolveFired.current) {
+      resolveFired.current = true;
       resolveCheckout.mutate(undefined, {
         onSettled: () => {
           queryClient.invalidateQueries({ queryKey: ['billing'] });
