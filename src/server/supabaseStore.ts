@@ -19,23 +19,10 @@ import { capMap } from './capMap';
  * scoped by RLS) or, for share links, with the token/password that the
  * SECURITY DEFINER functions verify themselves.
  *
- * A job's `data` jsonb column is the whole StoredJob minus `ownerId`,
- * `shareToken`, `sharePasswordHash`, the local audio `filePath`s and the two
- * derived share flags — the pieces that must never be public. Part
- * `storagePath`s (owner-scoped bucket objects retained for re-transcription)
- * are persisted but stripped again at every public boundary, since they embed
- * the owning account's id.
+ * Jobs are persisted atomically via `save_job_snapshot` (whole JSON snapshot).
+ * Reads reconstruct the StoredJob shape from normalized columns + child tables
+ * via `load_owned_job(s)` and `get_shared_job`.
  */
-
-type JobRow = {
-  id: string;
-  owner_id: string | null;
-  share_token: string | null;
-  share_password_hash: string | null;
-  data: Record<string, unknown>;
-  created_at: string;
-  updated_at: string;
-};
 
 // Current access token per owner, recorded whenever the account authenticates.
 // Owner writes (including the background transcription run) use this to carry
@@ -116,7 +103,6 @@ export async function checkStorageReachable(): Promise<string | null> {
         apikey: config.supabase.secretKey,
         Authorization: `Bearer ${config.supabase.secretKey}`,
         Accept: 'application/json',
-        // PostgREST needs the schema named or the probe is rejected (401).
         'Accept-Profile': 'public',
       },
       signal: AbortSignal.timeout(5_000),
@@ -144,12 +130,8 @@ function bearerHeaders(ownerId: string | null): Record<string, string> {
   return headers;
 }
 
-/** Serializes a job to its `jobs` row. Owner id and share fields become real
- * columns (RLS keys); local audio paths never leave the server. Part storage
- * paths stay in `data` (needed to re-fetch retained objects after a cold
- * start) and are stripped at the public boundary in `toPublicJob`. Exported
- * for testing. */
-export function jobToRow(job: StoredJob): JobRow {
+/** Serializes a StoredJob to the JSON snapshot accepted by save_job_snapshot. */
+export function jobToSnapshot(job: StoredJob): Record<string, unknown> {
   const {
     id,
     ownerId,
@@ -168,30 +150,30 @@ export function jobToRow(job: StoredJob): JobRow {
     return meta;
   });
   return {
+    ...data,
     id,
-    owner_id: ownerId,
-    share_token: shareToken,
-    share_password_hash: sharePasswordHash,
-    data: { ...data, id, audios: cleanAudios },
-    created_at: job.createdAt,
-    updated_at: job.updatedAt,
+    ownerId,
+    shareToken,
+    sharePasswordHash,
+    audios: cleanAudios,
   };
 }
 
-/** Rebuilds a job from a row. Local staging file paths are never persisted,
- * so they come back empty; storage paths are retained for re-fetching. */
-export function rowToJob(row: JobRow): StoredJob {
-  const data = row.data as Record<string, unknown>;
-  const { ownerId, shareToken, sharePasswordHash, ...rest } = data;
+/** Rebuilds a StoredJob from the reassembled snapshot returned by load_owned_job(s)
+ * or get_shared_job. Local staging file paths are never persisted, so they
+ * come back empty; storage paths are retained for re-fetching. */
+export function jobFromSnapshot(snapshot: Record<string, unknown>): StoredJob {
+  const { ownerId, shareToken, sharePasswordHash, audio, ...rest } = snapshot;
   void ownerId;
   void shareToken;
   void sharePasswordHash;
+  void audio;
   return {
     ...(rest as Omit<StoredJob, 'ownerId' | 'shareToken' | 'sharePasswordHash' | 'audios'>),
-    ownerId: row.owner_id,
-    shareToken: row.share_token,
-    sharePasswordHash: row.share_password_hash,
-    audios: normaliseParts({ audios: data.audios, audio: data.audio }),
+    ownerId: snapshot.ownerId as string | null,
+    shareToken: snapshot.shareToken as string | null,
+    sharePasswordHash: snapshot.sharePasswordHash as string | null,
+    audios: normaliseParts({ audios: snapshot.audios, audio: snapshot.audio }),
   } as StoredJob;
 }
 
@@ -199,9 +181,9 @@ export function rowToJob(row: JobRow): StoredJob {
  * key when configured (no token expiry), otherwise the owner's access token.
  * Returns false when the write didn't reach the database. */
 export async function upsertOwnedJob(job: StoredJob): Promise<boolean> {
-  const system = systemClient();
-  if (system) {
-    const { error } = await system.from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
+  const sys = systemClient();
+  if (sys) {
+    const { error } = await sys.rpc('save_job_snapshot', { p_job: jobToSnapshot(job) });
     if (error) {
       console.error(`[supabase] upsert job ${job.id} failed:`, error.message);
       return false;
@@ -210,7 +192,7 @@ export async function upsertOwnedJob(job: StoredJob): Promise<boolean> {
   }
   const token = job.ownerId ? ownerToken(job.ownerId) : null;
   if (!token) return false;
-  const { error } = await client(token).from('jobs').upsert(jobToRow(job), { onConflict: 'id' });
+  const { error } = await client(token).rpc('save_job_snapshot', { p_job: jobToSnapshot(job) });
   if (error) {
     console.error(`[supabase] upsert job ${job.id} failed:`, error.message);
     return false;
@@ -220,47 +202,47 @@ export async function upsertOwnedJob(job: StoredJob): Promise<boolean> {
 
 /** Deletes expired rows for an owner and returns the surviving jobs. */
 export async function listOwnedJobs(ownerId: string): Promise<StoredJob[]> {
-  const token = ownerToken(ownerId);
-  if (!token) return [];
-  const db = client(token);
+  const sys = systemClient();
+  if (!sys) return [];
   const ttlCutoff = new Date(Date.now() - config.jobs.ttlMs).toISOString();
-  await db.from('jobs').delete().eq('owner_id', ownerId).lt('updated_at', ttlCutoff);
-  const { data, error } = await db
-    .from('jobs')
-    .select('id,owner_id,share_token,share_password_hash,data,created_at,updated_at')
-    .eq('owner_id', ownerId);
+  const { data, error } = await sys.rpc('load_owned_jobs', {
+    p_owner: ownerId,
+    p_cutoff: ttlCutoff,
+  });
   if (error) {
     console.error('[supabase] list jobs failed:', error.message);
     return [];
   }
-  return (data as unknown as JobRow[]).map(rowToJob);
+  return (data as unknown as Record<string, unknown>[]).map(jobFromSnapshot);
 }
 
 /** Reads a single owner-owned job, or null when it doesn't exist (RLS-scoped)
  * or is past its retention cutoff. */
 export async function getOwnedJob(ownerId: string, id: string): Promise<StoredJob | null> {
-  const token = ownerToken(ownerId);
-  if (!token) return null;
+  const sys = systemClient();
+  if (!sys) return null;
   const ttlCutoff = new Date(Date.now() - config.jobs.ttlMs).toISOString();
-  const { data, error } = await client(token)
-    .from('jobs')
-    .select('id,owner_id,share_token,share_password_hash,data,created_at,updated_at')
-    .eq('id', id)
-    .eq('owner_id', ownerId)
-    .gte('updated_at', ttlCutoff)
-    .maybeSingle();
+  const { data, error } = await sys.rpc('load_owned_job', {
+    p_owner: ownerId,
+    p_id: id,
+    p_cutoff: ttlCutoff,
+  });
   if (error) {
     console.error(`[supabase] get job ${id} failed:`, error.message);
     return null;
   }
-  return data ? rowToJob(data as unknown as JobRow) : null;
+  return data ? jobFromSnapshot(data as Record<string, unknown>) : null;
 }
 
-/** Deletes an owner-owned job (RLS-scoped). */
+/** Deletes an owner-owned job (RLS-scoped via the RPC's owner check). */
 export async function deleteOwnedJob(ownerId: string, id: string): Promise<boolean> {
-  const token = ownerToken(ownerId);
-  if (!token) return false;
-  const { error } = await client(token).from('jobs').delete().eq('id', id).eq('owner_id', ownerId);
+  const sys = systemClient();
+  if (!sys) return false;
+  // There's no dedicated RPC for this yet; fall back to direct delete with service key.
+  // The service key bypasses RLS, so we must check ownership ourselves.
+  const job = await getOwnedJob(ownerId, id);
+  if (!job) return false;
+  const { error } = await sys.from('jobs').delete().eq('id', id);
   return !error;
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { StoredJob } from './jobs';
-import { sharedJobFromRpc, jobToRow, rowToJob } from './supabaseStore';
+import { sharedJobFromRpc, jobToSnapshot, jobFromSnapshot } from './supabaseStore';
 
 const job: StoredJob = {
   id: 'job-1',
@@ -52,22 +52,20 @@ const job: StoredJob = {
   ],
 };
 
-describe('job row serialization', () => {
-  it('keeps owner/share fields on the row columns, off the public data', () => {
-    const row = jobToRow(job);
-    expect(row.owner_id).toBe('user-abc');
-    expect(row.share_token).toBe('share-tok');
-    expect(row.share_password_hash).toBe('bcrypt-hash');
-    expect(row.data.ownerId).toBeUndefined();
-    expect(row.data.shareToken).toBeUndefined();
-    expect(row.data.sharePasswordHash).toBeUndefined();
-    expect(row.data.shareEnabled).toBeUndefined();
+describe('job snapshot serialization', () => {
+  it('keeps owner/share fields on the snapshot, off the public data', () => {
+    const snap = jobToSnapshot(job);
+    expect(snap.ownerId).toBe('user-abc');
+    expect(snap.shareToken).toBe('share-tok');
+    expect(snap.sharePasswordHash).toBe('bcrypt-hash');
+    expect(snap.shareEnabled).toBeUndefined();
+    expect(snap.shareRequiresPassword).toBeUndefined();
     // The local file path must never leave the server.
-    expect((row.data.audios as { filePath?: string }[])[0].filePath).toBeUndefined();
-    expect(row.data.id).toBe('job-1');
+    expect((snap.audios as { filePath?: string }[])[0].filePath).toBeUndefined();
+    expect(snap.id).toBe('job-1');
   });
 
-  it('round-trips the pristine transcript and edit history through a row', () => {
+  it('round-trips the pristine transcript and edit history through a snapshot', () => {
     const transcript = {
       id: 'job-1',
       language: 'en',
@@ -103,14 +101,14 @@ describe('job row serialization', () => {
         },
       ],
     };
-    const rebuilt = rowToJob(jobToRow(edited));
+    const rebuilt = jobFromSnapshot(jobToSnapshot(edited));
     expect(rebuilt.transcript).toEqual(transcript);
     expect(rebuilt.originalTranscript).toEqual(transcript);
     expect(rebuilt.transcriptEdits).toEqual(edited.transcriptEdits);
   });
 
-  it('round-trips a job through a row', () => {
-    const rebuilt = rowToJob(jobToRow(job));
+  it('round-trips a job through a snapshot', () => {
+    const rebuilt = jobFromSnapshot(jobToSnapshot(job));
     expect(rebuilt.id).toBe(job.id);
     expect(rebuilt.ownerId).toBe(job.ownerId);
     expect(rebuilt.title).toBe(job.title);
@@ -120,9 +118,9 @@ describe('job row serialization', () => {
     expect(rebuilt.audios[0].durationMs).toBe(job.audios[0].durationMs);
     expect(rebuilt.audios[0].startOffsetMs).toBe(0);
     // Transcript edit history (including the word change detail) survives a
-    // row round-trip.
+    // snapshot round-trip.
     expect(rebuilt.transcriptEdits).toEqual(job.transcriptEdits);
-    // User-added notes survive a row round-trip.
+    // User-added notes survive a snapshot round-trip.
     expect(rebuilt.notes).toEqual(job.notes);
     // Stage path is never persisted, so it comes back empty.
     expect(rebuilt.audios[0].filePath).toBe('');
