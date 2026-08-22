@@ -10,6 +10,7 @@ const sharedViewAccessOk = vi.hoisted(() => vi.fn());
 const tryAuthenticate = vi.hoisted(() => vi.fn());
 const writeSharedJob = vi.hoisted(() => vi.fn());
 const sharedJobFromRpc = vi.hoisted(() => vi.fn());
+const isShareEditor = vi.hoisted(() => vi.fn());
 const enforceRateLimit = vi.hoisted(() => vi.fn<() => Response | null>(() => null));
 const shareRateLimitKey = vi.hoisted(() => vi.fn((token: string) => `share:${token}:ip`));
 const getShareOwner = vi.hoisted(() => vi.fn());
@@ -46,10 +47,17 @@ vi.mock('~/server/auth', () => ({
 vi.mock('~/server/supabaseStore', () => ({
   writeSharedJob,
   sharedJobFromRpc,
+  isShareEditor,
 }));
 vi.mock('~/server/rateLimit', () => ({ enforceRateLimit, shareRateLimitKey }));
 vi.mock('~/server/billing', () => ({ getShareOwner }));
-vi.mock('~/server/config', () => ({ config, supabaseMode: config.supabaseMode }));
+vi.mock('~/server/config', () => ({
+  config,
+  // Getter so tests can flip the mode without re-importing the route.
+  get supabaseMode() {
+    return config.supabaseMode;
+  },
+}));
 
 import { Route } from './share/$token';
 
@@ -87,6 +95,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  config.supabaseMode = false;
 });
 
 type HandlerCtx = { params?: Record<string, string>; request: Request };
@@ -349,5 +358,142 @@ describe('PATCH /api/share/$token (local mode)', () => {
     });
 
     expect(res.status).toBe(404);
+  });
+});
+
+const VIEWER = { id: 'user-2', email: 'grace@example.test', token: 'tok-2' };
+
+describe('GET /api/share/$token (account mode)', () => {
+  it('demands sign-in before revealing anything', async () => {
+    config.supabaseMode = true;
+    tryAuthenticate.mockResolvedValue(null);
+
+    const res = await routeHandlers(Route).GET({ params: { token: 'tok' }, request: req() });
+
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe('auth_required');
+    expect(getJobByShareToken).not.toHaveBeenCalled();
+  });
+
+  it('bounces the owner to their own workspace view', async () => {
+    config.supabaseMode = true;
+    tryAuthenticate.mockResolvedValue({ id: 'user-1', email: 'ada@example.test', token: null });
+    getShareOwner.mockResolvedValue('user-1');
+
+    const res = await routeHandlers(Route).GET({ params: { token: 'tok' }, request: req() });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.job).toBeNull();
+    expect(body.redirectTo).toBe('/workspace/job-1');
+  });
+
+  it('marks a listed editor as able to edit', async () => {
+    config.supabaseMode = true;
+    tryAuthenticate.mockResolvedValue(VIEWER);
+    getShareOwner.mockResolvedValue(null);
+    isShareEditor.mockResolvedValue(true);
+
+    const res = await routeHandlers(Route).GET({ params: { token: 'tok' }, request: req() });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.role).toBe('editor');
+    expect(toPublicJob).toHaveBeenCalledWith(expect.anything(), { hideEditorEmails: true });
+  });
+
+  it('keeps unlisted accounts read-only', async () => {
+    config.supabaseMode = true;
+    tryAuthenticate.mockResolvedValue(VIEWER);
+    getShareOwner.mockResolvedValue(null);
+    isShareEditor.mockResolvedValue(false);
+
+    const res = await routeHandlers(Route).GET({ params: { token: 'tok' }, request: req() });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).role).toBe('viewer');
+  });
+});
+
+describe('PATCH /api/share/$token (account mode)', () => {
+  it('rejects owner-only fields instead of applying them', async () => {
+    config.supabaseMode = true;
+    requireShareWrite.mockResolvedValue({ id: VIEWER.id, email: VIEWER.email, token: null });
+    validatePatch.mockReturnValue({ ok: true, value: { title: 'Hijacked' } });
+
+    const res = await routeHandlers(Route).PATCH({
+      params: { token: 'tok' },
+      request: req('http://openminutes.test/api/share/tok', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Hijacked' }),
+      }),
+    });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('owner_only');
+    expect(writeSharedJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/share/$token/structured-minutes (account mode)', () => {
+  function smRequest(body: unknown): Request {
+    return req('http://openminutes.test/api/share/tok/structured-minutes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function smHandler() {
+    config.supabaseMode = true;
+    const { Route: SmRoute } = await import('./share/$token/structured-minutes');
+    return routeHandlers(SmRoute).POST;
+  }
+
+  it('demands sign-in even for reading minutes', async () => {
+    tryAuthenticate.mockResolvedValue(null);
+
+    const res = await (await smHandler())({ params: { token: 'tok' }, request: smRequest({}) });
+
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe('auth_required');
+  });
+
+  it('refuses regeneration from the share surface', async () => {
+    tryAuthenticate.mockResolvedValue(VIEWER);
+
+    const res = await (await smHandler())({
+      params: { token: 'tok' },
+      request: smRequest({ regenerate: true }),
+    });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('owner_only');
+    expect(runStructuredMinutes).not.toHaveBeenCalled();
+  });
+
+  it('serves persisted minutes to any signed-in viewer', async () => {
+    tryAuthenticate.mockResolvedValue(VIEWER);
+    getJobByShareToken.mockResolvedValue({
+      ...JOB,
+      status: 'completed',
+      structuredMinutes: { title: 'Weekly sync', participants: [], agenda: [] },
+    });
+
+    const res = await (await smHandler())({ params: { token: 'tok' }, request: smRequest({}) });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).title).toBe('Weekly sync');
+    expect(runStructuredMinutes).not.toHaveBeenCalled();
+  });
+
+  it('explains when no minutes exist yet', async () => {
+    tryAuthenticate.mockResolvedValue(VIEWER);
+
+    const res = await (await smHandler())({ params: { token: 'tok' }, request: smRequest({}) });
+
+    expect(res.status).toBe(404);
+    expect((await res.json()).error.code).toBe('minutes_missing');
   });
 });

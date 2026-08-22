@@ -178,6 +178,12 @@ function SharePage() {
     return <ShareSignInGate signedIn={auth.status === 'signed-in'} />;
   }
 
+  // Owner redirect in flight — hold the skeleton so the "link isn't
+  // available" error never flashes for a perfectly valid link.
+  if (redirectTo) {
+    return <FullScreenSkeleton label="Opening your workspace…" />;
+  }
+
   if (shared.isError) {
     return (
       <ErrorScreen

@@ -548,7 +548,7 @@ export async function setShareEditors(
     `/api/jobs/${encodeURIComponent(jobId)}/share/editors`,
     {
       method: 'PUT',
-      headers: authHeaders(),
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ editors }),
     },
   );

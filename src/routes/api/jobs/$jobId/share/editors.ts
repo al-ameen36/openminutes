@@ -31,13 +31,13 @@ export const Route = createFileRoute('/api/jobs/$jobId/share/editors')({
         const job = await getJobForUser(params.jobId, auth.id);
         if (!job) return notFound();
 
-        const body = await readJson<{ emails?: unknown }>(request);
-        if (!body || !Array.isArray(body.emails)) {
-          return apiError(400, 'invalid_body', 'emails must be an array of addresses.');
+        const body = await readJson<{ editors?: unknown }>(request);
+        if (!body || !Array.isArray(body.editors)) {
+          return apiError(400, 'invalid_body', 'editors must be an array of addresses.');
         }
 
         const seen = new Set<string>();
-        for (const raw of body.emails) {
+        for (const raw of body.editors) {
           if (typeof raw !== 'string') {
             return apiError(400, 'invalid_email', 'Every editor must be an email address.');
           }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getJob } from './api';
+import { getJob, setShareEditors } from './api';
 
 const session = vi.hoisted(() => ({
   ensureFreshAccessToken: vi.fn(),
@@ -112,5 +112,42 @@ describe('api auth recovery', () => {
     expect((err as Error).message).toBe(
       'Too many requests from this connection. Wait a moment and try again.',
     );
+  });
+});
+
+describe('setShareEditors wire contract', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal('fetch', fetchMock);
+    session.getAccessToken.mockReturnValue('token-1');
+    session.ensureFreshAccessToken.mockResolvedValue('token-1');
+  });
+
+  it('PUTs the full list under the editors key the server reads', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ editors: ['ada@example.test'] }));
+
+    const result = await setShareEditors('job-1', ['ada@example.test']);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/jobs/job-1/share/editors');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body as string)).toEqual({ editors: ['ada@example.test'] });
+    const headers = new Headers(init.headers);
+    expect(headers.get('Content-Type')).toBe('application/json');
+    expect(headers.get('Authorization')).toBe('Bearer token-1');
+    expect(result).toEqual({ editors: ['ada@example.test'] });
+  });
+
+  it('surfaces the server code when the save is rejected', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: { code: 'too_many_editors', message: 'Too many editors.' } }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(setShareEditors('job-1', [])).rejects.toMatchObject({
+      code: 'too_many_editors',
+    });
   });
 });
