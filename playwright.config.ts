@@ -20,7 +20,7 @@ export default defineConfig({
     {
       command: process.env.E2E_WEB_SERVER_COMMAND ?? 'bash e2e/dev-server.sh',
       url: 'http://localhost:3000',
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 180_000,
     },
   ],

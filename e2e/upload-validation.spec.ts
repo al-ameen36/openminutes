@@ -14,9 +14,10 @@ test.describe('upload validation', () => {
   // Set by beforeAll: 'open' when the staging endpoint accepts anonymous
   // callers (legacy mode), 'protected' when it demands a session first.
   let mode: 'open' | 'protected' = 'open';
-  // Request context that carries a valid session on protected stacks.
-  let api: APIRequestContext;
-  let hasSession = false;
+  // Shared request context carrying a valid session on protected stacks.
+  // Created manually (not from the { request } fixture) because a
+  // worker-scoped fixture must not be reused inside individual tests.
+  let authedApi: APIRequestContext | null = null;
 
   test.beforeAll(async ({ browser, playwright, request }) => {
     const res = await request.post('/api/transcribe/part', {
@@ -27,35 +28,35 @@ test.describe('upload validation', () => {
       data: Buffer.alloc(0),
     });
     mode = res.status() === 401 ? 'protected' : 'open';
-    if (mode === 'open') {
-      api = request;
-      return;
-    }
+    if (mode === 'open') return;
 
     const email = process.env.E2E_EMAIL ?? '';
     const password = process.env.E2E_PASSWORD ?? '';
-    if (email && password) {
-      const token = await signInForToken(browser, email, password);
-      if (token) {
-        api = await playwright.request.newContext({
-          extraHTTPHeaders: { Authorization: `Bearer ${token}` },
-        });
-        hasSession = true;
-        return;
-      }
-    }
-    api = request;
+    if (!email || !password) return;
+
+    const token = await signInForToken(browser, email, password);
+    if (!token) return;
+
+    authedApi = await playwright.request.newContext({
+      baseURL: 'http://localhost:3000',
+      extraHTTPHeaders: { Authorization: `Bearer ${token}` },
+    });
   });
 
   test.afterAll(async () => {
-    if (hasSession) await api.dispose();
+    if (authedApi) await authedApi.dispose();
   });
+
+  /** Per-test request context: session-carrying on protected stacks. */
+  function apiFor(request: APIRequestContext): APIRequestContext {
+    return authedApi ?? request;
+  }
 
   const skipReason = 'staging requires a signed-in session on this stack';
 
-  test('rejects a traversal upload id on the staging endpoint', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/part', {
+  test('rejects a traversal upload id on the staging endpoint', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/part', {
       headers: {
         'x-openminutes-upload-id': '../../escape',
         'x-openminutes-filename': 'meeting.ogg',
@@ -66,9 +67,9 @@ test.describe('upload validation', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'invalid_upload_id' } });
   });
 
-  test('rejects a traversal upload id on the batch endpoint', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/batch', {
+  test('rejects a traversal upload id on the batch endpoint', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/batch', {
       data: {
         uploadId: '../../escape',
         parts: [{ filename: 'meeting.ogg', size: 16 }],
@@ -78,9 +79,9 @@ test.describe('upload validation', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'invalid_upload_id' } });
   });
 
-  test('rejects a traversal job id when appending', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/batch', {
+  test('rejects a traversal job id when appending', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/batch', {
       data: {
         uploadId: 'e2e-probe',
         jobId: '../target',
@@ -91,9 +92,9 @@ test.describe('upload validation', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'invalid_job_id' } });
   });
 
-  test('rejects a traversal part id in the manifest', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/batch', {
+  test('rejects a traversal part id in the manifest', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/batch', {
       data: {
         uploadId: 'e2e-probe',
         parts: [{ partId: '../sneak', filename: 'meeting.ogg', size: 16 }],
@@ -103,9 +104,9 @@ test.describe('upload validation', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'invalid_part_id' } });
   });
 
-  test('rejects a part id that was never staged', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/batch', {
+  test('rejects a part id that was never staged', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/batch', {
       data: {
         uploadId: 'e2e-probe',
         parts: [{ partId: crypto.randomUUID(), filename: 'meeting.ogg', size: 16 }],
@@ -115,9 +116,9 @@ test.describe('upload validation', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'part_not_found' } });
   });
 
-  test('rejects an unsupported filename extension', async () => {
-    test.skip(mode === 'protected' && !hasSession, skipReason);
-    const res = await api.post('/api/transcribe/part', {
+  test('rejects an unsupported filename extension', async ({ request }) => {
+    test.skip(mode === 'protected' && !authedApi, skipReason);
+    const res = await apiFor(request).post('/api/transcribe/part', {
       headers: {
         'x-openminutes-upload-id': 'e2e-probe',
         'x-openminutes-filename': 'payload.exe',

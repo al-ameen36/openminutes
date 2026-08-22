@@ -14,8 +14,8 @@
     "lint": "eslint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test": "infisical run --env=staging -- vitest run",
+    "test:e2e": "infisical run --env=staging -- playwright test",
     "preview": "infisical run --env=staging -- vite preview",
     "start": "node .output/server/index.mjs",
     "scan": "infisical scan git-changes"

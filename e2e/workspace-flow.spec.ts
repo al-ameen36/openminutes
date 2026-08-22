@@ -83,11 +83,24 @@ test('workspace happy path: sign in, transcribe, minutes, share', async ({ brows
   const url = (await shareUrl.inputValue()).trim();
   await page.keyboard.press('Escape');
 
-  // The link works from an unauthenticated context.
+  // Account mode gates viewing itself: an anonymous visitor gets the sign-in
+  // screen, never the workspace contents.
+  const anon = await browser.newContext();
+  const anonPage = await anon.newPage();
+  await anonPage.goto(url);
+  await expect(anonPage.getByRole('heading', { name: 'Sign in to view' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await anon.close();
+
+  // A signed-in owner opening their own link belongs in their workspace, so
+  // the share route redirects there instead of rendering a visitor copy.
   const guest = await browser.newContext();
   seedToursDone(guest);
   const guestPage = await guest.newPage();
+  await signIn(guestPage, email, password);
   await guestPage.goto(url);
+  await guestPage.waitForURL('**/workspace/**', { timeout: 60_000 });
   await expect(
     guestPage.locator('[data-tour="workspace-title"]').getByText('Completed', { exact: true }),
   ).toBeVisible({ timeout: 30_000 });
