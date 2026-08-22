@@ -105,7 +105,7 @@ export async function checkStorageReachable(): Promise<string | null> {
         Accept: 'application/json',
         'Accept-Profile': 'public',
       },
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(15_000),
     });
     return res.ok ? null : `storage probe failed: ${res.status}`;
   } catch (err) {

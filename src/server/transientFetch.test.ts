@@ -31,11 +31,11 @@ describe('transientFetch', () => {
     expect(base).toHaveBeenCalledTimes(3);
   });
 
-  it('gives up after the retry budget and rethrows', async () => {
+  it('gives up after the retry budget and rethrows', { timeout: 15_000 }, async () => {
     const base = vi.fn<typeof fetch>().mockRejectedValue(networkError('ENETUNREACH'));
     stubFetch(base);
     await expect(transientFetch('https://example.com')).rejects.toThrow('fetch failed');
-    expect(base).toHaveBeenCalledTimes(4);
+    expect(base).toHaveBeenCalledTimes(6);
   });
 
   it('does not retry when a response was returned, even a 500', async () => {

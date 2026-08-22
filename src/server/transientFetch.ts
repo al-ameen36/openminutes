@@ -9,7 +9,11 @@
  * untouched, so callers' retry/error semantics stay intact.
  */
 
-const RETRY_DELAYS_MS = [150, 300, 600];
+// ~7.7s of backoff across five attempts. The staging Supabase project
+// routinely stalls whole seconds (and briefly drops connections); the old
+// 1s budget gave up mid-blip, surfacing "fetch failed" on sweeps and writes
+// that a slightly patienter retry rides out.
+const RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000];
 
 function isRetryableNetworkError(err: unknown): boolean {
   if (!(err instanceof TypeError)) return false;
