@@ -8,9 +8,10 @@ import {
   validatePatch,
 } from '~/server/jobActions';
 import { requireShareWrite, sharedViewAccessOk } from '~/server/share';
-import { tryAuthenticate } from '~/server/auth';
+import { tryAuthenticate, type AuthUser } from '~/server/auth';
 import { config, supabaseMode } from '~/server/config';
-import { writeSharedJob, sharedJobFromRpc } from '~/server/supabaseStore';
+import { getShareOwner } from '~/server/billing';
+import { isShareEditor, writeSharedJob, sharedJobFromRpc } from '~/server/supabaseStore';
 import { enforceRateLimit, shareRateLimitKey } from '~/server/rateLimit';
 import { apiError, notTranscribed, readJson, shareNotFound } from '~/server/http';
 
@@ -18,8 +19,31 @@ export const Route = createFileRoute('/api/share/$token')({
   server: {
     handlers: {
       GET: async ({ params, request }) => {
+        // Viewing a shared workspace requires a signed-in account; anonymous
+        // visitors get a sign-in prompt instead of any workspace data.
+        let viewer: AuthUser | null = null;
+        if (supabaseMode) {
+          viewer = await tryAuthenticate(request);
+          if (!viewer) {
+            return apiError(401, 'auth_required', 'Sign in to view this shared workspace.');
+          }
+        }
+
         const job = await getJobByShareToken(params.token);
         if (!job) return shareNotFound();
+
+        // The owner has their own copy of this workspace; bounce them there
+        // instead of rendering the visitor view of their own meeting.
+        if (viewer && viewer.id) {
+          const ownerId = await getShareOwner(params.token);
+          if (ownerId === viewer.id) {
+            return Response.json({
+              job: null,
+              requiresPassword: false,
+              redirectTo: `/workspace/${job.id}`,
+            });
+          }
+        }
 
         const requiresPassword = Boolean(job.shareRequiresPassword ?? job.sharePasswordHash);
         const unlocked =
@@ -41,9 +65,14 @@ export const Route = createFileRoute('/api/share/$token')({
           return Response.json({ job: null, requiresPassword: true });
         }
 
+        // Editors can correct the transcript through this link; everyone else
+        // gets a read-only view.
+        const role = viewer && (await isShareEditor(job.id, viewer.email)) ? 'editor' : 'viewer';
+
         return Response.json({
           job: toPublicJob(job, { hideEditorEmails: true }),
           requiresPassword,
+          ...(supabaseMode ? { role } : {}),
         });
       },
       PATCH: async ({ params, request }) => {
@@ -56,24 +85,36 @@ export const Route = createFileRoute('/api/share/$token')({
           if (supabaseMode) {
             const validated = validatePatch(body);
             if (!validated.ok) return validated.response;
+
+            // The share surface is transcript corrections only now; titles,
+            // speakers and notes belong to the owner's own workspace view.
             if (
-              (validated.value.transcript != null || validated.value.notes != null) &&
-              job.status !== 'completed'
+              validated.value.title != null ||
+              validated.value.speakerNames != null ||
+              validated.value.notes != null
             ) {
+              return apiError(
+                403,
+                'owner_only',
+                'Only transcript corrections are allowed through this link.',
+              );
+            }
+
+            if (validated.value.transcript == null || job.status !== 'completed') {
               return notTranscribed();
             }
+
             const changes = { ...validated.value } as Record<string, unknown>;
             // The SQL write records who made the transcript change and when.
-            if (changes.transcript) {
-              const editor = await tryAuthenticate(request);
-              changes.transcriptEdit = {
-                by: editor?.email ?? null,
-                at: new Date().toISOString(),
-              };
-              // A corrected transcript invalidates existing structured minutes,
-              // matching the owner path (updateJobTranscript).
-              if (job.structuredMinutes) changes.structuredMinutesStale = true;
-            }
+            const editor = await tryAuthenticate(request);
+            changes.transcriptEdit = {
+              by: editor?.email ?? null,
+              at: new Date().toISOString(),
+            };
+            // A corrected transcript invalidates existing structured minutes,
+            // matching the owner path (updateJobTranscript).
+            if (job.structuredMinutes) changes.structuredMinutesStale = true;
+
             const updated = await writeSharedJob(
               params.token,
               request.headers.get('x-share-password'),
@@ -110,6 +151,17 @@ export const Route = createFileRoute('/api/share/$token')({
           config.rateLimit.shareStructuredMinutes,
         );
         if (limited) return limited;
+
+        // Template minutes are an owner feature now: the share surface carries
+        // the transcript, not document generation.
+        if (supabaseMode) {
+          return apiError(
+            403,
+            'owner_only',
+            'Generating minutes is available to the workspace owner.',
+          );
+        }
+
         return handleWrite(params.token, request, async (job) => {
           if (job.status !== 'completed') {
             return notTranscribed();

@@ -370,5 +370,35 @@ export function sharedJobFromRpc(value: Record<string, unknown>): StoredJob | nu
     sharePasswordHash: null,
     audios: parts,
     audio: undefined,
+    editors: undefined,
   } as unknown as StoredJob;
+}
+
+/** Replaces a job's whole editor list after verifying ownership in SQL.
+ * Returns false when the write didn't reach the database. */
+export async function saveShareEditors(
+  jobId: string,
+  ownerId: string,
+  emails: string[],
+): Promise<boolean> {
+  const { error } = await rpcClient().rpc('save_share_editors', {
+    p_job: jobId,
+    p_owner: ownerId,
+    p_emails: emails,
+  });
+  if (error) {
+    console.error('[supabase] save_share_editors:', error.message);
+    return false;
+  }
+  return true;
+}
+
+/** Whether an account email may edit this shared workspace (transcript only). */
+export async function isShareEditor(jobId: string, email: string | null): Promise<boolean> {
+  if (!email) return false;
+  const { data, error } = await rpcClient().rpc('is_share_editor', {
+    p_job: jobId,
+    p_email: email,
+  });
+  return !error && data === true;
 }

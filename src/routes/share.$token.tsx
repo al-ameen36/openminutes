@@ -6,6 +6,7 @@ import type { Transcript, TranscriptNote, TranscriptWord } from '~/shared/types'
 import { emptyMinutes } from '~/shared/types';
 import { applyCorrectedWords } from '~/shared/transcriptModel';
 import { cn, titleFromFilename } from '~/client/lib/format';
+import { ApiError } from '~/client/lib/api';
 import {
   useGenerateStructuredMinutesShared,
   useRenameShared,
@@ -49,10 +50,30 @@ function SharePage() {
   const requiresPassword = shared.data?.requiresPassword ?? true;
   const locked = shared.isSuccess && job === null && requiresPassword;
 
+  // Account auth (Supabase) on: viewing itself requires a session, and what
+  // the visitor may change follows from their role on this workspace.
+  const accountMode = appConfig.auth.enabled;
+  const role = shared.data?.role ?? null;
+  const redirectTo = shared.data?.redirectTo ?? null;
+
   // Editing a shared workspace requires an account (password-protected or
   // not). Where account auth is off entirely (self-hosted/legacy) there is no
   // login to demand, so the previous link-based editing is kept.
   const editingAllowed = auth.status === 'signed-in' || auth.status === 'disabled';
+  const canEditTranscript = editingAllowed && (!accountMode || role === 'editor');
+
+  // The owner opening their own link belongs in their workspace, not the
+  // public view.
+  useEffect(() => {
+    if (redirectTo) window.location.replace(redirectTo);
+  }, [redirectTo]);
+
+  // The share API refuses anonymous reads; once a session exists, retry.
+  const needsSignIn =
+    !redirectTo && shared.error instanceof ApiError && shared.error.code === 'auth_required';
+  useEffect(() => {
+    if (needsSignIn && auth.status === 'signed-in') void shared.refetch();
+  }, [needsSignIn, auth.status, shared]);
 
   const [signInOpen, setSignInOpen] = useState(false);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
@@ -153,6 +174,10 @@ function SharePage() {
     return <FullScreenSkeleton label="Loading shared workspace…" />;
   }
 
+  if (needsSignIn) {
+    return <ShareSignInGate signedIn={auth.status === 'signed-in'} />;
+  }
+
   if (shared.isError) {
     return (
       <ErrorScreen
@@ -204,7 +229,11 @@ function SharePage() {
             </Link>
           </header>
           <div className="mt-8">
-            <ShareStatusBar editable={editingAllowed} onSignIn={() => setSignInOpen(true)} />
+            <ShareStatusBar
+              editable={canEditTranscript}
+              transcriptOnly={accountMode && canEditTranscript}
+              onSignIn={() => setSignInOpen(true)}
+            />
           </div>
           <div className="mt-8">
             <JobProgress job={job} />
@@ -227,6 +256,8 @@ function SharePage() {
         aiEnabled={appConfig.aiEnabled}
         aiTemplates={appConfig.aiTemplates}
         shareToken={token}
+        readOnly={accountMode && !canEditTranscript}
+        transcriptOnlyEdit={accountMode && canEditTranscript}
         structuredMinutesStale={structuredMinutesStale}
         structuredMinutesLoading={generateMinutes.isPending}
         structuredMinutesError={generateMinutes.error?.message ?? null}
@@ -234,7 +265,13 @@ function SharePage() {
         notes={job.notes ?? []}
         onSaveNotes={handleSaveNotes}
         noteAuthor={auth.status === 'signed-in' ? auth.user.email : null}
-        banner={<ShareStatusBar editable={editingAllowed} onSignIn={() => setSignInOpen(true)} />}
+        banner={
+          <ShareStatusBar
+            editable={canEditTranscript}
+            transcriptOnly={accountMode && canEditTranscript}
+            onSignIn={() => setSignInOpen(true)}
+          />
+        }
       />
       <SignInModal isOpen={signInOpen} onClose={() => setSignInOpen(false)} />
     </>
@@ -242,7 +279,27 @@ function SharePage() {
 }
 
 /** How much of the workspace is available to the visitor. */
-function ShareStatusBar({ editable, onSignIn }: { editable: boolean; onSignIn: () => void }) {
+function ShareStatusBar({
+  editable,
+  transcriptOnly,
+  onSignIn,
+}: {
+  editable: boolean;
+  /** Account mode: editors correct words only; the rest stays with the owner. */
+  transcriptOnly: boolean;
+  onSignIn: () => void;
+}) {
+  const title = editable
+    ? transcriptOnly
+      ? 'You can correct this transcript'
+      : 'You can edit this workspace'
+    : 'Read-only';
+  const detail = editable
+    ? transcriptOnly
+      ? 'Your corrections save here. Titles, speakers, notes and AI minutes stay with the owner.'
+      : 'Your changes save to this shared workspace.'
+    : 'Ask the workspace owner to add you as an editor.';
+
   return (
     <div
       className={cn(
@@ -264,20 +321,14 @@ function ShareStatusBar({ editable, onSignIn }: { editable: boolean; onSignIn: (
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white">
-            {editable ? 'You can edit this workspace' : 'Read-only — sign in to edit'}
-          </p>
-          <p className="text-xs leading-relaxed text-desk-400">
-            {editable
-              ? 'Your changes save to this shared workspace.'
-              : 'Anyone with this link can view. Sign in for free to make changes.'}
-          </p>
+          <p className="text-sm font-medium text-white">{title}</p>
+          <p className="text-xs leading-relaxed text-desk-400">{detail}</p>
         </div>
       </div>
       {!editable && (
         <Button size="sm" onClick={onSignIn}>
           <UserRound className="size-3.5" aria-hidden />
-          Sign in to edit
+          Sign in
         </Button>
       )}
     </div>
@@ -373,5 +424,48 @@ function SignInModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
         oauthRedirectTo={typeof window !== 'undefined' ? window.location.href : undefined}
       />
     </Modal>
+  );
+}
+
+/** Account mode: the share API only answers signed-in visitors, so this gate
+ * replaces the workspace until a session exists. */
+function ShareSignInGate({ signedIn }: { signedIn: boolean }) {
+  return (
+    <div className="min-h-dvh bg-desk-900 text-white">
+      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
+        <header className="flex items-center justify-between">
+          <Logo />
+          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
+            Home
+          </Link>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center py-12 text-center fade-up">
+          {signedIn ? (
+            <>
+              <h1 className="font-display text-3xl font-medium tracking-tight">Just a moment…</h1>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+                Checking your access to this shared workspace.
+              </p>
+            </>
+          ) : (
+            <div className="w-full max-w-sm">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-desk-800 text-desk-300 ring-1 ring-desk-line">
+                <UserRound className="size-7" aria-hidden />
+              </span>
+              <h1 className="mt-6 font-display text-3xl font-medium tracking-tight">
+                Sign in to view
+              </h1>
+              <p className="mx-auto mb-8 mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+                Shared workspaces are private to their viewers. Sign in — or create a free account —
+                with the email this link was shared with.
+              </p>
+              <AuthForm
+                oauthRedirectTo={typeof window !== 'undefined' ? window.location.href : undefined}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

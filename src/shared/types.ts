@@ -133,6 +133,9 @@ export type Job = {
   shareEnabled?: boolean;
   /** True when the share link is gated behind a password (public views only). */
   shareRequiresPassword?: boolean;
+  /** Account emails allowed to edit this workspace through its share link
+   * (transcript only). Present on owner reads; stripped from share reads. */
+  editors?: string[];
   error: JobError | null;
   createdAt: string;
   updatedAt: string;

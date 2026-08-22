@@ -1,15 +1,17 @@
 import { config, supabaseMode } from './config';
 import { authenticate, secureEquals, SYSTEM_USER, tryAuthenticate, type AuthUser } from './auth';
 import { sharePasswordMatches, type StoredJob } from './jobs';
-import { verifySharePassword } from './supabaseStore';
+import { isShareEditor, verifySharePassword } from './supabaseStore';
 import { apiError } from './http';
 
 /**
  * Gates a shared-workspace write.
  *
  * Supabase mode: share rows are resolved anonymously (the row may belong to
- * any account), so the gate is a signed-in account plus the share token and
- * its password — verified against the row's stored hash in-database. The
+ * any account), so the gate is a signed-in account whose email the owner put
+ * on the job's edit list, plus the share token and its password — verified
+ * against the row's stored hash in-database. Editing is transcript-only by
+ * policy; this function only answers "may this request write at all". The
  * signed-in-owner bypass is intentionally not available here; owners edit
  * through their /api/jobs routes.
  *
@@ -44,6 +46,16 @@ export async function requireShareWrite(
     const auth = await authenticate(request);
     if (auth instanceof Response) return auth;
     user = auth;
+
+    // Only accounts on the owner's edit list may write. Checked before the
+    // password so non-editors can't burn password-verify attempts.
+    if (!(await isShareEditor(job.id, user.email))) {
+      return apiError(
+        403,
+        'not_an_editor',
+        'Only people added to this workspace\u2019s edit list can change it.',
+      );
+    }
   }
 
   // Supabase mode: the password (if any) is checked against the DB row.

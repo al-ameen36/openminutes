@@ -33,6 +33,7 @@ import { Route as ApiJobsJobIdStructuredMinutesRouteImport } from './routes/api/
 import { Route as ApiShareTokenStructuredMinutesRouteImport } from './routes/api/share/$token/structured-minutes'
 import { Route as ApiShareTokenVerifyRouteImport } from './routes/api/share/$token/verify'
 import { Route as ApiJobsJobIdPartsPartIdRouteImport } from './routes/api/jobs/$jobId/parts/$partId'
+import { Route as ApiJobsJobIdShareEditorsRouteImport } from './routes/api/jobs/$jobId/share/editors'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -156,6 +157,12 @@ const ApiJobsJobIdPartsPartIdRoute = ApiJobsJobIdPartsPartIdRouteImport.update({
   path: '/$partId',
   getParentRoute: () => ApiJobsJobIdPartsRoute,
 } as any)
+const ApiJobsJobIdShareEditorsRoute =
+  ApiJobsJobIdShareEditorsRouteImport.update({
+    id: '/editors',
+    path: '/editors',
+    getParentRoute: () => ApiJobsJobIdShareRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -177,11 +184,12 @@ export interface FileRoutesByFullPath {
   '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
-  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
+  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRouteWithChildren
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
   '/api/share/$token/structured-minutes': typeof ApiShareTokenStructuredMinutesRoute
   '/api/share/$token/verify': typeof ApiShareTokenVerifyRoute
   '/api/jobs/$jobId/parts/$partId': typeof ApiJobsJobIdPartsPartIdRoute
+  '/api/jobs/$jobId/share/editors': typeof ApiJobsJobIdShareEditorsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -203,11 +211,12 @@ export interface FileRoutesByTo {
   '/api/jobs': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
-  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
+  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRouteWithChildren
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
   '/api/share/$token/structured-minutes': typeof ApiShareTokenStructuredMinutesRoute
   '/api/share/$token/verify': typeof ApiShareTokenVerifyRoute
   '/api/jobs/$jobId/parts/$partId': typeof ApiJobsJobIdPartsPartIdRoute
+  '/api/jobs/$jobId/share/editors': typeof ApiJobsJobIdShareEditorsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -230,11 +239,12 @@ export interface FileRoutesById {
   '/api/jobs/': typeof ApiJobsIndexRoute
   '/api/jobs/$jobId/parts': typeof ApiJobsJobIdPartsRouteWithChildren
   '/api/jobs/$jobId/retry': typeof ApiJobsJobIdRetryRoute
-  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRoute
+  '/api/jobs/$jobId/share': typeof ApiJobsJobIdShareRouteWithChildren
   '/api/jobs/$jobId/structured-minutes': typeof ApiJobsJobIdStructuredMinutesRoute
   '/api/share/$token/structured-minutes': typeof ApiShareTokenStructuredMinutesRoute
   '/api/share/$token/verify': typeof ApiShareTokenVerifyRoute
   '/api/jobs/$jobId/parts/$partId': typeof ApiJobsJobIdPartsPartIdRoute
+  '/api/jobs/$jobId/share/editors': typeof ApiJobsJobIdShareEditorsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -263,6 +273,7 @@ export interface FileRouteTypes {
     | '/api/share/$token/structured-minutes'
     | '/api/share/$token/verify'
     | '/api/jobs/$jobId/parts/$partId'
+    | '/api/jobs/$jobId/share/editors'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -289,6 +300,7 @@ export interface FileRouteTypes {
     | '/api/share/$token/structured-minutes'
     | '/api/share/$token/verify'
     | '/api/jobs/$jobId/parts/$partId'
+    | '/api/jobs/$jobId/share/editors'
   id:
     | '__root__'
     | '/'
@@ -315,6 +327,7 @@ export interface FileRouteTypes {
     | '/api/share/$token/structured-minutes'
     | '/api/share/$token/verify'
     | '/api/jobs/$jobId/parts/$partId'
+    | '/api/jobs/$jobId/share/editors'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -504,6 +517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJobsJobIdPartsPartIdRouteImport
       parentRoute: typeof ApiJobsJobIdPartsRoute
     }
+    '/api/jobs/$jobId/share/editors': {
+      id: '/api/jobs/$jobId/share/editors'
+      path: '/editors'
+      fullPath: '/api/jobs/$jobId/share/editors'
+      preLoaderRoute: typeof ApiJobsJobIdShareEditorsRouteImport
+      parentRoute: typeof ApiJobsJobIdShareRoute
+    }
   }
 }
 
@@ -534,17 +554,28 @@ const ApiJobsJobIdPartsRouteChildren: ApiJobsJobIdPartsRouteChildren = {
 const ApiJobsJobIdPartsRouteWithChildren =
   ApiJobsJobIdPartsRoute._addFileChildren(ApiJobsJobIdPartsRouteChildren)
 
+interface ApiJobsJobIdShareRouteChildren {
+  ApiJobsJobIdShareEditorsRoute: typeof ApiJobsJobIdShareEditorsRoute
+}
+
+const ApiJobsJobIdShareRouteChildren: ApiJobsJobIdShareRouteChildren = {
+  ApiJobsJobIdShareEditorsRoute: ApiJobsJobIdShareEditorsRoute,
+}
+
+const ApiJobsJobIdShareRouteWithChildren =
+  ApiJobsJobIdShareRoute._addFileChildren(ApiJobsJobIdShareRouteChildren)
+
 interface ApiJobsJobIdRouteChildren {
   ApiJobsJobIdPartsRoute: typeof ApiJobsJobIdPartsRouteWithChildren
   ApiJobsJobIdRetryRoute: typeof ApiJobsJobIdRetryRoute
-  ApiJobsJobIdShareRoute: typeof ApiJobsJobIdShareRoute
+  ApiJobsJobIdShareRoute: typeof ApiJobsJobIdShareRouteWithChildren
   ApiJobsJobIdStructuredMinutesRoute: typeof ApiJobsJobIdStructuredMinutesRoute
 }
 
 const ApiJobsJobIdRouteChildren: ApiJobsJobIdRouteChildren = {
   ApiJobsJobIdPartsRoute: ApiJobsJobIdPartsRouteWithChildren,
   ApiJobsJobIdRetryRoute: ApiJobsJobIdRetryRoute,
-  ApiJobsJobIdShareRoute: ApiJobsJobIdShareRoute,
+  ApiJobsJobIdShareRoute: ApiJobsJobIdShareRouteWithChildren,
   ApiJobsJobIdStructuredMinutesRoute: ApiJobsJobIdStructuredMinutesRoute,
 }
 

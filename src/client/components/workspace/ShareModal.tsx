@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Link2, Loader2, Shield, X } from 'lucide-react';
+import { Check, Copy, Link2, Loader2, Shield, UserRoundPlus, X } from 'lucide-react';
 
 import type { Job } from '~/shared/types';
-import { setShareConfig } from '~/client/lib/api';
+import { setShareConfig, setShareEditors } from '~/client/lib/api';
 import { cn } from '~/client/lib/format';
 import { copyText } from '~/client/lib/browser';
 import { Button } from '~/client/components/ui/Button';
+
+const MAX_EDITORS = 50;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ShareModal({
   isOpen,
@@ -32,13 +35,23 @@ export function ShareModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Editor list (account mode): whole-list replace on save, mirroring how the
+  // server stores it.
+  const [editors, setEditors] = useState<string[]>(job.editors ?? []);
+  const [editorDraft, setEditorDraft] = useState('');
+  const [editorsError, setEditorsError] = useState<string | null>(null);
+  const [savingEditors, setSavingEditors] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
     setEnabled(sharing);
     setPassword('');
     setCopied(false);
     setError(null);
-  }, [isOpen, sharing]);
+    setEditors(job.editors ?? []);
+    setEditorDraft('');
+    setEditorsError(null);
+  }, [isOpen, sharing, job.editors]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,6 +110,48 @@ export function ShareModal({
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const addEditor = () => {
+    const email = editorDraft.trim().toLowerCase();
+    setEditorsError(null);
+    if (!EMAIL_PATTERN.test(email)) {
+      setEditorsError('Enter a valid email address.');
+      return;
+    }
+    if (editors.includes(email)) {
+      setEditorsError('That person is already on the list.');
+      return;
+    }
+    if (editors.length >= MAX_EDITORS) {
+      setEditorsError(`Up to ${MAX_EDITORS} editors per workspace.`);
+      return;
+    }
+    const next = [...editors, email];
+    setEditors(next);
+    setEditorDraft('');
+    void saveEditors(next);
+  };
+
+  const removeEditor = (email: string) => {
+    setEditorsError(null);
+    const next = editors.filter((e) => e !== email);
+    setEditors(next);
+    void saveEditors(next);
+  };
+
+  const saveEditors = async (next: string[]) => {
+    setSavingEditors(true);
+    setEditorsError(null);
+    try {
+      const result = await setShareEditors(job.id, next);
+      setEditors(result.editors);
+      onChanged();
+    } catch (err) {
+      setEditorsError(err instanceof Error ? err.message : 'Could not update editors.');
+    } finally {
+      setSavingEditors(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
@@ -120,10 +175,10 @@ export function ShareModal({
                 Share this workspace
               </h3>
               <p className="text-sm leading-relaxed text-desk-400">
-                Anyone with the link can view the minutes. Add a password so only people who know it
-                can edit.
+                Anyone with the link can view. Add a password so only people who know it can open
+                it.
                 {authEnabled &&
-                  ' Editing always requires a free account, even when no password is set.'}
+                  ' Viewing and editing always require a free account — the owner is never locked out.'}
               </p>
             </div>
           </div>
@@ -196,6 +251,73 @@ export function ShareModal({
                 </Button>
               </div>
 
+              {enabled && shareUrl && authEnabled && (
+                <div className="space-y-2 pt-1">
+                  <label
+                    className="block text-xs font-medium text-desk-400"
+                    htmlFor="share-editor-email"
+                  >
+                    Editors — they can correct the transcript with a free account (up to{' '}
+                    {MAX_EDITORS})
+                  </label>
+                  {editors.length > 0 && (
+                    <ul className="flex flex-wrap gap-1.5" aria-label="Current editors">
+                      {editors.map((email) => (
+                        <li
+                          key={email}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-desk-line bg-white/5 py-1 pl-3 pr-1 text-xs text-white"
+                        >
+                          <span className="truncate">{email}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeEditor(email)}
+                            disabled={savingEditors}
+                            aria-label={`Remove editor ${email}`}
+                            className="grid size-5 shrink-0 place-items-center rounded-full text-desk-400 transition-colors hover:bg-berry-500/10 hover:text-berry-400 disabled:opacity-40"
+                          >
+                            <X className="size-3" aria-hidden />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="share-editor-email"
+                      type="email"
+                      value={editorDraft}
+                      onChange={(e) => setEditorDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (!savingEditors) addEditor();
+                        }
+                      }}
+                      placeholder="name@example.com"
+                      disabled={savingEditors || editors.length >= MAX_EDITORS}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-desk-line bg-ink-950 px-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60 disabled:opacity-50"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      loading={savingEditors}
+                      onClick={addEditor}
+                      disabled={editors.length >= MAX_EDITORS}
+                    >
+                      {!savingEditors && <UserRoundPlus className="size-4" aria-hidden />}
+                      Add
+                    </Button>
+                  </div>
+                  {editorsError && (
+                    <p className="text-xs text-berry-400" role="alert">
+                      {editorsError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2 pt-1">
                 <label className="block text-xs font-medium text-desk-400" htmlFor="share-password">
                   Edit password {hasPassword ? '(set)' : '(optional)'}
@@ -232,8 +354,9 @@ export function ShareModal({
                   </Button>
                 ) : (
                   <p className="text-xs text-desk-500">
-                    No password set — the link can be edited by{' '}
-                    {authEnabled ? 'any signed-in user' : 'anyone who has it'}.
+                    {authEnabled
+                      ? 'No password set — anyone signed in with the link can view; only editors above can correct.'
+                      : 'No password set — the link can be edited by anyone who has it.'}
                   </p>
                 )}
               </div>

@@ -55,6 +55,7 @@ export function WorkspaceView({
   structuredMinutesError = null,
   onGenerateStructured,
   readOnly = false,
+  transcriptOnlyEdit = false,
   shareToken,
   authEnabled = false,
   tab: controlledTab,
@@ -90,6 +91,9 @@ export function WorkspaceView({
   onGenerateStructured?: () => void;
   /** Read-only rendering (shared link without edit permission). */
   readOnly?: boolean;
+  /** Shared-link editor in account mode: transcript corrections are allowed
+   * while title, speakers, notes and AI minutes stay read-only (owner-only). */
+  transcriptOnlyEdit?: boolean;
   /** When present, AI minutes are generated through the shared-workspace API. */
   shareToken?: string;
   /** Account auth (Supabase) on: drives the share-modal copy about editing. */
@@ -228,7 +232,7 @@ export function WorkspaceView({
             onSave={onRenameTitle}
             placeholder={minutes.title}
             error={renameError}
-            readOnly={readOnly}
+            readOnly={readOnly || transcriptOnlyEdit}
           />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -348,7 +352,7 @@ export function WorkspaceView({
                   <EditableSpeakerName
                     name={speakerDisplayName(p.label, job.speakerNames, p.name)}
                     onSave={(name) => onRenameSpeaker(p.label, name)}
-                    readOnly={readOnly}
+                    readOnly={readOnly || transcriptOnlyEdit}
                   />
                   <span className="text-xs text-desk-500">{p.label}</span>
                 </span>
@@ -397,14 +401,16 @@ export function WorkspaceView({
               minutes={minutes}
               speakerNames={job.speakerNames}
               onGoToTranscript={goToTranscript}
-              aiEnabled={aiEnabled && !readOnly}
+              aiEnabled={aiEnabled && !readOnly && !transcriptOnlyEdit}
               aiTemplates={aiTemplates}
               jobId={job.id}
               shareToken={shareToken}
               structuredMinutesStale={structuredMinutesStale}
               structuredMinutesLoading={structuredMinutesLoading}
               structuredMinutesError={structuredMinutesError}
-              onGenerateStructured={onGenerateStructured}
+              onGenerateStructured={
+                readOnly || transcriptOnlyEdit ? undefined : onGenerateStructured
+              }
             />
           </div>
         ) : (
@@ -415,8 +421,8 @@ export function WorkspaceView({
               onCorrectWords={onCorrectWords}
               downloadTitle={job.title ?? minutes.title}
               speakerNames={job.speakerNames}
-              onRenameSpeaker={onRenameSpeaker}
-              readOnly={readOnly}
+              onRenameSpeaker={transcriptOnlyEdit ? undefined : onRenameSpeaker}
+              readOnly={readOnly && !transcriptOnlyEdit}
               transcriptEdits={job.transcriptEdits}
               notes={notes}
               onSaveNotes={readOnly ? undefined : onSaveNotes}

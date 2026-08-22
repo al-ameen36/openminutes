@@ -61,7 +61,10 @@ export function TranscriptView({
   onCorrectWords: (covered: CoveredWord[], text: string) => void;
   downloadTitle?: string;
   speakerNames: Record<string, string>;
-  onRenameSpeaker: (label: string, name: string) => void;
+  /** Renames a speaker label; omitted for share visitors — renaming stays
+   * owner-only even when transcript corrections are allowed. */
+  onRenameSpeaker?: (label: string, name: string) => void;
+  /** Read-only rendering (share visitors without edit access). */
   readOnly?: boolean;
   /** Who changed the transcript and when, newest first. */
   transcriptEdits?: TranscriptEdit[];
@@ -423,8 +426,8 @@ export function TranscriptView({
                     {p.speaker ? (
                       <EditableSpeakerName
                         name={speakerNameOf(p.speaker)}
-                        onSave={(name) => onRenameSpeaker(p.speaker!, name)}
-                        readOnly={readOnly}
+                        onSave={(name) => onRenameSpeaker?.(p.speaker!, name)}
+                        readOnly={readOnly || !onRenameSpeaker}
                       />
                     ) : (
                       'Speaker 1'
@@ -440,7 +443,7 @@ export function TranscriptView({
                 <NoteCard
                   key={note.id}
                   note={note}
-                  readOnly={readOnly}
+                  readOnly={readOnly || !onSaveNotes}
                   editing={editingNoteId === note.id}
                   draft={editingNoteText}
                   onStartEdit={() => {

@@ -921,5 +921,7 @@ export function toPublicJob(job: StoredJob, options: PublicJobOptions = {}): Pub
     audios: job.audios.map((part) => toPublicPart(part)),
     shareEnabled: job.shareEnabled ?? job.shareToken !== null,
     shareRequiresPassword: job.shareRequiresPassword ?? job.sharePasswordHash !== null,
+    // The edit list is owner-facing: share consumers never see who can edit.
+    ...(options.hideEditorEmails ? {} : { editors: job.editors ?? [] }),
   };
 }

@@ -522,15 +522,36 @@ function shareHeaders(shareToken: string): Record<string, string> {
 
 export type SharedJobResponse = {
   /** Null when the link is password-protected and the password hasn't been
-   * unlocked for this session. */
+   * unlocked for this session, or when the signed-in visitor owns the
+   * workspace (see redirectTo). */
   job: Job | null;
   requiresPassword: boolean;
+  /** Account mode only: whether this viewer may edit the transcript. */
+  role?: 'viewer' | 'editor';
+  /** Set when the visitor is the owner; they should use their own workspace. */
+  redirectTo?: string;
 };
 
 export async function getSharedJob(shareToken: string): Promise<SharedJobResponse> {
   return jsonRequest<SharedJobResponse>(`/api/share/${encodeURIComponent(shareToken)}`, {
     headers: shareHeaders(shareToken),
   });
+}
+
+/** Replaces a workspace's whole editor list. The modal always sends the full
+ * final list, so removals need no delete endpoint. */
+export async function setShareEditors(
+  jobId: string,
+  editors: string[],
+): Promise<{ editors: string[] }> {
+  return jsonRequest<{ editors: string[] }>(
+    `/api/jobs/${encodeURIComponent(jobId)}/share/editors`,
+    {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ editors }),
+    },
+  );
 }
 
 /** Confirms a share password and remembers it for the session. */
