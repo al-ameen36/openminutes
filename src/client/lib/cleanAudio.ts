@@ -115,6 +115,40 @@ export const CLEAN_AUDIO_FORMATS: {
   },
 ];
 
+/** Inputs for building one cleaning/transcode invocation. */
+export interface FfmpegArgsInput {
+  inName: string;
+  outName: string;
+  format: (typeof CLEAN_AUDIO_FORMATS)[number];
+  /** Cleaning strength 0..1 (clamped). */
+  strength?: number;
+  /** Lossy bitrate in kbps (clamped to 8..256, default 24); ignored for WAV. */
+  bitrateKbps?: number;
+}
+
+/** The single ffmpeg invocation that cleans and re-encodes a recording.
+ * Exported for unit tests: this string list IS the audio-quality contract. */
+export function buildFfmpegArgs(input: FfmpegArgsInput): string[] {
+  const args = [
+    '-i',
+    input.inName,
+    '-af',
+    denoiseFilters(input.strength ?? 0.5),
+    '-ar',
+    '16000',
+    '-ac',
+    '1',
+    '-c:a',
+    input.format.codec,
+  ];
+  if (input.format.lossy) {
+    const kbps = Math.max(8, Math.min(256, Math.round(input.bitrateKbps ?? 24)));
+    args.push('-b:a', `${kbps}k`);
+  }
+  args.push(input.outName);
+  return args;
+}
+
 type DownloadProgress = { loaded: number; total: number | null };
 
 let ffmpegPromise: Promise<import('@ffmpeg/ffmpeg').FFmpeg> | null = null;
@@ -291,23 +325,15 @@ export async function cleanAudioFile(
     // Re-encode the cleaned audio instead of keeping raw WAV so uploads stay
     // tiny — a 40-minute meeting at 24 kbps drops from ~77 MB to ~7 MB. The
     // caller picks the format and bitrate; WAV ignores the bitrate (lossless).
-    const args = [
-      '-i',
-      inName,
-      '-af',
-      denoiseFilters(options.strength ?? 0.5),
-      '-ar',
-      '16000',
-      '-ac',
-      '1',
-      '-c:a',
-      format.codec,
-    ];
-    if (format.lossy) {
-      args.push('-b:a', `${Math.max(8, Math.min(256, Math.round(options.bitrateKbps ?? 24)))}k`);
-    }
-    args.push(outName);
-    await ffmpeg.exec(args);
+    await ffmpeg.exec(
+      buildFfmpegArgs({
+        inName,
+        outName,
+        format,
+        strength: options.strength,
+        bitrateKbps: options.bitrateKbps,
+      }),
+    );
     signal?.throwIfAborted();
     const data = await ffmpeg.readFile(outName);
     return new File([data as BlobPart], outName, { type: format.mime });
