@@ -55,6 +55,39 @@ function toLlmError(err: unknown): Error {
 
 type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
+/** Best-effort extraction of a JSON object from model output: strips code
+ * fences and surrounding prose, then parses. Returns null when nothing
+ * object-shaped survives — models drift, and a raw SyntaxError here would
+ * surface as an opaque 500 after the user already paid credits. */
+function extractJsonObject(content: string): Record<string, unknown> | null {
+  const cleaned = content
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  const jsonText =
+    start !== -1 && end !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+
+  try {
+    const parsed: unknown = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+interface RawMinutes {
+  date?: { text: string; certainty?: 'exact' | 'approximate' } | null;
+  participants?: { label: string; name?: string | null }[];
+  discussionPoints?: { text?: string; speaker?: string | null; quote?: string }[];
+  decisions?: { text?: string; speaker?: string | null; quote?: string }[];
+  actionItems?: { task?: string; owner?: string | null; speaker?: string | null; quote?: string }[];
+  conclusions?: { text?: string; speaker?: string | null; quote?: string }[];
+}
+
 /**
  * Renders a transcript as plain text with resolved speaker labels, e.g.
  * "S1: Good morning…" — the shape the template refers to as the source truth.
@@ -130,7 +163,7 @@ export async function generateMinutes(input: {
 
 function findParagraphRefId(
   quote: string | undefined,
-  text: string,
+  text: string | undefined,
   paragraphs: Paragraph[],
 ): number | null {
   const target = (quote || text || '').toLowerCase().trim();
@@ -236,70 +269,54 @@ Return ONLY a valid JSON object matching this structure (no markdown formatting,
 
   if (!content) throw new Error('The minutes service returned an empty result. Please try again.');
 
-  const cleaned = content
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim();
+  const rawParsed = extractJsonObject(content);
+  if (!rawParsed) {
+    console.error('[llm] structured minutes: model returned unparseable output');
+    throw new Error('The minutes service returned an unreadable result. Please try again.');
+  }
 
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  const jsonText =
-    start !== -1 && end !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+  const minutes = rawParsed as RawMinutes;
 
-  const rawParsed: {
-    date?: { text: string; certainty?: 'exact' | 'approximate' } | null;
-    participants?: { label: string; name?: string | null }[];
-    discussionPoints?: { text: string; speaker?: string | null; quote?: string }[];
-    decisions?: { text: string; speaker?: string | null; quote?: string }[];
-    actionItems?: {
-      task: string;
-      owner?: string | null;
-      speaker?: string | null;
-      quote?: string;
-    }[];
-    conclusions?: { text: string; speaker?: string | null; quote?: string }[];
-  } = JSON.parse(jsonText);
-
-  const discussionPoints: Point[] = (rawParsed.discussionPoints ?? []).map((item, i) => ({
+  const discussionPoints: Point[] = (minutes.discussionPoints ?? []).map((item, i) => ({
     id: `point-${i}`,
-    text: item.text,
+    text: item.text ?? '',
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.text, paragraphs),
   }));
 
-  const decisions: Point[] = (rawParsed.decisions ?? []).map((item, i) => ({
+  const decisions: Point[] = (minutes.decisions ?? []).map((item, i) => ({
     id: `dec-${i}`,
-    text: item.text,
+    text: item.text ?? '',
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.text, paragraphs),
   }));
 
-  const actionItems: ActionItem[] = (rawParsed.actionItems ?? []).map((item, i) => ({
+  const actionItems: ActionItem[] = (minutes.actionItems ?? []).map((item, i) => ({
     id: `action-${i}`,
-    task: item.task,
+    task: item.task ?? '',
     owner: item.owner ?? null,
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.task, paragraphs),
   }));
 
-  const conclusions: Point[] = (rawParsed.conclusions ?? []).map((item, i) => ({
+  const conclusions: Point[] = (minutes.conclusions ?? []).map((item, i) => ({
     id: `conc-${i}`,
-    text: item.text,
+    text: item.text ?? '',
     speaker: item.speaker ?? null,
     refId: findParagraphRefId(item.quote, item.text, paragraphs),
   }));
 
-  const participants = (rawParsed.participants ?? []).map((p) => ({
+  const participants = (minutes.participants ?? []).map((p) => ({
     label: p.label || 'S1',
     name: p.name ?? null,
   }));
 
   return {
     title: input.title,
-    date: rawParsed.date
+    date: minutes.date
       ? {
-          text: rawParsed.date.text,
-          certainty: rawParsed.date.certainty ?? 'exact',
+          text: minutes.date.text ?? '',
+          certainty: minutes.date.certainty ?? 'exact',
         }
       : null,
     durationMs: input.transcript.durationMs,

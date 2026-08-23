@@ -1,10 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildMessages, transcriptToText } from './llm';
 import type { Transcript } from '~/shared/types';
 
-vi.mock('./config', () => ({
-  config: { openai: { apiKey: '', baseUrl: '', model: '' } },
+const hoisted = vi.hoisted(() => ({
+  config: { openai: { apiKey: '', baseUrl: '', model: 'test-model' } },
+  createCompletion: vi.fn(),
+}));
+
+vi.mock('./config', () => ({ config: hoisted.config }));
+
+vi.mock('openai', () => ({
+  default: class {
+    chat = { completions: { create: hoisted.createCompletion } };
+    static APIError = class extends Error {};
+    static APIConnectionError = class extends Error {};
+  },
 }));
 
 const transcript: Transcript = {
@@ -61,5 +72,108 @@ describe('generateStructuredMinutes', () => {
         speakerNames: {},
       }),
     ).rejects.toThrow(AiUnconfiguredError);
+  });
+});
+
+describe('generateStructuredMinutes output handling', () => {
+  beforeEach(() => {
+    hoisted.config.openai.apiKey = 'test-key';
+    hoisted.createCompletion.mockReset();
+  });
+
+  const generate = async () => {
+    const { generateStructuredMinutes } = await import('./llm');
+    return generateStructuredMinutes({ title: 'Weekly sync', transcript, speakerNames: {} });
+  };
+
+  it('maps a clean JSON response into structured minutes', async () => {
+    hoisted.createCompletion.mockResolvedValue({
+      model: 'test-model',
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              date: { text: '2026-01-03' },
+              participants: [{ label: 'S1', name: 'Ada' }],
+              discussionPoints: [{ text: 'Budget review', speaker: 'S1', quote: 'Morning all.' }],
+              decisions: [],
+              actionItems: [{ task: 'Draft minutes', owner: 'Ada' }],
+              conclusions: [{ text: 'Wrapped on time' }],
+            }),
+          },
+        },
+      ],
+    });
+
+    const minutes = await generate();
+    expect(minutes.date).toEqual({ text: '2026-01-03', certainty: 'exact' });
+    expect(minutes.participants).toEqual([{ label: 'S1', name: 'Ada' }]);
+    expect(minutes.discussionPoints[0]).toMatchObject({ text: 'Budget review', speaker: 'S1' });
+    expect(minutes.actionItems).toEqual([
+      {
+        id: 'action-0',
+        task: 'Draft minutes',
+        owner: 'Ada',
+        speaker: null,
+        refId: null,
+      },
+    ]);
+    expect(minutes.conclusions[0].text).toBe('Wrapped on time');
+  });
+
+  it('unwraps fenced or prose-wrapped JSON from the model', async () => {
+    hoisted.createCompletion.mockResolvedValue({
+      model: 'test-model',
+      choices: [
+        {
+          message: {
+            content:
+              'Here are the minutes:\n```json\n{"discussionPoints": [{"text": "Kickoff"}]}\n```\nLet me know.',
+          },
+        },
+      ],
+    });
+
+    const minutes = await generate();
+    expect(minutes.discussionPoints.map((p) => p.text)).toEqual(['Kickoff']);
+  });
+
+  it('degrades missing sections and sparse items to empty strings and arrays', async () => {
+    hoisted.createCompletion.mockResolvedValue({
+      model: 'test-model',
+      choices: [
+        {
+          message: { content: '{"participants": [], "discussionPoints": [{}]}' },
+        },
+      ],
+    });
+
+    const minutes = await generate();
+    expect(minutes.decisions).toEqual([]);
+    expect(minutes.conclusions).toEqual([]);
+    expect(minutes.discussionPoints).toEqual([
+      { id: 'point-0', text: '', speaker: null, refId: null },
+    ]);
+  });
+
+  it('throws the friendly unreadable-result error instead of a SyntaxError', async () => {
+    hoisted.createCompletion.mockResolvedValue({
+      model: 'test-model',
+      choices: [{ message: { content: 'the meeting went well, no json today' } }],
+    });
+
+    await expect(generate()).rejects.toThrow(
+      'The minutes service returned an unreadable result. Please try again.',
+    );
+  });
+
+  it('refuses JSON that parses to null or an array', async () => {
+    for (const content of ['null', '[1, 2, 3]']) {
+      hoisted.createCompletion.mockResolvedValue({
+        model: 'test-model',
+        choices: [{ message: { content } }],
+      });
+      await expect(generate()).rejects.toThrow('unreadable result');
+    }
   });
 });
