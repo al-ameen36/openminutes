@@ -42,7 +42,7 @@ jobs:
       - uses: Infisical/secrets-action@v1.0.16
         with:
           method: oidc
-          domain: https://us.infisical.com
+          domain: https://eu.infisical.com
           identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
