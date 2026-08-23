@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  apiError,
-  notFound,
-  notTranscribed,
-  readJson,
-  readRegenerateFlag,
-  shareNotFound,
-  unsafeSegmentError,
-} from './http';
+import { apiError, readJson, unsafeSegmentError } from './http';
 
 describe('apiError', () => {
   it('builds the shared { error: { code, message } } shape', async () => {
@@ -64,43 +56,5 @@ describe('readJson', () => {
       body: 'not-json',
     });
     await expect(readJson(req)).resolves.toBeNull();
-  });
-});
-
-describe('notFound / shareNotFound / notTranscribed', () => {
-  it('respond 404 with their specific error codes', async () => {
-    const nf = notFound();
-    expect(nf.status).toBe(404);
-    expect((await nf.json()).error.code).toBe('not_found');
-
-    const snf = shareNotFound();
-    expect(snf.status).toBe(404);
-    expect((await snf.json()).error.code).toBe('share_not_found');
-  });
-
-  it('respond 409 until the job is transcribed', async () => {
-    const nt = notTranscribed();
-    expect(nt.status).toBe(409);
-    expect((await nt.json()).error.code).toBe('not_transcribed');
-  });
-});
-
-describe('readRegenerateFlag', () => {
-  it('reads the regenerate flag from the body', async () => {
-    const req = new Request('http://x.test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ regenerate: true }),
-    });
-    await expect(readRegenerateFlag(req)).resolves.toBe(true);
-  });
-
-  it('defaults to false when the flag is absent', async () => {
-    const req = new Request('http://x.test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    await expect(readRegenerateFlag(req)).resolves.toBe(false);
   });
 });

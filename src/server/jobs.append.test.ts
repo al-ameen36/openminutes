@@ -392,3 +392,103 @@ describe('appendJobParts re-transcription', () => {
     expect(job?.error?.retryable).toBe(true);
   });
 });
+
+describe('runJob failure transitions', () => {
+  function onePart(id: string, filename: string, filePath: string) {
+    return {
+      ownerId: null,
+      id,
+      parts: [
+        {
+          id: `${id}-part`,
+          filename,
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath,
+        },
+      ],
+    };
+  }
+
+  it('marks a provider crash mid-transcription as failed but retryable', async () => {
+    // The account must not be charged for work that never produced minutes,
+    // and a flaky provider failure must stay retryable so the owner can
+    // re-run from the UI.
+    transcribe.mockRejectedValue(new Error('socket hang up'));
+
+    const created = jobs.createJob(onePart('job-crash', 'crash.wav', OPUS_FIXTURE));
+    await jobs.runJob(created.id);
+
+    const job = await jobs.getJobForUser(created.id, null);
+    expect(job?.status).toBe('failed');
+    expect(job?.error?.code).toBe('transcription_failed');
+    expect(job?.error?.retryable).toBe(true);
+    expect(jobs.canRetry(job!)).toBe(true);
+    expect(debitUsage).not.toHaveBeenCalled();
+    expect(job?.transcript).toBeNull();
+  });
+
+  it('marks vanished audio as invalid and permanently non-retryable', async () => {
+    // A cold start can lose a staged part; retrying can never bring the
+    // recording back, so the error must tell the owner to re-upload instead
+    // of offering a retry button that always fails.
+    const created = jobs.createJob(onePart('job-gone', 'gone.wav', ''));
+    await jobs.runJob(created.id);
+
+    const job = await jobs.getJobForUser(created.id, null);
+    expect(job?.status).toBe('failed');
+    expect(job?.error?.code).toBe('invalid_audio');
+    expect(job?.error?.retryable).toBe(false);
+    expect(jobs.canRetry(job!)).toBe(false);
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it('cleans up the merged temp file when transcription fails after merging', async () => {
+    const partA = await writePart('fail-a.wav', 1, 1000);
+    const partB = await writePart('fail-b.wav', 1, 2000);
+
+    // Write a real file at the merge target so the cleanup assertion proves
+    // something: the finally-block unlinked an artifact that existed.
+    mergeParts.mockImplementation(async (_parts, outputPath: string) => {
+      await writeFile(outputPath, Buffer.from('merged bytes'));
+    });
+    transcribe.mockRejectedValue(new Error('provider exploded'));
+
+    const created = jobs.createJob({
+      ownerId: null,
+      id: 'job-failmerge',
+      parts: [
+        {
+          id: 'fm-a',
+          filename: 'a.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 0,
+          autoOffset: true,
+          filePath: partA,
+        },
+        {
+          id: 'fm-b',
+          filename: 'b.wav',
+          size: 0,
+          mimeType: 'audio/wav',
+          durationMs: null,
+          startOffsetMs: 1000,
+          autoOffset: false,
+          filePath: partB,
+        },
+      ],
+    });
+    await jobs.runJob(created.id);
+
+    const job = await jobs.getJobForUser(created.id, null);
+    expect(job?.status).toBe('failed');
+    expect(mergeParts).toHaveBeenCalledTimes(1);
+    const mergedPath = join(dir, 'audio', 'job-failmerge', 'merged.wav');
+    expect(existsSync(mergedPath)).toBe(false);
+  });
+});

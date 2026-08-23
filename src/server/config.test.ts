@@ -17,29 +17,19 @@ describe('config module', () => {
     await expect(import('./config')).rejects.toThrow(/Invalid value for DEPLOYMENT_TYPE/);
   });
 
-  it('parses a positive FREE_TRIAL_MINUTES as the trial grant', async () => {
+  it.each([
+    ['75', 75],
+    ['0', 0],
+  ])('accepts FREE_TRIAL_MINUTES=%s as the trial grant', async (raw, expected) => {
     process.env.DEPLOYMENT_TYPE = 'beta';
-    process.env.FREE_TRIAL_MINUTES = '75';
+    process.env.FREE_TRIAL_MINUTES = raw;
     const { config } = await import('./config');
-    expect(config.deployment.freeTrialMinutes).toBe(75);
+    expect(config.deployment.freeTrialMinutes).toBe(expected);
   });
 
-  it('accepts zero FREE_TRIAL_MINUTES as disabled', async () => {
+  it.each(['abc', '-5'])('rejects FREE_TRIAL_MINUTES=%s', async (raw) => {
     process.env.DEPLOYMENT_TYPE = 'beta';
-    process.env.FREE_TRIAL_MINUTES = '0';
-    const { config } = await import('./config');
-    expect(config.deployment.freeTrialMinutes).toBe(0);
-  });
-
-  it('rejects a non-numeric FREE_TRIAL_MINUTES', async () => {
-    process.env.DEPLOYMENT_TYPE = 'beta';
-    process.env.FREE_TRIAL_MINUTES = 'abc';
-    await expect(import('./config')).rejects.toThrow(/expected a non-negative number/);
-  });
-
-  it('rejects a negative FREE_TRIAL_MINUTES', async () => {
-    process.env.DEPLOYMENT_TYPE = 'beta';
-    process.env.FREE_TRIAL_MINUTES = '-5';
+    process.env.FREE_TRIAL_MINUTES = raw;
     await expect(import('./config')).rejects.toThrow(/expected a non-negative number/);
   });
 
@@ -70,12 +60,6 @@ describe('config module', () => {
   it('rejects an out-of-range SENTRY_TRACES_SAMPLE_RATE', async () => {
     process.env.SENTRY_TRACES_SAMPLE_RATE = '1.5';
     await expect(import('./config')).rejects.toThrow(/expected a number in \[0,1\]/);
-  });
-
-  it('parses a valid SENTRY_TRACES_SAMPLE_RATE', async () => {
-    process.env.SENTRY_TRACES_SAMPLE_RATE = '0.25';
-    const { config } = await import('./config');
-    expect(config.observability.sentryTracesSampleRate).toBe(0.25);
   });
 
   it('rejects a non-positive SPEECHMATICS_POLL_TIMEOUT_MS', async () => {

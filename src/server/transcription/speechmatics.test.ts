@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { normaliseSegments } from './speechmatics';
+
+const { smFetch } = vi.hoisted(() => ({ smFetch: vi.fn() }));
+
+vi.mock('undici', () => ({
+  fetch: smFetch,
+  Agent: class {},
+}));
 
 type Result = {
   type?: string;
@@ -74,5 +81,117 @@ describe('normaliseSegments', () => {
   it('drops empty results', () => {
     const out = normaliseSegments([]);
     expect(out).toEqual([]);
+  });
+});
+
+describe('SpeechmaticsService.transcribe lifecycle', () => {
+  const BASE = 'https://eu1.asr.api.speechmatics.com/v2';
+
+  beforeEach(() => {
+    smFetch.mockReset();
+    vi.stubEnv('SPEECHMATICS_API_KEY', 'test-key');
+    vi.stubEnv('SPEECHMATICS_POLL_TIMEOUT_MS', '5000');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  function jsonResponse(status: number, body: unknown) {
+    return { ok: status >= 200 && status < 300, status, json: async () => body };
+  }
+
+  async function loadService() {
+    const { SpeechmaticsService } = await import('./speechmatics');
+    return new SpeechmaticsService();
+  }
+
+  it('throws TranscriptionUnavailableError without an API key, before any request', async () => {
+    vi.stubEnv('SPEECHMATICS_API_KEY', '');
+    const service = await loadService();
+    await expect(
+      service.transcribe({ filePath: '/tmp/x.wav', filename: 'x.wav', mimeType: 'audio/wav' }),
+    ).rejects.toMatchObject({ name: 'TranscriptionUnavailableError' });
+    expect(smFetch).not.toHaveBeenCalled();
+  });
+
+  it('submits the audio as multipart and returns the normalised transcript', async () => {
+    smFetch
+      .mockResolvedValueOnce(jsonResponse(201, { id: 'sm-1' }))
+      .mockResolvedValueOnce(jsonResponse(200, { job: { status: 'done' } }))
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          metadata: { transcription_config: { language: 'en' } },
+          results: [word('Hello', 'S1'), punct('.', { is_eos: true })],
+        }),
+      );
+
+    const service = await loadService();
+    const out = await service.transcribe({
+      filePath: '/tmp/meeting.wav',
+      filename: 'meeting.wav',
+      mimeType: 'audio/wav',
+    });
+
+    const [submitUrl, submitInit] = smFetch.mock.calls[0];
+    expect(submitUrl).toBe(`${BASE}/jobs`);
+    expect(submitInit.headers.Authorization).toBe('Bearer test-key');
+    expect(String(submitInit.headers['Content-Type'])).toContain('multipart/form-data');
+
+    expect(out.language).toBe('en');
+    expect(out.source).toBe('speechmatics');
+    expect(out.segments[0].text).toBe('Hello.');
+  });
+
+  it('marks a submit rejection (5xx) as a retryable provider failure', async () => {
+    smFetch.mockResolvedValueOnce(jsonResponse(500, {}));
+    const service = await loadService();
+    await expect(
+      service.transcribe({ filePath: '/tmp/x.wav', filename: 'x.wav', mimeType: 'audio/wav' }),
+    ).rejects.toMatchObject({ code: 'speechmatics_reject', retryable: true });
+  });
+
+  it('treats an auth rejection (401) as unavailable rather than retryable', async () => {
+    smFetch.mockResolvedValueOnce(jsonResponse(401, {}));
+    const service = await loadService();
+    await expect(
+      service.transcribe({ filePath: '/tmp/x.wav', filename: 'x.wav', mimeType: 'audio/wav' }),
+    ).rejects.toMatchObject({
+      name: 'TranscriptionUnavailableError',
+      retryable: false,
+    });
+  });
+
+  it('fails with speechmatics_rejected when the provider rejects the audio', async () => {
+    smFetch
+      .mockResolvedValueOnce(jsonResponse(201, { id: 'sm-2' }))
+      .mockResolvedValueOnce(jsonResponse(200, { job: { status: 'rejected' } }));
+    const service = await loadService();
+    await expect(
+      service.transcribe({ filePath: '/tmp/x.wav', filename: 'x.wav', mimeType: 'audio/wav' }),
+    ).rejects.toMatchObject({ code: 'speechmatics_rejected' });
+  });
+
+  it('cancels the remote job and times out when polling exceeds the deadline', async () => {
+    vi.stubEnv('SPEECHMATICS_POLL_TIMEOUT_MS', '1');
+    smFetch
+      .mockResolvedValueOnce(jsonResponse(201, { id: 'sm-3' }))
+      .mockResolvedValue(jsonResponse(200, { job: { status: 'running' } }));
+
+    const service = await loadService();
+    await expect(
+      service.transcribe({
+        filePath: '/tmp/long.wav',
+        filename: 'long.wav',
+        mimeType: 'audio/wav',
+      }),
+    ).rejects.toMatchObject({ code: 'speechmatics_timeout' });
+
+    const [cancelUrl, cancelInit] = smFetch.mock.calls.at(-1)!;
+    expect(cancelUrl).toBe(`${BASE}/jobs/sm-3?force=true`);
+    expect(cancelInit.method).toBe('DELETE');
+    // The timeout must not be retried by runJob's semantics.
+    expect(smFetch.mock.calls.filter(([u]) => String(u).endsWith('/jobs'))).toHaveLength(1);
   });
 });

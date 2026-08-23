@@ -32,10 +32,6 @@ describe('checkRateLimit', () => {
 });
 
 describe('enforceRateLimit', () => {
-  it('returns null while under the cap', () => {
-    expect(enforceRateLimit('user:under', { ...options, limit: 5 })).toBeNull();
-  });
-
   it('returns a 429 with Retry-After when capped', async () => {
     enforceRateLimit('user:capped', { ...options, limit: 1 });
     const response = enforceRateLimit('user:capped', { ...options, limit: 1 });

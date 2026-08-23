@@ -143,7 +143,9 @@ function finalizeRestored(restored: StoredJob): StoredJob {
   return job;
 }
 
-async function sweepAll(): Promise<void> {
+/** Expires TTL-aged jobs, prunes their durable rows/objects, and reclaims
+ * orphaned staging files. Exported for unit tests. */
+export async function sweepAll(): Promise<void> {
   // Expired jobs are dropped from the working set in both modes so the Map
   // (and the retained audio files) stay bounded. In local mode the prune is
   // also persisted; Supabase rows are pruned from the table here too, and the
