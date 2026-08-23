@@ -16,3 +16,5 @@ supabase/.temp/
 scripts/*
 # ...but the ffmpeg bundling step must exist on every build (CI, Vercel)
 !scripts/copy-ffmpeg.mjs
+# ...and the e2e entrypoint package.json points at
+!scripts/e2e.mjs
