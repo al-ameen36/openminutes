@@ -45,18 +45,27 @@ test('share editors: grant and revoke transcript edit access', async ({ browser 
 
   // Client-side validation fires before any request.
   const editorInput = page.locator('#share-editor-email');
+  const addButton = page.getByRole('button', { name: 'Add', exact: true });
   await editorInput.fill('not-an-email');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await addButton.click();
   await expect(page.getByText('Enter a valid email address.')).toBeVisible();
 
+  // The chips render optimistically, so wait for the save round-trip to settle
+  // cleanly before trusting the list.
+  const editorsSaved = async () => {
+    await expect(addButton).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  };
+
   await editorInput.fill(editorEmail);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await addButton.click();
   const chips = page.getByRole('list', { name: 'Current editors' });
   await expect(chips.getByText(editorEmail)).toBeVisible({ timeout: 30_000 });
+  await editorsSaved();
 
   // A duplicate is refused instead of silently saved twice.
   await editorInput.fill(editorEmail);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await addButton.click();
   await expect(page.getByText('That person is already on the list.')).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -74,6 +83,7 @@ test('share editors: grant and revoke transcript edit access', async ({ browser 
   await page.getByTitle('Share this workspace').click();
   await chips.getByRole('button', { name: `Remove editor ${editorEmail}` }).click();
   await expect(chips.getByText(editorEmail)).toHaveCount(0, { timeout: 30_000 });
+  await editorsSaved();
   await page.keyboard.press('Escape');
 
   await editorPage.reload();

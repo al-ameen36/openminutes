@@ -56,7 +56,7 @@ export function ShareModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
+      if (e.key === 'Escape' && !saving && !savingEditors) onClose();
     };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
@@ -64,7 +64,7 @@ export function ShareModal({
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
     };
-  }, [isOpen, saving, onClose]);
+  }, [isOpen, saving, savingEditors, onClose]);
 
   const shareUrl = useMemo(
     () => (shareToken ? `${window.location.origin}/share/${shareToken}` : null),
@@ -128,17 +128,17 @@ export function ShareModal({
     const next = [...editors, email];
     setEditors(next);
     setEditorDraft('');
-    void saveEditors(next);
+    void saveEditors(editors, next);
   };
 
   const removeEditor = (email: string) => {
     setEditorsError(null);
     const next = editors.filter((e) => e !== email);
     setEditors(next);
-    void saveEditors(next);
+    void saveEditors(editors, next);
   };
 
-  const saveEditors = async (next: string[]) => {
+  const saveEditors = async (previous: string[], next: string[]) => {
     setSavingEditors(true);
     setEditorsError(null);
     try {
@@ -146,6 +146,9 @@ export function ShareModal({
       setEditors(result.editors);
       onChanged();
     } catch (err) {
+      // Roll back the optimistic update so the chips never show access that
+      // the server did not grant.
+      setEditors(previous);
       setEditorsError(err instanceof Error ? err.message : 'Could not update editors.');
     } finally {
       setSavingEditors(false);
@@ -156,7 +159,7 @@ export function ShareModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-desk-950/80 backdrop-blur-sm"
-        onClick={() => !saving && onClose()}
+        onClick={() => !(saving || savingEditors) && onClose()}
         aria-hidden
       />
       <div
@@ -185,7 +188,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={saving}
+            disabled={saving || savingEditors}
             className="grid size-8 shrink-0 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
             aria-label="Close share dialog"
           >
@@ -381,7 +384,12 @@ export function ShareModal({
         </div>
 
         <div className="mt-6 flex items-center justify-end gap-3">
-          <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={saving || savingEditors}
+            onClick={onClose}
+          >
             Close
           </Button>
         </div>
