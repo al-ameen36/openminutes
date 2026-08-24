@@ -7,6 +7,7 @@ import { useAiMinutes } from './minutes/useAiMinutes';
 import { AiDraftsSection, TemplateSheet } from './minutes/AiDraftsSection';
 import type { AiTemplateState } from './minutes/useAiMinutes';
 import { Section, PointRow } from './minutes/Section';
+import { Card } from '~/client/components/ui/Card';
 
 export function MinutesView({
   minutes,
@@ -111,16 +112,18 @@ export function MinutesView({
 
           {minutes.actionItems.length > 0 && (
             <Section eyebrow="Action items">
-              <ul className="divide-y divide-desk-line rounded-xl border border-desk-line bg-white/[0.03]">
+              <Card variant="outlined" padding="none" className="divide-y divide-outline">
                 {minutes.actionItems.map((item) => (
                   <li key={item.id} className="group flex items-start gap-3 px-5 py-4">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-honey-400/50 text-honey-300">
+                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-tertiary/50 text-tertiary">
                       <SquareCheck className="size-3.5" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] leading-relaxed text-white">{item.task}</p>
+                      <p className="text-body-medium leading-relaxed text-on-surface">
+                        {item.task}
+                      </p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-0.5 text-xs text-desk-400">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-surface-container px-2.5 py-0.5 text-xs text-label-tertiary">
                           <CornerDownRight className="size-3" aria-hidden />
                           {item.owner ?? 'No owner identified'}
                         </span>
@@ -128,7 +131,7 @@ export function MinutesView({
                           <button
                             type="button"
                             onClick={() => onGoToTranscript(item.refId!)}
-                            className="text-xs text-honey-300 underline decoration-honey-400/40 underline-offset-2 transition-colors hover:text-honey-400"
+                            className="text-xs text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:text-primary/80"
                           >
                             In transcript
                           </button>
@@ -137,7 +140,7 @@ export function MinutesView({
                     </div>
                   </li>
                 ))}
-              </ul>
+              </Card>
             </Section>
           )}
 
