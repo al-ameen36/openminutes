@@ -3,28 +3,36 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '~/client/lib/format';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost';
-  size?: 'sm' | 'md' | 'lg';
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'destructive';
+  size?: 'compact' | 'default' | 'large';
   loading?: boolean;
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', loading, disabled, children, ...props }, ref) => (
+  (
+    { className, variant = 'primary', size = 'default', loading, disabled, children, ...props },
+    ref,
+  ) => (
     <button
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-150',
+        'inline-flex items-center justify-center gap-2 font-medium transition-all',
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' && 'h-8 px-3 text-sm',
-        size === 'md' && 'h-10 px-5 text-sm',
-        size === 'lg' && 'h-12 px-7 text-base',
+        'touch-target',
+        size === 'compact' && 'h-8 px-3 text-label-small',
+        size === 'default' && 'h-10 px-4 text-label-large',
+        size === 'large' && 'h-12 px-6 text-body-medium',
         variant === 'primary' &&
-          'bg-honey-400 text-ink-950 hover:bg-honey-300 active:scale-[0.98] shadow-glow',
+          'bg-primary text-on-primary hover:bg-primary/90 active:scale-[0.98] elev-2',
         variant === 'secondary' &&
-          'border border-desk-line bg-white/5 text-white hover:bg-white/10 active:scale-[0.98]',
-        variant === 'ghost' && 'text-ink-500 hover:bg-ink-950/5 hover:text-ink-950',
+          'bg-surface-container-high text-on-surface border border-outline hover:bg-surface-container-highest active:scale-[0.98]',
+        variant === 'tertiary' &&
+          'text-on-surface hover:bg-surface-container-high active:scale-[0.98]',
+        variant === 'destructive' &&
+          'bg-error text-on-error hover:bg-error/90 active:scale-[0.98] elev-2',
+        'rounded-btn',
         className,
       )}
       {...props}

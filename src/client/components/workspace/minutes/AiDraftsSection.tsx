@@ -73,7 +73,7 @@ export function TemplateMenu({
       {tplOpen && (
         <div
           role="menu"
-          className="absolute left-0 top-11 z-30 w-72 rounded-2xl border border-desk-line bg-desk-800 p-1.5 shadow-raise"
+          className="absolute left-0 top-11 z-30 w-72 rounded-xl border border-desk-line bg-desk-800 p-1.5 shadow-raise"
         >
           {aiTemplates.map((id) => {
             const tpl = MINUTES_TEMPLATES.find((t) => t.id === id);
@@ -146,7 +146,7 @@ export function AiDraftsSection({
         return (
           <div
             key={template}
-            className="overflow-hidden rounded-2xl border border-desk-line bg-white/[0.03]"
+            className="overflow-hidden rounded-xl border border-desk-line bg-white/[0.03]"
           >
             <div className="flex items-center justify-between border-b border-desk-line px-4 py-2.5">
               <span className="text-xs font-medium text-desk-400">AI draft · {label}</span>

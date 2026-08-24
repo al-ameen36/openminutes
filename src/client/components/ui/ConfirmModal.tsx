@@ -38,7 +38,7 @@ export function ConfirmModal({
       </div>
 
       <div className="mt-6 flex items-center justify-end gap-3">
-        <Button type="button" variant="ghost" disabled={isLoading} onClick={onClose}>
+        <Button type="button" variant="tertiary" disabled={isLoading} onClick={onClose}>
           Cancel
         </Button>
         <Button

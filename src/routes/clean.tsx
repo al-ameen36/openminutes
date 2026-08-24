@@ -441,8 +441,8 @@ function CleanPage() {
                         </div>
                         <div className="mt-3 flex justify-end">
                           <Button
-                            size="sm"
-                            variant="ghost"
+                            size="compact"
+                            variant="tertiary"
                             onClick={() => abortRef.current?.abort()}
                             aria-label="Cancel cleaning"
                           >
@@ -494,7 +494,7 @@ function CleanPage() {
                         {cleaned ? (
                           <>
                             <Button
-                              size="lg"
+                              size="large"
                               onClick={() => transcribe(cleaned)}
                               disabled={uploading}
                               data-tour="clean-transcribe"
@@ -506,13 +506,13 @@ function CleanPage() {
                               )}
                               {uploading ? 'Uploading…' : 'Transcribe cleaned audio'}
                             </Button>
-                            <Button size="lg" onClick={download} data-tour="clean-download">
+                            <Button size="large" onClick={download} data-tour="clean-download">
                               <Download className="size-4" aria-hidden />
                               Download
                             </Button>
                             <Button
-                              size="lg"
-                              variant="ghost"
+                              size="large"
+                              variant="tertiary"
                               onClick={() => {
                                 setFile(null);
                                 setCleaned(null);
@@ -524,7 +524,7 @@ function CleanPage() {
                         ) : (
                           <>
                             <Button
-                              size="lg"
+                              size="large"
                               onClick={start}
                               className="flex-1 py-2"
                               data-tour="clean-submit"
@@ -533,8 +533,8 @@ function CleanPage() {
                               Clean audio
                             </Button>
                             <Button
-                              size="lg"
-                              variant="ghost"
+                              size="large"
+                              variant="tertiary"
                               onClick={() => transcribe(file)}
                               disabled={uploading}
                             >
@@ -545,7 +545,7 @@ function CleanPage() {
                               )}
                               {uploading ? 'Uploading…' : 'Transcribe as-is'}
                             </Button>
-                            <Button size="lg" variant="ghost" onClick={() => setFile(null)}>
+                            <Button size="large" variant="tertiary" onClick={() => setFile(null)}>
                               Choose a different recording
                             </Button>
                           </>

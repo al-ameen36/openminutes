@@ -332,7 +332,7 @@ function ShareStatusBar({
         </div>
       </div>
       {!editable && (
-        <Button size="sm" onClick={onSignIn}>
+        <Button size="compact" onClick={onSignIn}>
           <UserRound className="size-3.5" aria-hidden />
           Sign in
         </Button>

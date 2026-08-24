@@ -265,8 +265,8 @@ export function PartPicker({
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
-                  size="lg"
-                  variant="ghost"
+                  size="large"
+                  variant="tertiary"
                   onClick={() => inputRef.current?.click()}
                   disabled={uploading}
                   aria-label="Add another recording"
@@ -275,7 +275,7 @@ export function PartPicker({
                   Add another
                 </Button>
                 {onCancel && (
-                  <Button size="lg" variant="ghost" onClick={onCancel} disabled={uploading}>
+                  <Button size="large" variant="tertiary" onClick={onCancel} disabled={uploading}>
                     Cancel
                   </Button>
                 )}
@@ -307,7 +307,7 @@ export function PartPicker({
 
               {!uploading && (
                 <Button
-                  size="lg"
+                  size="large"
                   onClick={start}
                   className="flex-1 py-2"
                   disabled={parts.length === 0}

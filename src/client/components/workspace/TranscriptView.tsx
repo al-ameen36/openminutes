@@ -268,7 +268,7 @@ export function TranscriptView({
       onMouseUp={readOnly ? undefined : syncMenu}
       onKeyUp={readOnly ? undefined : syncMenu}
     >
-      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
+      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search
@@ -282,7 +282,7 @@ export function TranscriptView({
               placeholder="Search the transcript…"
               aria-label="Search the transcript"
               data-tour="transcript-search"
-              className="h-10 w-full rounded-full border border-desk-line bg-desk-800 pl-9 pr-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
+              className="h-10 w-full rounded-input border border-desk-line bg-desk-800 pl-9 pr-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
             />
           </div>
           {query && (
@@ -390,7 +390,7 @@ export function TranscriptView({
       </div>
 
       {transcript.segments.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
+        <div className="rounded-xl border border-dashed border-desk-line px-6 py-12 text-center">
           <p className="font-display text-xl font-medium text-white">No speech detected</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
             Transcription returned an empty transcript for this recording. The audio may have
@@ -418,7 +418,7 @@ export function TranscriptView({
               )}
               <article
                 id={`para-${p.id}`}
-                className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
+                className={cn('rounded-xl transition-shadow', isFocused && 'shadow-glow')}
               >
                 <div data-tour="transcript-speaker" className="mb-1.5 flex items-center gap-3">
                   <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>

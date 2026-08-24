@@ -111,7 +111,7 @@ export function MinutesView({
 
           {minutes.actionItems.length > 0 && (
             <Section eyebrow="Action items">
-              <ul className="divide-y divide-desk-line rounded-2xl border border-desk-line bg-white/[0.03]">
+              <ul className="divide-y divide-desk-line rounded-xl border border-desk-line bg-white/[0.03]">
                 {minutes.actionItems.map((item) => (
                   <li key={item.id} className="group flex items-start gap-3 px-5 py-4">
                     <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-honey-400/50 text-honey-300">
@@ -160,7 +160,7 @@ export function MinutesView({
       )}
 
       {!anyContent && !aiEnabled && (
-        <div className="rounded-2xl border border-dashed border-desk-line px-6 py-12 text-center">
+        <div className="rounded-xl border border-dashed border-desk-line px-6 py-12 text-center">
           <p className="font-display text-xl font-medium text-white">No structured content found</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
             This recording didn't contain anything we could confidently turn into decisions, action

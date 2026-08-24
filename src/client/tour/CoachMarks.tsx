@@ -221,20 +221,20 @@ export function CoachMarks({
           <p className="mt-2 text-sm leading-relaxed text-desk-400">{step.body}</p>
 
           <div className="mt-5 flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={finish}>
+            <Button type="button" variant="tertiary" size="compact" onClick={finish}>
               Skip
             </Button>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="compact"
                 onClick={back}
                 disabled={index === 0}
               >
                 Back
               </Button>
-              <Button type="button" size="sm" onClick={next}>
+              <Button type="button" size="compact" onClick={next}>
                 {last ? 'Done' : 'Next'}
               </Button>
             </div>

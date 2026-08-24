@@ -73,7 +73,7 @@ export function UserMenu({ email, avatarUrl, signedIn }: UserMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-11 z-50 w-60 overflow-hidden rounded-2xl border border-desk-line bg-desk-800 shadow-xl shadow-black/40"
+          className="absolute right-0 top-11 z-50 w-60 overflow-hidden rounded-xl border border-desk-line bg-desk-800 shadow-xl shadow-black/40"
         >
           {signedIn ? (
             <>

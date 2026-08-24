@@ -98,7 +98,13 @@ export function AuthForm({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-desk-line bg-white/[0.03] p-6">
-      <Button type="button" variant="secondary" size="lg" className="w-full" onClick={handleGoogle}>
+      <Button
+        type="button"
+        variant="secondary"
+        size="large"
+        className="w-full"
+        onClick={handleGoogle}
+      >
         <GoogleMark />
         Continue with Google
       </Button>
@@ -160,7 +166,7 @@ export function AuthForm({
           </p>
         )}
 
-        <Button type="submit" size="lg" loading={status === 'working'} className="w-full">
+        <Button type="submit" size="large" loading={status === 'working'} className="w-full">
           {mode === 'sign-in' ? 'Sign in' : 'Create account'}
         </Button>
       </form>

@@ -41,7 +41,7 @@ export function ErrorScreen({
           <div className="mt-8 flex items-center gap-3">
             {onRetry ? (
               <>
-                <Button size="lg" onClick={onRetry} loading={retrying}>
+                <Button size="large" onClick={onRetry} loading={retrying}>
                   {!retrying && <RefreshCcw className="size-4" aria-hidden />}
                   {retryLabel}
                 </Button>

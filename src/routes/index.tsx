@@ -245,7 +245,7 @@ function RecordingItem({ job }: { job: JobSummary }) {
   };
 
   return (
-    <div className="group relative flex items-center justify-between rounded-2xl border border-desk-line bg-white/[0.03] p-1.5 transition-colors hover:border-honey-400/40 hover:bg-white/5">
+    <div className="group relative flex items-center justify-between rounded-lg border border-desk-line bg-white/[0.03] p-1.5 transition-colors hover:border-honey-400/40 hover:bg-white/5">
       <Link
         to="/workspace/$jobId"
         params={{ jobId: job.id }}

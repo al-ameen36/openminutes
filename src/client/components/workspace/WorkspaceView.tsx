@@ -154,7 +154,11 @@ export function WorkspaceView({
         label: `${minutes.participants.length} speaker${minutes.participants.length === 1 ? '' : 's'}`,
       });
     const lang = languageLabel(job.transcript?.language ?? null);
-    if (lang) items.push({ icon: <AudioLines className="size-3.5" aria-hidden />, label: lang });
+    if (lang)
+      items.push({
+        icon: <AudioLines className="size-3.5" aria-hidden />,
+        label: lang,
+      });
     return items;
   }, [job, minutes]);
 
@@ -273,7 +277,7 @@ export function WorkspaceView({
                     style={sort.dragStyle(audio.id, i) ?? undefined}
                     title={onReorderPart ? 'Drag to reorder' : undefined}
                     className={cn(
-                      'flex touch-none flex-wrap items-center gap-3 rounded-2xl border border-desk-line bg-white/[0.03] px-4 py-3',
+                      'flex touch-none flex-wrap items-center gap-3 rounded-lg border border-desk-line bg-white/[0.03] px-4 py-3',
                       onReorderPart && !reorderingParts && 'cursor-grab active:cursor-grabbing',
                       sort.dragId === audio.id && 'shadow-raise',
                     )}
