@@ -32,9 +32,12 @@ import { EditableTitle } from '~/client/components/ui/EditableTitle';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
 import { MinutesView } from '~/client/components/workspace/MinutesView';
 import { TranscriptView } from '~/client/components/workspace/TranscriptView';
-import { ShareModal } from '~/client/components/workspace/ShareModal';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 import { CreditsBadge } from '~/client/components/ui/CreditsBadge';
+import { Card, CardContent, CardActions } from '~/client/components/ui/Card';
+import { Button } from '~/client/components/ui/Button';
+import { Sheet } from '~/client/components/ui/Sheet';
+import { ShareModalContent } from './ShareModalContent';
 
 export type Tab = 'minutes' | 'transcript';
 
@@ -89,43 +92,24 @@ export function WorkspaceView({
   structuredMinutesLoading?: boolean;
   structuredMinutesError?: string | null;
   onGenerateStructured?: () => void;
-  /** Read-only rendering (shared link without edit permission). */
   readOnly?: boolean;
-  /** Shared-link editor in account mode: transcript corrections are allowed
-   * while title, speakers, notes and AI minutes stay read-only (owner-only). */
   transcriptOnlyEdit?: boolean;
-  /** When present, AI minutes are generated through the shared-workspace API. */
   shareToken?: string;
-  /** Account auth (Supabase) on: drives the share-modal copy about editing. */
   authEnabled?: boolean;
-  /** Controlled active tab; defaults to internal state when omitted. */
   tab?: Tab;
   onTabChange?: (tab: Tab) => void;
-  /** Owner-only: called after share settings change so the job can be refetched. */
   onShareConfigChanged?: () => void;
-  /** Optional strip rendered between the header and the workspace content. */
   banner?: React.ReactNode;
-  /** Shows the "?" replay button in the header when provided. */
   onReplayTour?: () => void;
-  /** Owner-only: opens the "add recording" flow that extends the meeting. */
   onAddRecording?: () => void;
-  /** Owner-only: removes a meeting audio part (shown per part when provided). */
   onDeletePart?: (partId: string) => void;
-  /** The audio part currently being removed, to disable its button. */
   deletingPartId?: string | null;
-  /** Owner-only: moves a part to a new start time (later parts shift along). */
   onRetimePart?: (partId: string, startOffsetMs: number) => void;
-  /** The audio part currently being moved, to disable its editor. */
   retimingPartId?: string | null;
-  /** Owner-only: rearranges the recordings into a new timeline order. */
   onReorderPart?: (orderedIds: string[]) => void;
-  /** True while the reorder request is in flight. */
   reorderingParts?: boolean;
-  /** User-added annotations pinned after transcript paragraphs. */
   notes?: TranscriptNote[];
-  /** Persists the full note list; omitted (or readOnly) hides note editing. */
   onSaveNotes?: (notes: TranscriptNote[]) => void;
-  /** Account email attributed to new notes; null in guest/legacy mode. */
   noteAuthor?: string | null;
 }) {
   const [internalTab, setInternalTab] = useState<Tab>('minutes');
@@ -194,7 +178,7 @@ export function WorkspaceView({
                 data-tour="workspace-share"
                 onClick={() => setShowShare(true)}
                 title="Share this workspace"
-                className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-leaf-500/40 hover:bg-leaf-500/10 hover:text-leaf-400"
+                className="touch-target grid place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-leaf-500/40 hover:bg-leaf-500/10 hover:text-leaf-400"
               >
                 <Link2 className="size-4" aria-hidden />
               </button>
@@ -204,15 +188,16 @@ export function WorkspaceView({
                 type="button"
                 onClick={() => setShowConfirmDelete(true)}
                 title="Delete workspace"
-                className="grid size-9 place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-berry-500/40 hover:bg-berry-500/10 hover:text-berry-400"
+                className="touch-target grid place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-berry-500/40 hover:bg-berry-500/10 hover:text-berry-400"
               >
                 <Trash2 className="size-4" aria-hidden />
               </button>
             )}
             <Link
               to="/"
-              className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+              className="inline-flex items-center gap-2 rounded-full border border-outline bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high"
             >
+              <Plus className="size-4 mr-2" aria-hidden />
               New recording
             </Link>
           </div>
@@ -277,66 +262,73 @@ export function WorkspaceView({
                     style={sort.dragStyle(audio.id, i) ?? undefined}
                     title={onReorderPart ? 'Drag to reorder' : undefined}
                     className={cn(
-                      'flex touch-none flex-wrap items-center gap-3 rounded-lg border border-desk-line bg-white/[0.03] px-4 py-3',
                       onReorderPart && !reorderingParts && 'cursor-grab active:cursor-grabbing',
                       sort.dragId === audio.id && 'shadow-raise',
                     )}
                   >
-                    {onReorderPart && (
-                      <span aria-hidden className="shrink-0 text-desk-500">
-                        <GripVertical className="size-4" aria-hidden />
-                      </span>
-                    )}
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-desk-400">
-                      <FileAudio className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-white">{audio.filename}</p>
-                      <p className="mt-0.5 text-xs tabular-nums text-desk-500">
-                        {audio.durationMs != null ? formatMs(audio.durationMs) : '—'}
-                        {audio.durationMs != null && <> · ends {formatMs(endMs)}</>}
-                      </p>
-                    </div>
-                    {onRetimePart && (
-                      <div className="flex items-center gap-2" data-tour="workspace-retime">
-                        <PartStartEditor
-                          valueMs={audio.startOffsetMs}
-                          minMs={prevEnd}
-                          disabled={retimingPartId === audio.id}
-                          onCommit={(ms) => onRetimePart(audio.id, ms)}
-                        />
-                      </div>
-                    )}
-                    {onDeletePart && (
-                      <button
-                        type="button"
-                        onClick={() => onDeletePart(audio.id)}
-                        disabled={
-                          deletingPartId === audio.id ||
-                          retimingPartId === audio.id ||
-                          reorderingParts
-                        }
-                        aria-label={`Remove ${audio.filename}`}
-                        title="Remove this audio (re-transcribes the meeting)"
-                        className="grid size-8 shrink-0 place-items-center rounded-full text-desk-500 transition-colors hover:bg-berry-500/10 hover:text-berry-400 disabled:opacity-40"
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </button>
-                    )}
+                    <Card variant="outlined" padding="sm" className="w-full">
+                      <CardContent className="flex touch-none flex-wrap items-center gap-3">
+                        {onReorderPart && (
+                          <span aria-hidden className="shrink-0 text-desk-500">
+                            <GripVertical className="size-4" aria-hidden />
+                          </span>
+                        )}
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-desk-400">
+                          <FileAudio className="size-4" aria-hidden />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-white">
+                            {audio.filename}
+                          </p>
+                          <p className="mt-0.5 text-xs tabular-nums text-desk-500">
+                            {audio.durationMs != null ? formatMs(audio.durationMs) : '—'}
+                            {audio.durationMs != null && <> · ends {formatMs(endMs)}</>}
+                          </p>
+                        </div>
+                        {onRetimePart && (
+                          <div className="flex items-center gap-2" data-tour="workspace-retime">
+                            <PartStartEditor
+                              valueMs={audio.startOffsetMs}
+                              minMs={prevEnd}
+                              disabled={retimingPartId === audio.id}
+                              onCommit={(ms) => onRetimePart(audio.id, ms)}
+                            />
+                          </div>
+                        )}
+                        <CardActions align="end">
+                          {onDeletePart && (
+                            <Button
+                              variant="tertiary"
+                              size="compact"
+                              onClick={() => onDeletePart(audio.id)}
+                              disabled={
+                                deletingPartId === audio.id ||
+                                retimingPartId === audio.id ||
+                                reorderingParts
+                              }
+                              aria-label={`Remove ${audio.filename}`}
+                              title="Remove this audio (re-transcribes the meeting)"
+                            >
+                              <Trash2 className="size-4" aria-hidden />
+                            </Button>
+                          )}
+                        </CardActions>
+                      </CardContent>
+                    </Card>
                   </li>
                 );
               })}
             </ul>
             {onAddRecording && (
-              <button
-                type="button"
-                data-tour="workspace-add-recording"
+              <Button
+                variant="tertiary"
+                className="mt-3 w-full sm:w-auto"
                 onClick={onAddRecording}
-                className="mt-3 inline-flex items-center gap-2 rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+                data-tour="workspace-add-recording"
               >
-                <Plus className="size-4" aria-hidden />
+                <Plus className="size-4 mr-2" aria-hidden />
                 Add another recording
-              </button>
+              </Button>
             )}
           </section>
         )}
@@ -350,7 +342,7 @@ export function WorkspaceView({
               {minutes.participants.map((p) => (
                 <span
                   key={p.label}
-                  className="inline-flex items-center gap-2 rounded-full border border-desk-line bg-white/5 px-3.5 py-1.5 text-sm"
+                  className="inline-flex items-center gap-2 rounded-full border border-outline bg-surface-container px-3 py-1.5 text-sm"
                 >
                   <Users className="size-3.5 text-desk-500" aria-hidden />
                   <EditableSpeakerName
@@ -367,7 +359,7 @@ export function WorkspaceView({
 
         <nav
           data-tour="workspace-tabs"
-          className="mb-10 mt-10 inline-flex rounded-full border border-desk-line bg-white/5 p-1"
+          className="mb-10 mt-10 inline-flex rounded-full border border-outline bg-surface-container p-1"
           role="tablist"
           aria-label="Workspace sections"
           onKeyDown={(e) => {
@@ -391,7 +383,9 @@ export function WorkspaceView({
               onClick={() => setTab(t)}
               className={cn(
                 'rounded-full px-5 py-2 text-sm font-medium transition-colors',
-                tab === t ? 'bg-white text-ink-950 shadow-sm' : 'text-desk-400 hover:text-white',
+                tab === t
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-label-tertiary hover:text-on-surface',
               )}
             >
               {t === 'minutes' ? 'Meeting minutes' : 'Transcript'}
@@ -434,30 +428,36 @@ export function WorkspaceView({
             />
           </div>
         )}
+
+        {onDeleteWorkspace && (
+          <ConfirmModal
+            isOpen={showConfirmDelete}
+            title={`Delete "${job.title ?? minutes.title}"?`}
+            description="This action cannot be undone. This workspace recording and transcript will be permanently deleted."
+            isLoading={isDeletingWorkspace}
+            onConfirm={() => {
+              onDeleteWorkspace();
+            }}
+            onClose={() => setShowConfirmDelete(false)}
+          />
+        )}
+
+        {onShareConfigChanged && (
+          <Sheet
+            isOpen={showShare}
+            onClose={() => setShowShare(false)}
+            label="Share this workspace"
+            size="large"
+            showDragHandle
+          >
+            <ShareModalContent
+              job={job}
+              onChanged={onShareConfigChanged}
+              authEnabled={authEnabled}
+            />
+          </Sheet>
+        )}
       </div>
-
-      {onDeleteWorkspace && (
-        <ConfirmModal
-          isOpen={showConfirmDelete}
-          title={`Delete "${job.title ?? minutes.title}"?`}
-          description="This action cannot be undone. This workspace recording and transcript will be permanently deleted."
-          isLoading={isDeletingWorkspace}
-          onConfirm={() => {
-            onDeleteWorkspace();
-          }}
-          onClose={() => setShowConfirmDelete(false)}
-        />
-      )}
-
-      {onShareConfigChanged && (
-        <ShareModal
-          isOpen={showShare}
-          job={job}
-          onClose={() => setShowShare(false)}
-          onChanged={onShareConfigChanged}
-          authEnabled={authEnabled}
-        />
-      )}
     </div>
   );
 }
@@ -520,7 +520,7 @@ function PartStartEditor({
             inputRef.current?.blur();
           }
         }}
-        className="rounded-lg border border-desk-line bg-white/[0.03] px-2 py-1 text-sm tabular-nums text-white caret-honey-400 outline-none transition-colors focus:border-honey-500/50 disabled:opacity-50"
+        className="rounded-input border border-outline bg-surface-container-highest px-2 py-1 text-sm tabular-nums text-white caret-honey-400 outline-none transition-colors focus:border-primary/50 disabled:opacity-50"
       />
     </label>
   );
