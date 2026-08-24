@@ -14,7 +14,7 @@ export class AiUnconfiguredError extends Error {
 
 let client: OpenAI | null = null;
 
-function getOpenAI(): OpenAI {
+export function getOpenAI(): OpenAI {
   if (!config.openai.apiKey) throw new AiUnconfiguredError();
   if (!client) {
     client = new OpenAI({
@@ -28,7 +28,7 @@ function getOpenAI(): OpenAI {
 /** Normalizes SDK/network errors into a readable message for the 502 response,
  * without exposing internal endpoint URLs or raw provider errors. Logs the
  * original error first so the server operator can see the real failure reason. */
-function toLlmError(err: unknown): Error {
+export function toLlmError(err: unknown): Error {
   if (err instanceof OpenAI.APIError) {
     console.error(
       `[llm] OpenAI API error: status=${err.status} code=${err.code} message=${err.message}`,
@@ -53,7 +53,7 @@ function toLlmError(err: unknown): Error {
   );
 }
 
-type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
+export type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
 /** Best-effort extraction of a JSON object from model output: strips code
  * fences and surrounding prose, then parses. Returns null when nothing

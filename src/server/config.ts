@@ -126,6 +126,13 @@ export const config = {
     language: str('SPEECHMATICS_LANGUAGE', 'en'),
     /** How long to wait for a batch job before failing it as retryable. */
     pollTimeoutMs: int('SPEECHMATICS_POLL_TIMEOUT_MS', 30 * 60 * 1000),
+    /** Real-time transcription endpoint (global or regional). */
+    rtEndpoint: str('SPEECHMATICS_RT_ENDPOINT', 'wss://global.rt.speechmatics.com/v2'),
+    /** TTL for generated temp keys (seconds). */
+    rtTempKeyTtlSec: int('SPEECHMATICS_RT_TEMP_KEY_TTL_SEC', 3600),
+    /** Temp-key service; overridable so a network that cannot reach
+     * mp.speechmatics.com directly can point at a proxy. */
+    mpBaseUrl: str('SPEECHMATICS_MP_BASE_URL', 'https://mp.speechmatics.com'),
   },
   uploads: {
     /** Upper bound for a single upload, in bytes. */

@@ -223,3 +223,23 @@ export function emptyMinutes(title: string): MeetingMinutes {
     conclusions: [],
   };
 }
+
+/* ──────────────────────────────────────────────────────────────────────────────
+ * Recording / AI Coaching Types
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export type CoachingAdvice = {
+  approach: string;
+  suggestedQuestions: string[];
+  talkingPoints: string[];
+  risks: string[];
+};
+
+export type LiveInsight = {
+  id: string;
+  type: 'action_item' | 'decision' | 'question' | 'commitment' | 'blocker' | 'follow_up';
+  text: string;
+  speaker: string | null;
+  timestampMs: number;
+  confidence: number;
+};

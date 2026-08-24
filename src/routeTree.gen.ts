@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CleanRouteImport } from './routes/clean'
+import { Route as RecordRouteImport } from './routes/record'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -22,6 +23,9 @@ import { Route as ApiBillingResolveRouteImport } from './routes/api/billing/reso
 import { Route as ApiBillingSweepRouteImport } from './routes/api/billing/sweep'
 import { Route as ApiJobsIndexRouteImport } from './routes/api/jobs/index'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs/$jobId'
+import { Route as ApiRecordCoachRouteImport } from './routes/api/record/coach'
+import { Route as ApiRecordInsightsRouteImport } from './routes/api/record/insights'
+import { Route as ApiRecordTempKeyRouteImport } from './routes/api/record/temp-key'
 import { Route as ApiShareTokenRouteImport } from './routes/api/share/$token'
 import { Route as ApiTranscribeBatchRouteImport } from './routes/api/transcribe/batch'
 import { Route as ApiTranscribePartRouteImport } from './routes/api/transcribe/part'
@@ -48,6 +52,11 @@ const BillingRoute = BillingRouteImport.update({
 const CleanRoute = CleanRouteImport.update({
   id: '/clean',
   path: '/clean',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecordRoute = RecordRouteImport.update({
+  id: '/record',
+  path: '/record',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -98,6 +107,21 @@ const ApiJobsIndexRoute = ApiJobsIndexRouteImport.update({
 const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   id: '/api/jobs/$jobId',
   path: '/api/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRecordCoachRoute = ApiRecordCoachRouteImport.update({
+  id: '/api/record/coach',
+  path: '/api/record/coach',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRecordInsightsRoute = ApiRecordInsightsRouteImport.update({
+  id: '/api/record/insights',
+  path: '/api/record/insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRecordTempKeyRoute = ApiRecordTempKeyRouteImport.update({
+  id: '/api/record/temp-key',
+  path: '/api/record/temp-key',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiShareTokenRoute = ApiShareTokenRouteImport.update({
@@ -168,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
   '/clean': typeof CleanRoute
+  '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -177,6 +202,9 @@ export interface FileRoutesByFullPath {
   '/api/billing/resolve': typeof ApiBillingResolveRoute
   '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/record/coach': typeof ApiRecordCoachRoute
+  '/api/record/insights': typeof ApiRecordInsightsRoute
+  '/api/record/temp-key': typeof ApiRecordTempKeyRoute
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
@@ -195,6 +223,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
   '/clean': typeof CleanRoute
+  '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -204,6 +233,9 @@ export interface FileRoutesByTo {
   '/api/billing/resolve': typeof ApiBillingResolveRoute
   '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/record/coach': typeof ApiRecordCoachRoute
+  '/api/record/insights': typeof ApiRecordInsightsRoute
+  '/api/record/temp-key': typeof ApiRecordTempKeyRoute
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
@@ -223,6 +255,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/billing': typeof BillingRoute
   '/clean': typeof CleanRoute
+  '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -232,6 +265,9 @@ export interface FileRoutesById {
   '/api/billing/resolve': typeof ApiBillingResolveRoute
   '/api/billing/sweep': typeof ApiBillingSweepRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRouteWithChildren
+  '/api/record/coach': typeof ApiRecordCoachRoute
+  '/api/record/insights': typeof ApiRecordInsightsRoute
+  '/api/record/temp-key': typeof ApiRecordTempKeyRoute
   '/api/share/$token': typeof ApiShareTokenRouteWithChildren
   '/api/transcribe/batch': typeof ApiTranscribeBatchRoute
   '/api/transcribe/part': typeof ApiTranscribePartRoute
@@ -252,6 +288,7 @@ export interface FileRouteTypes {
     | '/'
     | '/billing'
     | '/clean'
+    | '/record'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -261,6 +298,9 @@ export interface FileRouteTypes {
     | '/api/billing/resolve'
     | '/api/billing/sweep'
     | '/api/jobs/$jobId'
+    | '/api/record/coach'
+    | '/api/record/insights'
+    | '/api/record/temp-key'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
@@ -279,6 +319,7 @@ export interface FileRouteTypes {
     | '/'
     | '/billing'
     | '/clean'
+    | '/record'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -288,6 +329,9 @@ export interface FileRouteTypes {
     | '/api/billing/resolve'
     | '/api/billing/sweep'
     | '/api/jobs/$jobId'
+    | '/api/record/coach'
+    | '/api/record/insights'
+    | '/api/record/temp-key'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
@@ -306,6 +350,7 @@ export interface FileRouteTypes {
     | '/'
     | '/billing'
     | '/clean'
+    | '/record'
     | '/sign-in'
     | '/api/billing'
     | '/api/health'
@@ -315,6 +360,9 @@ export interface FileRouteTypes {
     | '/api/billing/resolve'
     | '/api/billing/sweep'
     | '/api/jobs/$jobId'
+    | '/api/record/coach'
+    | '/api/record/insights'
+    | '/api/record/temp-key'
     | '/api/share/$token'
     | '/api/transcribe/batch'
     | '/api/transcribe/part'
@@ -334,12 +382,16 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BillingRoute: typeof BillingRoute
   CleanRoute: typeof CleanRoute
+  RecordRoute: typeof RecordRoute
   SignInRoute: typeof SignInRoute
   ApiBillingRoute: typeof ApiBillingRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ShareTokenRoute: typeof ShareTokenRoute
   WorkspaceJobIdRoute: typeof WorkspaceJobIdRoute
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRouteWithChildren
+  ApiRecordCoachRoute: typeof ApiRecordCoachRoute
+  ApiRecordInsightsRoute: typeof ApiRecordInsightsRoute
+  ApiRecordTempKeyRoute: typeof ApiRecordTempKeyRoute
   ApiShareTokenRoute: typeof ApiShareTokenRouteWithChildren
   ApiTranscribeBatchRoute: typeof ApiTranscribeBatchRoute
   ApiTranscribePartRoute: typeof ApiTranscribePartRoute
@@ -368,6 +420,13 @@ declare module '@tanstack/react-router' {
       path: '/clean'
       fullPath: '/clean'
       preLoaderRoute: typeof CleanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/record': {
+      id: '/record'
+      path: '/record'
+      fullPath: '/record'
+      preLoaderRoute: typeof RecordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -438,6 +497,27 @@ declare module '@tanstack/react-router' {
       path: '/api/jobs/$jobId'
       fullPath: '/api/jobs/$jobId'
       preLoaderRoute: typeof ApiJobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/record/coach': {
+      id: '/api/record/coach'
+      path: '/api/record/coach'
+      fullPath: '/api/record/coach'
+      preLoaderRoute: typeof ApiRecordCoachRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/record/insights': {
+      id: '/api/record/insights'
+      path: '/api/record/insights'
+      fullPath: '/api/record/insights'
+      preLoaderRoute: typeof ApiRecordInsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/record/temp-key': {
+      id: '/api/record/temp-key'
+      path: '/api/record/temp-key'
+      fullPath: '/api/record/temp-key'
+      preLoaderRoute: typeof ApiRecordTempKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/share/$token': {
@@ -601,12 +681,16 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BillingRoute: BillingRoute,
   CleanRoute: CleanRoute,
+  RecordRoute: RecordRoute,
   SignInRoute: SignInRoute,
   ApiBillingRoute: ApiBillingRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ShareTokenRoute: ShareTokenRoute,
   WorkspaceJobIdRoute: WorkspaceJobIdRoute,
   ApiJobsJobIdRoute: ApiJobsJobIdRouteWithChildren,
+  ApiRecordCoachRoute: ApiRecordCoachRoute,
+  ApiRecordInsightsRoute: ApiRecordInsightsRoute,
+  ApiRecordTempKeyRoute: ApiRecordTempKeyRoute,
   ApiShareTokenRoute: ApiShareTokenRouteWithChildren,
   ApiTranscribeBatchRoute: ApiTranscribeBatchRoute,
   ApiTranscribePartRoute: ApiTranscribePartRoute,

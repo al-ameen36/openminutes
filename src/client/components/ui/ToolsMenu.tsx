@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AudioLines, ChevronDown, Sparkles } from 'lucide-react';
+import { AudioLines, ChevronDown, Mic, Sparkles } from 'lucide-react';
 
 import { cn } from '~/client/lib/format';
 
@@ -53,6 +53,15 @@ export function ToolsMenu({ className }: { className?: string }) {
           role="menu"
           className="absolute right-0 top-11 z-50 w-52 overflow-hidden rounded-xl border border-desk-line bg-desk-800 shadow-xl shadow-black/40"
         >
+          <Link
+            to="/record"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm text-desk-300 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <Mic className="size-4 text-desk-500" aria-hidden />
+            Record a meeting
+          </Link>
           <Link
             to="/clean"
             role="menuitem"

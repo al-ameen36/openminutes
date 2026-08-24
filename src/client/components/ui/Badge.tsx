@@ -4,8 +4,7 @@ export function Badge({ className, children }: { className?: string; children: R
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium',
-        'border-desk-line bg-white/5 text-desk-400',
+        'inline-flex items-center gap-1.5 rounded-full border border-desk-line bg-white/5 px-2.5 py-0.5 text-xs font-medium text-desk-400',
         className,
       )}
     >

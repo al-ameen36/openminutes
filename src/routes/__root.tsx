@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { queryClient } from '~/client/queryClient';
 import { initAuth, setUnauthorizedRedirect, useAuth } from '~/client/auth/session';
 import { identifyUser, resetUser } from '~/client/analytics';
+import { ToastProvider } from '~/client/components/ui/Toast';
 import appCss from '~/styles/app.css?url';
 
 export const Route = createRootRoute({
@@ -32,8 +33,10 @@ export const Route = createRootRoute({
 function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthBootstrap />
-      <Outlet />
+      <ToastProvider>
+        <AuthBootstrap />
+        <Outlet />
+      </ToastProvider>
     </QueryClientProvider>
   );
 }

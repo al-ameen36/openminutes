@@ -6,6 +6,7 @@ const config = vi.hoisted(() => ({
     posthogHost: 'https://us.i.posthog.com',
     sentryDsn: 'https://abc@ingest.sentry.io/1',
   },
+  speechmatics: { rtEndpoint: 'wss://global.rt.speechmatics.com/v2' },
 }));
 
 vi.mock('~/server/config', () => ({ config }));
@@ -42,6 +43,17 @@ describe('buildSecurityHeaders', () => {
     const csp = buildSecurityHeaders()['Content-Security-Policy'];
     expect(csp).toContain('https://proj.supabase.co');
     expect(csp).toContain('https://ingest.sentry.io');
+  });
+
+  it('allows the Speechmatics RT websocket in connect-src', () => {
+    const csp = buildSecurityHeaders()['Content-Security-Policy'];
+    expect(csp).toContain('wss://global.rt.speechmatics.com');
+  });
+
+  it('keeps the microphone usable for same-origin live recording', () => {
+    const policy = buildSecurityHeaders()['Permissions-Policy'];
+    expect(policy).toContain('microphone=(self)');
+    expect(policy).not.toContain('microphone=()');
   });
 
   it('skips a non-posthog assets host', () => {

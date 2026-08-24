@@ -29,6 +29,9 @@ export function buildSecurityHeaders(): Record<string, string> {
     config.supabase.url,
     config.observability.posthogHost,
     config.observability.sentryDsn,
+    // Real-time recording streams mic audio straight from the browser to the
+    // configured Speechmatics RT endpoint.
+    config.speechmatics.rtEndpoint,
     'https://unpkg.com',
   ]) {
     const origin = originOf(value);
@@ -65,7 +68,8 @@ export function buildSecurityHeaders(): Record<string, string> {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
+    // Microphone stays allowed for same-origin use — the record page needs it.
+    'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self), payment=(), usb=()',
   };
 }
 

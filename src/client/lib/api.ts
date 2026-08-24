@@ -705,3 +705,56 @@ export async function resolveCheckout(): Promise<{ settled: number }> {
   if (result.settled > 0) track('payment_completed', { settled: result.settled });
   return result;
 }
+
+/* ──────────────────────────────────────────────────────────────────────────────
+ * Recording / AI Coaching
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export type SpeechmaticsTempKey = {
+  tempKey: string;
+  endpoint: string;
+  ttlSec: number;
+};
+
+export async function getSpeechmaticsTempKey(): Promise<SpeechmaticsTempKey> {
+  return jsonRequest<SpeechmaticsTempKey>('/api/record/temp-key', {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+}
+
+export type CoachingAdvice = {
+  approach: string;
+  suggestedQuestions: string[];
+  talkingPoints: string[];
+  risks: string[];
+};
+
+export async function getCoachingAdvice(goal: string, context?: string): Promise<CoachingAdvice> {
+  return jsonRequest<CoachingAdvice>('/api/record/coach', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ goal, context }),
+  });
+}
+
+export type LiveInsight = {
+  id: string;
+  type: 'action_item' | 'decision' | 'question' | 'commitment' | 'blocker' | 'follow_up';
+  text: string;
+  speaker: string | null;
+  timestampMs: number;
+  confidence: number;
+};
+
+export async function getLiveInsights(input: {
+  transcriptChunk: string;
+  previousInsights?: Array<{ type: string; text: string }>;
+  meetingGoal?: string;
+}): Promise<{ insights: LiveInsight[] }> {
+  return jsonRequest<{ insights: LiveInsight[] }>('/api/record/insights', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(input),
+  });
+}
