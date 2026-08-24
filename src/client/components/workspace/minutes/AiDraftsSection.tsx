@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, FileDown, FileText, RefreshCcw } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, FileDown, FileText, RefreshCcw } from 'lucide-react';
 
 import { cn } from '~/client/lib/format';
 import { MINUTES_TEMPLATES } from '~/client/lib/minutesTemplates';
 import { markdownToHtml } from '~/client/lib/markdown';
 
 import type { AiTemplateState } from './useAiMinutes';
+import { Sheet } from '~/client/components/ui/Sheet';
+import { Button } from '~/client/components/ui/Button';
 
-/* ── TemplateMenu ("Use template" dropdown picker) ──────────────────── */
+/* ── TemplateSheet ("Use template" bottom/side sheet) ──────────────── */
 
-export function TemplateMenu({
+export function TemplateSheet({
   aiTemplates,
   aiState,
   anyLoading,
@@ -20,83 +22,58 @@ export function TemplateMenu({
   anyLoading: boolean;
   onGenerate: (template: string) => void;
 }) {
-  const [tplOpen, setTplOpen] = useState(false);
-  const tplRef = useRef<HTMLDivElement>(null);
-
-  /* Dismiss template menu on click-outside / Escape */
-  useEffect(() => {
-    if (!tplOpen) return;
-    const dismiss = (e: MouseEvent) => {
-      if (tplRef.current && !tplRef.current.contains(e.target as Node)) {
-        setTplOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTplOpen(false);
-    };
-    document.addEventListener('mousedown', dismiss);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', dismiss);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [tplOpen]);
+  const [open, setOpen] = useState(false);
 
   return (
-    <div ref={tplRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setTplOpen((o) => !o)}
+    <>
+      <Button
+        variant="tertiary"
         disabled={anyLoading}
-        aria-haspopup="menu"
-        aria-expanded={tplOpen}
+        onClick={() => setOpen(true)}
         title="Generate minutes from a prewritten template"
-        className="inline-flex items-center gap-2 rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-300 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
       >
         {anyLoading ? (
           <>
-            <RefreshCcw className="size-4 animate-spin" aria-hidden />
+            <RefreshCcw className="size-4 animate-spin mr-2" aria-hidden />
             Generating…
           </>
         ) : (
           <>
-            <FileText className="size-4" aria-hidden />
+            <FileText className="size-4 mr-2" aria-hidden />
             Use template
-            <ChevronDown
-              className={cn('size-3.5 transition-transform', tplOpen && 'rotate-180')}
-              aria-hidden
-            />
           </>
         )}
-      </button>
+      </Button>
 
-      {tplOpen && (
-        <div
-          role="menu"
-          className="absolute left-0 top-11 z-30 w-72 rounded-xl border border-desk-line bg-desk-800 p-1.5 shadow-raise"
-        >
+      <Sheet
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        label="Choose a template"
+        size="medium"
+        showDragHandle
+      >
+        <div className="space-y-1">
           {aiTemplates.map((id) => {
             const tpl = MINUTES_TEMPLATES.find((t) => t.id === id);
             const state = aiState[id];
             const alreadyGenerated = !!state?.result;
             return (
-              <button
+              <Button
                 key={id}
-                type="button"
-                role="menuitem"
+                variant="tertiary"
+                className="w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left"
                 disabled={state?.loading}
                 onClick={() => {
                   onGenerate(id);
-                  setTplOpen(false);
+                  setOpen(false);
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
               >
                 <span
                   className={cn(
                     'grid size-7 shrink-0 place-items-center rounded-lg border text-desk-400',
                     alreadyGenerated
                       ? 'border-leaf-500/40 bg-leaf-500/10 text-leaf-500'
-                      : 'border-desk-line',
+                      : 'border-outline',
                   )}
                 >
                   {alreadyGenerated ? (
@@ -105,19 +82,21 @@ export function TemplateMenu({
                     <FileText className="size-3.5" aria-hidden />
                   )}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-white">{tpl?.label ?? id}</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-desk-400">
-                    {tpl?.description}
-                    {alreadyGenerated && <span className="ml-1 text-leaf-500">· Re-generate</span>}
+                <div className="min-w-0 flex-1 text-left">
+                  <span className="block text-sm font-medium text-on-surface">
+                    {tpl?.label ?? id}
                   </span>
-                </span>
-              </button>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-label-tertiary">
+                    {tpl?.description}
+                    {alreadyGenerated && <span className="ml-1 text-tertiary">· Re-generate</span>}
+                  </span>
+                </div>
+              </Button>
             );
           })}
         </div>
-      )}
-    </div>
+      </Sheet>
+    </>
   );
 }
 

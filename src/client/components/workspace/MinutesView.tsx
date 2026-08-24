@@ -4,7 +4,7 @@ import type { MeetingMinutes } from '~/shared/types';
 import { cn, speakerDisplayName } from '~/client/lib/format';
 
 import { useAiMinutes } from './minutes/useAiMinutes';
-import { AiDraftsSection, TemplateMenu } from './minutes/AiDraftsSection';
+import { AiDraftsSection, TemplateSheet } from './minutes/AiDraftsSection';
 import type { AiTemplateState } from './minutes/useAiMinutes';
 import { Section, PointRow } from './minutes/Section';
 
@@ -215,7 +215,7 @@ function InsightsBar({
         )}
 
         {aiTemplates.length > 0 && (
-          <TemplateMenu
+          <TemplateSheet
             aiTemplates={aiTemplates}
             aiState={aiState}
             anyLoading={aiLoading}
