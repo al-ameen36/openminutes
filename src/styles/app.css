@@ -194,7 +194,7 @@
   /* Legacy aliases */
   --shadow-paper: var(--shadow-elevation-1);
   --shadow-raise: var(--shadow-elevation-3);
-  --shadow-glow: 0 0 0 1px var(--color-honey-400 / 0.35), 0 12px 40px -12px var(--color-honey-400 / 0.35);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--color-honey-400) 35%, transparent), 0 12px 40px -12px color-mix(in srgb, var(--color-honey-400) 35%, transparent);
 
   /* ─────────────────────────────────────────────────────────
      MOTION — Spring curves (Apple) + standard easings (Material)

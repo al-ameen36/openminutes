@@ -70,6 +70,7 @@ export const Sheet = forwardRef<HTMLDivElement, SheetProps>(
     }, [isOpen, handleKeyDown]);
 
     if (!mounted) return null;
+    if (!isOpen) return null;
 
     const sizeClasses = {
       compact:

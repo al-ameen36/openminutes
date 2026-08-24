@@ -68,6 +68,8 @@ test('share editors: grant and revoke transcript edit access', async ({ browser 
   await addButton.click();
   await expect(page.getByText('That person is already on the list.')).toBeVisible();
   await page.keyboard.press('Escape');
+  // Wait for the Sheet modal to fully close (backdrop removed) before proceeding
+  await expect(page.locator('[role="dialog"]')).toBeHidden({ timeout: 10_000 });
 
   // The listed editor sees the transcript-correction banner on the share view.
   const editorContext = await browser.newContext();
