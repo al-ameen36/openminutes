@@ -23,6 +23,7 @@ import {
 import { downloadBlob } from '~/client/lib/browser';
 import { Badge } from '~/client/components/ui/Badge';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
+import { Input } from '~/client/components/ui/Input';
 
 type Match = { paraId: number; start: number; end: number };
 
@@ -268,21 +269,18 @@ export function TranscriptView({
       onMouseUp={readOnly ? undefined : syncMenu}
       onKeyUp={readOnly ? undefined : syncMenu}
     >
-      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-xl border border-desk-line bg-desk-900/90 p-3 shadow-raise backdrop-blur-sm">
+      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-xl border border-outline bg-surface/90 p-3 elev-1 backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-desk-500"
-              aria-hidden
-            />
-            <input
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the transcript…"
               aria-label="Search the transcript"
               data-tour="transcript-search"
-              className="h-10 w-full rounded-input border border-desk-line bg-desk-800 pl-9 pr-3 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
+              leadingIcon={<Search className="size-4" aria-hidden />}
+              className="w-full"
             />
           </div>
           {query && (
