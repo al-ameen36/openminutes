@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useRequireAuth } from '~/client/auth/session';
 import { OmMark } from '~/client/components/ui/OmMark';
 import { UserMenu } from '~/client/components/ui/UserMenu';
@@ -15,6 +16,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
@@ -22,6 +24,7 @@ import type { JobSummary } from '~/shared/types';
 
 export function WorkspacesPage() {
   const auth = useRequireAuth();
+  const navigate = useNavigate();
   const jobsQuery = useJobs();
 
   const stats = useMemo(() => {
@@ -71,22 +74,12 @@ export function WorkspacesPage() {
 
         {/* Hero Section */}
         <div className="shrink-0 pt-6 pb-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="font-manrope text-[32px] font-black leading-tight tracking-tight text-white">
-                Workspaces
-              </h1>
-              <p className="mt-1 text-[14px] font-medium text-slate-400">
-                Your intelligent audio archive.
-              </p>
-            </div>
-            <Link
-              to="/record"
-              className="group relative inline-flex size-12 items-center justify-center rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 shadow-[0_0_25px_rgba(244,63,94,0.4)] transition-all duration-300 hover:scale-105 active:scale-95"
-            >
-              <Plus className="size-6 text-white transition-transform duration-300 group-hover:rotate-90" />
-            </Link>
-          </div>
+          <h1 className="font-manrope text-[32px] font-black leading-tight tracking-tight text-white">
+            Workspaces
+          </h1>
+          <p className="mt-1 text-[14px] font-medium text-slate-400">
+            Your intelligent audio archive.
+          </p>
 
           {!jobsQuery.isLoading && stats.count > 0 && (
             <div className="mt-5 flex items-center gap-2">
@@ -105,7 +98,7 @@ export function WorkspacesPage() {
         </div>
 
         {/* Workspace Feed */}
-        <div className="min-h-0 flex-1 overflow-y-auto pb-8 pt-2 scrollbar-none">
+        <div className="min-h-0 flex-1 overflow-y-auto pb-24 pt-2 scrollbar-none">
           {jobsQuery.isLoading ? (
             <div className="space-y-3">
               {[0, 1, 2].map((i) => (
@@ -144,6 +137,82 @@ export function WorkspacesPage() {
             <EmptyState />
           )}
         </div>
+      </div>
+
+      {/* ── FLOATING TOOLBAR ────────────────────────────────────────── */}
+      <WorkspaceToolbar
+        onRecord={() => navigate({ to: '/record' })}
+        onUpload={() => navigate({ to: '/record', search: { tab: 'upload' } })}
+      />
+    </div>
+  );
+}
+
+/* ── Floating Control Toolbar ────────────────────────────────────────────── */
+
+function WorkspaceToolbar({ onRecord, onUpload }: { onRecord: () => void; onUpload: () => void }) {
+  const [popupOpen, setPopupOpen] = useState(false);
+
+  const handleRecord = useCallback(() => {
+    setPopupOpen(false);
+    onRecord();
+  }, [onRecord]);
+
+  const handleUpload = useCallback(() => {
+    setPopupOpen(false);
+    onUpload();
+  }, [onUpload]);
+
+  const subFabBtn =
+    'grid size-12 place-items-center rounded-2xl border border-white/15 bg-slate-900/80 text-slate-200 shadow-xl backdrop-blur-xl outline-none transition-all duration-300 active:scale-90 hover:border-white/30 hover:bg-slate-800 hover:text-white';
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex shrink-0 flex-col items-center pb-6 pt-12">
+      <div className="pointer-events-auto flex flex-col items-center gap-4">
+        {/* Popout menu items */}
+        <div
+          className={`flex items-center gap-3 transition-all duration-300 ease-out ${
+            popupOpen
+              ? 'translate-y-0 scale-100 opacity-100'
+              : 'pointer-events-none translate-y-4 scale-75 opacity-0'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={handleUpload}
+            aria-label="Upload a recording"
+            title="Upload audio file"
+            className={subFabBtn}
+          >
+            <Upload className="size-5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleRecord}
+            aria-label="Start recording"
+            title="Start live recording"
+            className={subFabBtn}
+          >
+            <Mic className="size-5 text-rose-400" />
+          </button>
+        </div>
+
+        {/* Central Toggle Action */}
+        <button
+          type="button"
+          onClick={() => setPopupOpen((v) => !v)}
+          aria-label={popupOpen ? 'Close actions' : 'Open actions'}
+          aria-expanded={popupOpen}
+          className="relative z-10 grid size-16 place-items-center rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 text-white shadow-[0_0_30px_rgba(244,63,94,0.4)] outline-none transition-all duration-300 active:scale-90 hover:scale-105"
+        >
+          <Plus
+            className="size-7 transition-transform duration-300"
+            strokeWidth={2.5}
+            style={{
+              transform: popupOpen ? 'rotate(45deg)' : 'rotate(0deg)',
+            }}
+          />
+        </button>
       </div>
     </div>
   );
