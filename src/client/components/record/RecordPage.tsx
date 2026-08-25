@@ -120,7 +120,7 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
             }`}
           >
             {/* Prompt Header */}
-            <div className="shrink-0 pb-4 text-center">
+            <div className="shrink-0 pb-4 text-center mt-15">
               <h1 className="font-manrope text-[28px] font-black leading-tight tracking-tight text-white">
                 Capture your next <br />
                 <span className="bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
