@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Mic, Pause, Play, Plus, Square, X } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Mic,
+  Pause,
+  Play,
+  Plus,
+  Square,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useAuth } from '~/client/auth/session';
 import { UserMenu } from '~/client/components/ui/UserMenu';
+import { PartPicker } from '~/client/components/upload/PartPicker';
 
 /* ── Brand mark ──────────────────────────────────────────────────────────── */
 
@@ -28,12 +41,13 @@ function fmt(totalSeconds: number): string {
   return `${p(h)}:${p(m)}:${p(s)}`;
 }
 
-export function RecordPage() {
-  return <RecordView />;
+export function RecordPage({ maxUploadBytes }: { maxUploadBytes: number }) {
+  return <RecordView maxUploadBytes={maxUploadBytes} />;
 }
 
-function RecordView() {
-  const [phase, setPhase] = useState<'ready' | 'recording'>('ready');
+function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
+  const navigate = useNavigate();
+  const [phase, setPhase] = useState<'ready' | 'recording' | 'uploading'>('ready');
   const [seconds, setSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -59,6 +73,10 @@ function RecordView() {
     setPhase('ready');
   }, []);
 
+  const goUpload = useCallback(() => {
+    setPhase('uploading');
+  }, []);
+
   const saveRecording = useCallback(() => {
     setToast('Meeting saved');
     window.setTimeout(() => setToast(null), 1800);
@@ -66,6 +84,7 @@ function RecordView() {
   }, [goReady]);
 
   const recording = phase === 'recording';
+  const uploading = phase === 'uploading';
 
   return (
     <div
@@ -74,9 +93,11 @@ function RecordView() {
       <div className="relative mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden">
         {/* ── RECORD SCREEN ──────────────────────────────────────── */}
         <div
-          aria-hidden={recording}
+          aria-hidden={recording || uploading}
           className={`flex h-dvh flex-col transition-all duration-[380ms] ease-out ${
-            recording ? '-translate-x-4 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+            recording || uploading
+              ? '-translate-x-4 opacity-0 pointer-events-none'
+              : 'translate-x-0 opacity-100'
           }`}
         >
           {/* Header */}
@@ -157,15 +178,50 @@ function RecordView() {
           </div>
         </div>
 
+        {/* ── UPLOAD SCREEN ───────────────────────────────────────── */}
+        <div
+          aria-hidden={!uploading}
+          className={`absolute inset-0 flex flex-col px-6 pt-10 transition-all duration-[380ms] ease-out ${
+            uploading ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'
+          }`}
+        >
+          {/* Header */}
+          <div className="flex shrink-0 items-center justify-between">
+            <button
+              type="button"
+              onClick={goReady}
+              aria-label="Back to record"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-sm transition-all hover:bg-slate-100 hover:text-black active:scale-95"
+            >
+              <X className="size-4" />
+            </button>
+            <span className="font-manrope text-xs font-black tracking-[2px] text-slate-900 uppercase">
+              UPLOAD
+            </span>
+            <span className="size-9 shrink-0" aria-hidden />
+          </div>
+
+          {/* Uploader — fills remaining space, padded above toolbar */}
+          <div className="min-h-0 flex-1 overflow-y-auto pt-8 pb-[120px]">
+            <PartPicker
+              maxBytes={maxUploadBytes}
+              onSubmitted={(jobId) => navigate({ to: '/workspace/$jobId', params: { jobId } })}
+            />
+          </div>
+        </div>
+
         {/* ── SHARED TOOLBAR ─────────────────────────────────────── */}
-        <Toolbar
-          recording={recording}
-          paused={paused}
-          onStart={goRecording}
-          onStop={saveRecording}
-          onPauseToggle={() => setPaused((p) => !p)}
-          onNew={goRecording}
-        />
+        {!uploading && (
+          <Toolbar
+            recording={recording}
+            paused={paused}
+            onStart={goRecording}
+            onStop={saveRecording}
+            onPauseToggle={() => setPaused((p) => !p)}
+            onNew={goRecording}
+            onUpload={goUpload}
+          />
+        )}
 
         {/* Toast — recording only */}
         {recording && (
@@ -192,6 +248,7 @@ function Toolbar({
   onStop,
   onPauseToggle,
   onNew,
+  onUpload,
 }: {
   recording: boolean;
   paused: boolean;
@@ -199,7 +256,24 @@ function Toolbar({
   onStop: () => void;
   onPauseToggle: () => void;
   onNew: () => void;
+  onUpload: () => void;
 }) {
+  const [popupOpen, setPopupOpen] = useState(false);
+
+  useEffect(() => {
+    if (recording) setPopupOpen(false);
+  }, [recording]);
+
+  const handleStart = useCallback(() => {
+    setPopupOpen(false);
+    onStart();
+  }, [onStart]);
+
+  const handleUpload = useCallback(() => {
+    setPopupOpen(false);
+    onUpload();
+  }, [onUpload]);
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex shrink-0 flex-col items-center pb-3 pt-12">
       <div className="pointer-events-auto flex items-center gap-[22px] pb-3">
@@ -232,14 +306,51 @@ function Toolbar({
             <Square className="size-[22px]" fill="currentColor" />
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onStart}
-            aria-label="Start recording"
-            className="grid size-[72px] place-items-center rounded-full bg-gradient-to-br from-[#ED474A] to-[#D9383B] text-white shadow-[0_14px_28px_-6px_rgba(217,56,59,0.5)] outline-none transition-all active:scale-90 hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-600"
-          >
-            <Mic className="size-[26px]" />
-          </button>
+          /* ── Ready state: popup FAB ──────────────────────────── */
+          <div className="relative grid place-items-center">
+            {/* Upload — pops left */}
+            <button
+              type="button"
+              onClick={handleUpload}
+              aria-label="Upload a recording"
+              className={`absolute grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                popupOpen
+                  ? 'translate-x-[-74px] scale-100 opacity-100'
+                  : 'pointer-events-none translate-x-0 scale-50 opacity-0'
+              }`}
+            >
+              <Upload className="size-[18px]" />
+            </button>
+
+            {/* Mic — pops right */}
+            <button
+              type="button"
+              onClick={handleStart}
+              aria-label="Start recording"
+              className={`absolute grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                popupOpen
+                  ? 'translate-x-[74px] scale-100 opacity-100'
+                  : 'pointer-events-none translate-x-0 scale-50 opacity-0'
+              }`}
+            >
+              <Mic className="size-[18px]" />
+            </button>
+
+            {/* Center toggle */}
+            <button
+              type="button"
+              onClick={() => setPopupOpen((v) => !v)}
+              aria-label={popupOpen ? 'Close actions' : 'Open actions'}
+              aria-expanded={popupOpen}
+              className="relative z-10 grid size-[72px] place-items-center rounded-full bg-gradient-to-br from-[#ED474A] to-[#D9383B] text-white shadow-[0_14px_28px_-6px_rgba(217,56,59,0.5)] outline-none transition-all active:scale-90 hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-600"
+            >
+              <Plus
+                className="size-[26px] transition-transform duration-200"
+                strokeWidth={2.4}
+                style={{ transform: popupOpen ? 'rotate(45deg)' : 'rotate(0deg)' }}
+              />
+            </button>
+          </div>
         )}
 
         {recording && (
