@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   Mic,
   Pause,
   Play,
@@ -13,25 +14,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '~/client/auth/session';
+import { OmMark } from '~/client/components/ui/OmMark';
 import { UserMenu } from '~/client/components/ui/UserMenu';
 import { PartPicker } from '~/client/components/upload/PartPicker';
-
-/* ── Brand mark ──────────────────────────────────────────────────────────── */
-
-function OmMark({ className = 'size-6' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden>
-      <rect width="32" height="32" rx="8" fill="#11131a" />
-      <path
-        d="M8 22 V11 l8 9 8-9 v11"
-        stroke="#e9ab44"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function fmt(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -76,6 +61,10 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   const goUpload = useCallback(() => {
     setPhase('uploading');
   }, []);
+
+  const goWorkspaces = useCallback(() => {
+    navigate({ to: '/workspaces' });
+  }, [navigate]);
 
   const saveRecording = useCallback(() => {
     setToast('Meeting saved');
@@ -220,6 +209,7 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
             onPauseToggle={() => setPaused((p) => !p)}
             onNew={goRecording}
             onUpload={goUpload}
+            onWorkspaces={goWorkspaces}
           />
         )}
 
@@ -249,6 +239,7 @@ function Toolbar({
   onPauseToggle,
   onNew,
   onUpload,
+  onWorkspaces,
 }: {
   recording: boolean;
   paused: boolean;
@@ -257,6 +248,7 @@ function Toolbar({
   onPauseToggle: () => void;
   onNew: () => void;
   onUpload: () => void;
+  onWorkspaces: () => void;
 }) {
   const [popupOpen, setPopupOpen] = useState(false);
 
@@ -273,6 +265,14 @@ function Toolbar({
     setPopupOpen(false);
     onUpload();
   }, [onUpload]);
+
+  const handleWorkspaces = useCallback(() => {
+    setPopupOpen(false);
+    onWorkspaces();
+  }, [onWorkspaces]);
+
+  const fabBtn =
+    'grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex shrink-0 flex-col items-center pb-3 pt-12">
@@ -307,34 +307,40 @@ function Toolbar({
           </button>
         ) : (
           /* ── Ready state: popup FAB ──────────────────────────── */
-          <div className="relative grid place-items-center">
-            {/* Upload — pops left */}
-            <button
-              type="button"
-              onClick={handleUpload}
-              aria-label="Upload a recording"
-              className={`absolute grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+          <div className="flex flex-col items-center gap-3">
+            {/* Floating buttons row — above center */}
+            <div
+              className={`flex items-center gap-3 transition-all duration-200 ${
                 popupOpen
-                  ? 'translate-x-[-74px] scale-100 opacity-100'
-                  : 'pointer-events-none translate-x-0 scale-50 opacity-0'
+                  ? 'translate-y-0 scale-100 opacity-100'
+                  : 'pointer-events-none translate-y-2 scale-75 opacity-0'
               }`}
             >
-              <Upload className="size-[18px]" />
-            </button>
-
-            {/* Mic — pops right */}
-            <button
-              type="button"
-              onClick={handleStart}
-              aria-label="Start recording"
-              className={`absolute grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                popupOpen
-                  ? 'translate-x-[74px] scale-100 opacity-100'
-                  : 'pointer-events-none translate-x-0 scale-50 opacity-0'
-              }`}
-            >
-              <Mic className="size-[18px]" />
-            </button>
+              <button
+                type="button"
+                onClick={handleUpload}
+                aria-label="Upload a recording"
+                className={fabBtn}
+              >
+                <Upload className="size-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={handleWorkspaces}
+                aria-label="Go to workspaces"
+                className={fabBtn}
+              >
+                <FolderOpen className="size-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={handleStart}
+                aria-label="Start recording"
+                className={fabBtn}
+              >
+                <Mic className="size-[18px]" />
+              </button>
+            </div>
 
             {/* Center toggle */}
             <button

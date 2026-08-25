@@ -14,6 +14,7 @@ import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CleanRouteImport } from './routes/clean'
 import { Route as RecordRouteImport } from './routes/record'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
@@ -62,6 +63,11 @@ const RecordRoute = RecordRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspacesRoute = WorkspacesRouteImport.update({
+  id: '/workspaces',
+  path: '/workspaces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBillingRoute = ApiBillingRouteImport.update({
@@ -194,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/clean': typeof CleanRoute
   '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/clean': typeof CleanRoute
   '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/clean': typeof CleanRoute
   '/record': typeof RecordRoute
   '/sign-in': typeof SignInRoute
+  '/workspaces': typeof WorkspacesRoute
   '/api/billing': typeof ApiBillingRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/share/$token': typeof ShareTokenRoute
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/clean'
     | '/record'
     | '/sign-in'
+    | '/workspaces'
     | '/api/billing'
     | '/api/health'
     | '/share/$token'
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | '/clean'
     | '/record'
     | '/sign-in'
+    | '/workspaces'
     | '/api/billing'
     | '/api/health'
     | '/share/$token'
@@ -352,6 +363,7 @@ export interface FileRouteTypes {
     | '/clean'
     | '/record'
     | '/sign-in'
+    | '/workspaces'
     | '/api/billing'
     | '/api/health'
     | '/share/$token'
@@ -384,6 +396,7 @@ export interface RootRouteChildren {
   CleanRoute: typeof CleanRoute
   RecordRoute: typeof RecordRoute
   SignInRoute: typeof SignInRoute
+  WorkspacesRoute: typeof WorkspacesRoute
   ApiBillingRoute: typeof ApiBillingRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -434,6 +447,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspaces': {
+      id: '/workspaces'
+      path: '/workspaces'
+      fullPath: '/workspaces'
+      preLoaderRoute: typeof WorkspacesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/billing': {
@@ -683,6 +703,7 @@ const rootRouteChildren: RootRouteChildren = {
   CleanRoute: CleanRoute,
   RecordRoute: RecordRoute,
   SignInRoute: SignInRoute,
+  WorkspacesRoute: WorkspacesRoute,
   ApiBillingRoute: ApiBillingRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ShareTokenRoute: ShareTokenRoute,
