@@ -1,4 +1,5 @@
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/manrope';
 @import '@fontsource-variable/newsreader';
 @import '@fontsource-variable/newsreader/wght-italic.css';
 @import 'tailwindcss';
@@ -10,6 +11,36 @@
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Newsreader Variable', ui-serif, Georgia, 'Times New Roman', serif;
   --font-mono: ui-monospace, 'SF Mono', 'Fira Code', monospace;
+  --font-manrope: 'Manrope Variable', var(--font-sans);
+
+  /* ─────────────────────────────────────────────────────────
+     COLOR — Recorder palette (record page)
+     ───────────────────────────────────────────────────────── */
+  --color-navy-950: #0c2033;
+  --color-navy-900: #122c44;
+  --color-navy-800: #1a3c58;
+  --color-navy-700: #234d6e;
+  --color-harbor-300: #8fc0dd;
+  --color-harbor-500: #4b8cbf;
+  --color-harbor-600: #2f6fa0;
+  --color-ice: #eef4f9;
+  --color-deep: #0f2536;
+  --color-dim: #7c8a96;
+  --color-rule: #e7edf2;
+  --color-clay: #d9694f;
+  --color-leaf-500: #8ab375;
+  --color-leaf-700: #5f8a43;
+
+  /* ─────────────────────────────────────────────────────────
+     COLOR — Prompt / plan card palette
+     ───────────────────────────────────────────────────────── */
+  --color-cream: #f2e3d3;
+  --color-cream-dot: #d9c4ac;
+  --color-card: #ffffff;
+  --color-border-idle: #e6ddd0;
+  --color-rec-red: #c1493d;
+  --color-red-soft: #e8cfc9;
+  --color-label: #a49c92;
 
   /* ─────────────────────────────────────────────────────────
      COLOR — Reference tokens (raw values)
