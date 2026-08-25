@@ -13,20 +13,11 @@ export const Route = createFileRoute('/sign-in')({
 
 function SignInPage() {
   const [mode, setMode] = useState<AuthMode>('sign-in');
-  // Read `next` straight from the URL: a validateSearch-based schema makes
-  // TanStack "canonicalize" the search on the server (redirecting /sign-in to
-  // /sign-in?next=null), which we don't want for an optional query param.
   const location = useLocation();
   const search = location.search as Record<string, unknown>;
   const next = typeof search.next === 'string' ? search.next : null;
   const auth = useAuth();
 
-  // Where Google OAuth should return the browser. Landing back on /sign-in
-  // would just flash the login form and forward on; instead the code exchange
-  // happens on the home page, which renders straight to the dashboard (and
-  // honors `next` for deep links). The share page keeps its own redirect.
-  // Computed client-side only: the URL is consumed by a click handler, and
-  // `window` doesn't exist during the server render.
   let oauthTarget: URL | null = null;
   if (typeof window !== 'undefined') {
     oauthTarget = new URL(window.location.origin);
@@ -34,9 +25,6 @@ function SignInPage() {
     if (target) oauthTarget.searchParams.set('next', target);
   }
 
-  // Once booted (or a Google redirect exchanges the code), head to the
-  // originally requested page — but never bounce back into the sign-in page,
-  // which would just reload it forever.
   useEffect(() => {
     if (auth.status === 'signed-in') {
       const target = safeLocalNext(next, window.location.origin) ?? '/';
@@ -47,7 +35,7 @@ function SignInPage() {
   if (auth.status === 'loading') {
     return (
       <Shell>
-        <p className="text-sm text-desk-400">Checking your session…</p>
+        <p className="text-sm text-slate-400">Checking your session…</p>
       </Shell>
     );
   }
@@ -55,14 +43,14 @@ function SignInPage() {
   if (auth.status === 'disabled') {
     return (
       <Shell>
-        <p className="max-w-sm text-center text-sm leading-relaxed text-desk-400">
+        <p className="max-w-sm text-center text-sm leading-relaxed text-slate-400">
           Account auth isn&apos;t configured on this server, so sign-in is disabled. Set{' '}
-          <code className="text-desk-200">SUPABASE_URL</code> and{' '}
-          <code className="text-desk-200">SUPABASE_PUBLISHABLE_KEY</code> to enable it.
+          <code className="text-slate-200">SUPABASE_URL</code> and{' '}
+          <code className="text-slate-200">SUPABASE_PUBLISHABLE_KEY</code> to enable it.
         </p>
         <Link
           to="/"
-          className="mt-6 inline-flex rounded-full bg-honey-400 px-5 py-2.5 text-sm font-medium text-ink-950 hover:bg-honey-300"
+          className="mt-6 inline-flex rounded-2xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-[#090A0F] transition-colors hover:bg-amber-300 active:scale-[0.98]"
         >
           Back to OpenMinutes
         </Link>
@@ -74,17 +62,17 @@ function SignInPage() {
     <Shell>
       <div className="w-full max-w-[420px]">
         <div className="mb-8 text-center">
-          <h1 className="font-display text-3xl font-medium tracking-tight">
+          <h1 className="font-manrope text-3xl font-black tracking-tight text-white">
             {mode === 'sign-in' ? 'Welcome back' : 'Create your account'}
           </h1>
-          <p className="mt-2 text-sm text-desk-400">
+          <p className="mt-2 text-sm text-slate-400">
             Your recordings and minutes are private to your account.
           </p>
         </div>
 
         <AuthForm oauthRedirectTo={oauthTarget?.toString()} onModeChange={setMode} />
 
-        <p className="mt-6 text-center text-xs text-desk-500">
+        <p className="mt-6 text-center text-xs text-slate-500">
           Sign-in is handled by Supabase. Passwords are never sent to this server.
         </p>
       </div>
@@ -94,17 +82,24 @@ function SignInPage() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
+    <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
         style={{
-          background:
-            'radial-gradient(60% 45% at 50% -5%, rgb(233 171 68 / 0.13), transparent 70%), radial-gradient(40% 35% at 85% 100%, rgb(96 105 140 / 0.16), transparent 70%)',
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
         }}
       />
-      <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="flex items-center justify-between">
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-16 pt-8 sm:px-6">
+        <header className="flex shrink-0 items-center justify-between">
           <Link to="/">
             <Logo />
           </Link>

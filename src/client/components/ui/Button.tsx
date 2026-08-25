@@ -21,18 +21,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'touch-target',
-        size === 'compact' && 'h-8 px-3 text-label-small',
-        size === 'default' && 'h-10 px-4 text-label-large',
-        size === 'large' && 'h-12 px-6 text-body-medium',
+        size === 'compact' && 'h-8 px-3 text-xs',
+        size === 'default' && 'h-10 px-4 text-sm',
+        size === 'large' && 'h-12 px-6 text-sm',
         variant === 'primary' &&
-          'bg-primary text-on-primary hover:bg-primary/90 active:scale-[0.98] elev-2',
+          'rounded-2xl bg-amber-400 text-[#090A0F] hover:bg-amber-300 active:scale-[0.98] shadow-[0_0_25px_-5px_rgba(251,191,36,0.25)]',
         variant === 'secondary' &&
-          'bg-surface-container-high text-on-surface border border-outline hover:bg-surface-container-highest active:scale-[0.98]',
+          'rounded-2xl border border-white/10 bg-white/[0.05] text-white backdrop-blur-xl hover:border-white/20 hover:bg-white/[0.08] active:scale-[0.98]',
         variant === 'tertiary' &&
-          'text-on-surface hover:bg-surface-container-high active:scale-[0.98]',
+          'rounded-2xl text-slate-300 hover:bg-white/[0.05] hover:text-white active:scale-[0.98]',
         variant === 'destructive' &&
-          'bg-error text-on-error hover:bg-error/90 active:scale-[0.98] elev-2',
-        'rounded-btn',
+          'rounded-2xl bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98]',
         className,
       )}
       {...props}

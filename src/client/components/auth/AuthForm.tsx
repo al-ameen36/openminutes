@@ -8,14 +8,11 @@ import { cn } from '~/client/lib/format';
 
 export type AuthMode = 'sign-in' | 'sign-up';
 
-/** The Google + email/password sign-in card, reusable across pages and modals. */
 export function AuthForm({
   oauthRedirectTo,
   onModeChange,
 }: {
-  /** Where Google OAuth should return after completing. Defaults to the current URL. */
   oauthRedirectTo?: string;
-  /** Called whenever the user switches the sign-in/sign-up toggle. */
   onModeChange?: (mode: AuthMode) => void;
 }) {
   const [mode, setMode] = useState<AuthMode>('sign-in');
@@ -72,19 +69,20 @@ export function AuthForm({
       } else if (!data.session) {
         setStatus('email-sent');
       }
-      // With a session (confirmation disabled) the auth state takes over.
     }
   };
 
   if (status === 'email-sent') {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-desk-line bg-white/[0.03] p-6 py-10 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl bg-leaf-500/15 text-leaf-500">
+      <div className="flex flex-col items-center gap-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6 py-10 text-center backdrop-blur-xl">
+        <span className="grid size-12 place-items-center rounded-2xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
           <CheckCircle2 className="size-6" aria-hidden />
         </span>
         <div className="text-center">
-          <h2 className="font-display text-2xl font-medium tracking-tight">Check your inbox</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-desk-400">
+          <h2 className="font-manrope text-2xl font-black tracking-tight text-white">
+            Check your inbox
+          </h2>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-400">
             We sent a confirmation link to <strong>{email.trim()}</strong>. Open it to activate your
             account, then come back and sign in.
           </p>
@@ -97,7 +95,7 @@ export function AuthForm({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-desk-line bg-white/[0.03] p-6">
+    <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
       <Button
         type="button"
         variant="secondary"
@@ -109,21 +107,21 @@ export function AuthForm({
         Continue with Google
       </Button>
 
-      <div className="my-6 flex items-center gap-3 text-[11px] uppercase tracking-[0.18em] text-desk-500">
-        <span className="h-px flex-1 bg-desk-line" aria-hidden />
+      <div className="my-6 flex items-center gap-3 font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+        <span className="h-px flex-1 bg-white/10" aria-hidden />
         or
-        <span className="h-px flex-1 bg-desk-line" aria-hidden />
+        <span className="h-px flex-1 bg-white/10" aria-hidden />
       </div>
 
-      <div className="mb-5 grid grid-cols-2 rounded-xl bg-ink-950/60 p-1">
+      <div className="mb-5 grid grid-cols-2 rounded-2xl bg-white/[0.05] p-1">
         {(['sign-in', 'sign-up'] as const).map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => switchMode(m)}
             className={cn(
-              'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-              mode === m ? 'bg-white/[0.07] text-white' : 'text-desk-500 hover:text-desk-300',
+              'rounded-xl px-3 py-2 text-sm font-medium transition-colors',
+              mode === m ? 'bg-white/[0.08] text-white' : 'text-slate-500 hover:text-slate-300',
             )}
           >
             {m === 'sign-in' ? 'Sign in' : 'Sign up'}
@@ -133,7 +131,7 @@ export function AuthForm({
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-desk-400">
+          <span className="mb-1.5 block font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
             Email
           </span>
           <Input
@@ -146,7 +144,7 @@ export function AuthForm({
           />
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-desk-400">
+          <span className="mb-1.5 block font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
             Password
           </span>
           <Input
@@ -161,7 +159,7 @@ export function AuthForm({
         </label>
 
         {error && (
-          <p className="rounded-xl border border-berry-500/30 bg-berry-500/10 px-3 py-2.5 text-sm text-berry-400">
+          <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-400">
             {error}
           </p>
         )}
@@ -193,8 +191,8 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...rest}
       className={cn(
-        'h-11 w-full rounded-xl border border-desk-line bg-ink-950 px-3.5 text-sm text-white placeholder:text-desk-500',
-        'focus:outline-none focus:ring-2 focus:ring-honey-400/60',
+        'h-11 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-sm text-white placeholder:text-slate-500 backdrop-blur-xl',
+        'focus:outline-none focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400/40',
         className,
       )}
     />

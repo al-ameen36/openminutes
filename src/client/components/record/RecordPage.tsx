@@ -144,34 +144,6 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
                 : 'pointer-events-none translate-x-4 opacity-0 scale-95'
             }`}
           >
-            {/* Status Bar */}
-            <div className="flex shrink-0 items-center justify-center py-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3 py-1 backdrop-blur-md">
-                <span className="size-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
-                <span className="font-manrope text-[11px] font-extrabold tracking-widest text-rose-300 uppercase">
-                  {paused ? 'PAUSED' : 'RECORDING'}
-                </span>
-              </div>
-            </div>
-
-            {/* Live Status Message */}
-            <div className="shrink-0 mt-4 text-center">
-              <p className="font-manrope text-[15px] font-medium leading-relaxed text-slate-300">
-                {paused ? (
-                  <>
-                    Recording paused. <br />
-                    Tap <span className="font-bold text-white">resume</span> to continue
-                    transcribing.
-                  </>
-                ) : (
-                  <>
-                    Your meeting is being <br />
-                    <span className="font-bold text-white">transcribed live with AI.</span>
-                  </>
-                )}
-              </p>
-            </div>
-
             {/* Waveform Visualizer */}
             <div className="flex shrink-0 mt-3 items-center justify-center py-4">
               <LiveWave active={recording} paused={paused} />
