@@ -27,10 +27,6 @@ function BillingPage() {
   const search = location.search as Record<string, unknown>;
   const paymentStatus = typeof search.status === 'string' ? search.status : null;
   const wasSuccessful = paymentStatus === 'successful' || paymentStatus === 'completed';
-  // Right after a successful redirect the webhook may still be settling, so
-  // poll the balance until it catches up. Kept in state (not derived from the
-  // URL) because the effect below drops ?status= to keep the URL clean — and
-  // that must not cancel the poll before the webhook lands.
   const [settling, setSettling] = useState(wasSuccessful);
   const billing = useBilling(settling ? SETTLE_POLL_MS : false, true);
   const checkout = useCreateCheckout();
@@ -40,26 +36,18 @@ function BillingPage() {
   const [selectedUsd, setSelectedUsd] = useState<number | null>(null);
   const [customUsd, setCustomUsd] = useState('');
 
-  // Drop the ?status= query so the URL stays clean; the poll window is bounded
-  // by state instead so it can't run forever.
   useEffect(() => {
     if (paymentStatus && window.history.replaceState) {
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, [paymentStatus]);
 
-  // Stop polling once the settlement window has elapsed.
   useEffect(() => {
     if (!settling) return;
     const timer = window.setTimeout(() => setSettling(false), SETTLE_POLL_WINDOW_MS);
     return () => window.clearTimeout(timer);
   }, [settling]);
 
-  // Backup reconciliation: settle any checkout Flutterwave reports as paid but
-  // the webhook hasn't credited yet, so a late/lost webhook can't strand it.
-  // Fires only once signed in: a tokenless request sent while the session was
-  // still loading would get a 401 that — arriving after sign-in — could boot
-  // the just-signed-in user back to /sign-in.
   useEffect(() => {
     if (wasSuccessful && auth.status === 'signed-in' && !resolveFired.current) {
       resolveFired.current = true;
@@ -109,17 +97,27 @@ function BillingPage() {
   };
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
+    <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
+      {/* Ambient glows */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
         style={{
-          background:
-            'radial-gradient(60% 45% at 50% -5%, rgb(233 171 68 / 0.13), transparent 70%), radial-gradient(40% 35% at 85% 100%, rgb(96 105 140 / 0.16), transparent 70%)',
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
         }}
       />
-      <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="relative z-50 flex items-center justify-between">
+
+      <div className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-16 pt-8 sm:px-6">
+        {/* ── SHARED NAVBAR ──────────────────────────────────────── */}
+        <header className="relative z-20 flex shrink-0 items-center justify-between pt-0 pb-4">
           <Link to="/">
             <Logo />
           </Link>
@@ -129,60 +127,68 @@ function BillingPage() {
         </header>
 
         <main className="flex-1 py-12">
-          <p className="mb-3 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-desk-400">
-            <span className="h-px w-6 bg-honey-400/60" aria-hidden />
+          <p className="mb-3 font-manrope inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+            <span className="h-px w-6 bg-amber-400/60" aria-hidden />
             Prepaid credits
           </p>
-          <h1 className="font-display text-4xl font-medium tracking-tight">Add credits</h1>
-          <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-desk-400">
+          <h1 className="font-manrope text-4xl font-black tracking-tight text-white">
+            Add credits
+          </h1>
+          <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-slate-400">
             Every minute of transcription uses 1 credit; each AI minutes run uses{' '}
             {billing.data?.aiRunCredits ?? 'a few'} credits. Prices are in USD — pay in Naira at
             today&apos;s rate.
           </p>
 
           {billing.isLoading ? (
-            <div className="mt-10 h-64 animate-pulse rounded-3xl border border-desk-line bg-white/[0.03]" />
+            <div className="mt-10 h-64 animate-pulse rounded-3xl border border-white/10 bg-white/[0.03]" />
           ) : !billing.data?.enabled ? (
-            <div className="mt-10 rounded-2xl border border-desk-line px-6 py-10 text-center">
-              <p className="text-sm text-desk-400">
+            <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-10 text-center backdrop-blur-xl">
+              <p className="text-sm text-slate-400">
                 Payments aren&apos;t available on this server right now.
               </p>
             </div>
           ) : (
             <>
               {(paymentStatus === 'successful' || paymentStatus === 'completed') && (
-                <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-leaf-500/30 bg-leaf-500/10 px-4 py-2 text-sm text-leaf-500">
+                <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-400">
                   <CheckCircle2 className="size-4" aria-hidden />
                   Payment received — your credits should appear in a moment.
                 </p>
               )}
               {(paymentStatus === 'failed' || paymentStatus === 'cancelled') && (
-                <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-berry-500/30 bg-berry-500/10 px-4 py-2 text-sm text-berry-400">
+                <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-400">
                   <XCircle className="size-4" aria-hidden />
                   Payment wasn&apos;t completed. Your credits were not changed.
                 </p>
               )}
 
-              <section className="mt-10 flex items-end justify-between rounded-3xl border border-desk-line bg-white/[0.03] px-6 py-5">
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-desk-500">Balance</p>
-                  <p className="mt-1 font-display text-3xl font-medium text-honey-300">
-                    {billing.data.balanceMinutes.toLocaleString()}
-                    <span className="ml-2 text-base font-normal text-desk-400">credits</span>
-                  </p>
+              {/* ── Balance Card ── */}
+              <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
+                <div className="flex items-end justify-between">
+                  <div>
+                    <span className="font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+                      Balance
+                    </span>
+                    <p className="mt-1 font-manrope text-3xl font-black text-amber-300">
+                      {billing.data.balanceMinutes.toLocaleString()}
+                      <span className="ml-2 text-base font-normal text-slate-400">credits</span>
+                    </p>
+                  </div>
+                  {billing.data.fxRateNgn != null && (
+                    <p className="text-right text-xs leading-relaxed text-slate-500">
+                      1 USD ≈ ₦{billing.data.fxRateNgn.toLocaleString()}
+                      <span className="block">refreshed daily</span>
+                    </p>
+                  )}
                 </div>
-                {billing.data.fxRateNgn != null && (
-                  <p className="text-right text-xs leading-relaxed text-desk-500">
-                    1 USD ≈ ₦{billing.data.fxRateNgn.toLocaleString()}
-                    <span className="block">refreshed daily</span>
-                  </p>
-                )}
               </section>
 
+              {/* ── Bundles ── */}
               <section className="mt-8">
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-desk-400">
+                <span className="mb-3 block font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
                   Bundles
-                </h2>
+                </span>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {billing.data.bundlesUsd.map((bundle) => (
                     <button
@@ -193,17 +199,19 @@ function BillingPage() {
                         setCustomUsd('');
                       }}
                       className={cn(
-                        'rounded-2xl border px-5 py-4 text-left transition-colors',
+                        'rounded-2xl border px-5 py-4 text-left transition-all duration-300',
                         selectedUsd === bundle.usd
-                          ? 'border-honey-400/70 bg-honey-400/15'
-                          : 'border-desk-line bg-white/[0.03] hover:border-honey-400/40 hover:bg-white/5',
+                          ? 'border-amber-400/70 bg-amber-400/[0.08] shadow-[0_0_25px_-5px_rgba(251,191,36,0.15)]'
+                          : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]',
                       )}
                     >
-                      <span className="block font-display text-2xl font-medium">${bundle.usd}</span>
-                      <span className="mt-1 block text-sm text-desk-400">
+                      <span className="block font-manrope text-2xl font-black text-white">
+                        ${bundle.usd}
+                      </span>
+                      <span className="mt-1 block text-sm text-slate-400">
                         {bundle.minutes.toLocaleString()} credits
                       </span>
-                      <span className="mt-2 block text-xs text-honey-300/80">
+                      <span className="mt-2 block text-xs text-amber-300/80">
                         ≈ ₦{bundle.naira != null ? bundle.naira.toLocaleString() : '—'}
                       </span>
                     </button>
@@ -211,12 +219,13 @@ function BillingPage() {
                 </div>
               </section>
 
+              {/* ── Custom Amount ── */}
               <section className="mt-8">
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-desk-400">
+                <span className="mb-3 block font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
                   Custom amount
-                </h2>
-                <div className="flex items-center gap-3 rounded-2xl border border-desk-line bg-white/[0.03] px-5 py-4">
-                  <span className="text-xl text-desk-400">$</span>
+                </span>
+                <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 backdrop-blur-xl focus-within:border-white/25 focus-within:bg-white/[0.05] transition-all duration-300">
+                  <span className="text-xl text-slate-400">$</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -229,15 +238,15 @@ function BillingPage() {
                       setSelectedUsd(null);
                     }}
                     placeholder={String(billing.data.minPurchaseUsd)}
-                    className="w-full bg-transparent text-2xl font-medium text-white outline-none placeholder:text-desk-600"
+                    className="w-full bg-transparent text-2xl font-medium text-white outline-none placeholder:text-slate-600"
                     aria-label="Custom top-up in USD"
                   />
-                  <span className="shrink-0 text-sm text-desk-500">
+                  <span className="shrink-0 text-sm text-slate-500">
                     {customValid
                       ? `≈ ${payMinutes?.toLocaleString() ?? '—'} credits`
                       : `min $${billing.data.minPurchaseUsd}`}
                     {customValid && customNaira != null && (
-                      <span className="ml-2 text-honey-300/80">
+                      <span className="ml-2 text-amber-300/80">
                         ₦{customNaira.toLocaleString()}
                       </span>
                     )}
@@ -245,12 +254,13 @@ function BillingPage() {
                 </div>
               </section>
 
+              {/* ── Pay Button ── */}
               <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   onClick={handlePay}
                   disabled={payUsd == null || checkout.isPending}
-                  className="inline-flex items-center gap-2 rounded-full bg-honey-400 px-6 py-3 text-sm font-semibold text-ink-950 transition-colors hover:bg-honey-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-6 py-3 text-sm font-bold text-white backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {checkout.isPending ? (
                     <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -261,13 +271,13 @@ function BillingPage() {
                   <ArrowRight className="size-4" aria-hidden />
                 </button>
                 {checkout.error && (
-                  <p className="text-sm text-berry-400">{checkout.error.message}</p>
+                  <p className="text-sm text-rose-400">{checkout.error.message}</p>
                 )}
               </div>
 
-              <p className="mt-10 inline-flex items-center gap-2 text-xs text-desk-500">
+              <p className="mt-10 inline-flex items-center gap-2 text-xs text-slate-500">
                 <ShieldCheck className="size-3.5" aria-hidden />
-                Checkout is handled by Flutterwave. You'll return here automatically once paid.
+                Checkout is handled by Flutterwave. You&apos;ll return here automatically once paid.
               </p>
             </>
           )}
