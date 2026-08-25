@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -12,17 +13,17 @@ import {
   Square,
   Upload,
   X,
-} from 'lucide-react';
-import { useAuth } from '~/client/auth/session';
-import { OmMark } from '~/client/components/ui/OmMark';
-import { UserMenu } from '~/client/components/ui/UserMenu';
-import { PartPicker } from '~/client/components/upload/PartPicker';
+} from "lucide-react";
+import { useAuth } from "~/client/auth/session";
+import { OmMark } from "~/client/components/ui/OmMark";
+import { UserMenu } from "~/client/components/ui/UserMenu";
+import { PartPicker } from "~/client/components/upload/PartPicker";
 
 function fmt(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
-  const p = (n: number) => String(n).padStart(2, '0');
+  const p = (n: number) => String(n).padStart(2, "0");
   return `${p(h)}:${p(m)}:${p(s)}`;
 }
 
@@ -32,7 +33,9 @@ export function RecordPage({ maxUploadBytes }: { maxUploadBytes: number }) {
 
 function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   const navigate = useNavigate();
-  const [phase, setPhase] = useState<'ready' | 'recording' | 'uploading'>('ready');
+  const [phase, setPhase] = useState<"ready" | "recording" | "uploading">(
+    "ready",
+  );
   const [seconds, setSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -42,7 +45,7 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   secondsRef.current = seconds;
 
   useEffect(() => {
-    if (phase !== 'recording' || paused) return;
+    if (phase !== "recording" || paused) return;
     const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, [phase, paused]);
@@ -50,70 +53,93 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   const goRecording = useCallback(() => {
     setSeconds(0);
     setPaused(false);
-    setPhase('recording');
+    setPhase("recording");
   }, []);
 
   const goReady = useCallback(() => {
     setPaused(false);
-    setPhase('ready');
+    setPhase("ready");
   }, []);
 
   const goUpload = useCallback(() => {
-    setPhase('uploading');
+    setPhase("uploading");
   }, []);
 
   const goWorkspaces = useCallback(() => {
-    navigate({ to: '/workspaces' });
+    navigate({ to: "/workspaces" });
   }, [navigate]);
 
   const saveRecording = useCallback(() => {
-    setToast('Meeting saved');
+    setToast("Meeting saved");
     window.setTimeout(() => setToast(null), 1800);
     window.setTimeout(goReady, 550);
   }, [goReady]);
 
-  const recording = phase === 'recording';
-  const uploading = phase === 'uploading';
+  const recording = phase === "recording";
+  const uploading = phase === "uploading";
 
   return (
-    <div
-      className={`flex h-dvh flex-col transition-colors duration-500 bg-gradient-to-br from-[#f8fafc] via-[#f1f5f9] to-[#e2e8f0]`}
-    >
-      <div className="relative mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden">
-        {/* ── RECORD SCREEN ──────────────────────────────────────── */}
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[#090A0F] font-sans text-slate-100 selection:bg-rose-500/30 selection:text-rose-200">
+      {/* Ambient Glows */}
+      <div
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+        aria-hidden
+      />
+
+      {/* Noise Texture */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+        }}
+        aria-hidden
+      />
+
+      <div className="relative mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden px-4 sm:px-6">
+        {/* ── READY SCREEN ────────────────────────────────────────── */}
         <div
           aria-hidden={recording || uploading}
-          className={`flex h-dvh flex-col transition-all duration-[380ms] ease-out ${
+          className={`flex h-dvh flex-col transition-all duration-500 ease-out ${
             recording || uploading
-              ? '-translate-x-4 opacity-0 pointer-events-none'
-              : 'translate-x-0 opacity-100'
+              ? "-translate-x-4 opacity-0 pointer-events-none scale-95"
+              : "translate-x-0 opacity-100 scale-100"
           }`}
         >
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between px-6 pt-10">
-            <div className="flex items-center gap-2.5">
-              <OmMark />
-              <span className="font-manrope text-[15px] font-extrabold tracking-tight text-slate-900">
+          <header className="flex shrink-0 items-center justify-between pt-8 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="relative grid size-9 place-items-center rounded-xl bg-gradient-to-b from-white/10 to-white/5 p-px shadow-inner backdrop-blur-md">
+                <OmMark className="size-5 text-white" />
+              </div>
+              <span className="font-manrope text-[15px] font-extrabold tracking-tight text-white">
                 OpenMinutes
               </span>
             </div>
             <UserMenu
-              email={auth.status === 'signed-in' ? auth.user.email : null}
-              avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
-              signedIn={auth.status === 'signed-in'}
-              light
+              email={auth.status === "signed-in" ? auth.user.email : null}
+              avatarUrl={
+                auth.status === "signed-in" ? auth.user.avatarUrl : null
+              }
+              signedIn={auth.status === "signed-in"}
             />
+          </header>
+
+          {/* Prompt Header */}
+          <div className="shrink-0 pt-6 pb-4 text-center">
+            <h1 className="font-manrope text-[28px] font-black leading-tight tracking-tight text-white">
+              Capture your next <br />
+              <span className="bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
+                session in real-time.
+              </span>
+            </h1>
           </div>
 
-          {/* Prompt text */}
-          <p className="shrink-0 px-1.5 pt-7 text-center font-manrope text-2xl font-extrabold tracking-tight leading-snug text-slate-900">
-            Capture your next
-            <br />
-            meeting in seconds
-          </p>
-
-          {/* Goal card — fills remaining space, padded above toolbar */}
-          <div className="relative min-h-0 flex-1 px-6 pt-7 pb-[120px]">
+          {/* Goal card */}
+          <div className="relative min-h-0 flex-1 pt-4 pb-[130px]">
             <GoalCard />
           </div>
         </div>
@@ -121,48 +147,56 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
         {/* ── RECORDING SCREEN ───────────────────────────────────── */}
         <div
           aria-hidden={!recording}
-          className={`absolute inset-0 flex flex-col px-6 pt-10 transition-all duration-[380ms] ease-out ${
-            recording ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'
+          className={`absolute inset-0 flex flex-col px-4 sm:px-6 pt-8 transition-all duration-500 ease-out ${
+            recording
+              ? "translate-x-0 opacity-100 scale-100"
+              : "pointer-events-none translate-x-4 opacity-0 scale-95"
           }`}
         >
-          {/* Header */}
+          {/* Status Bar */}
           <div className="flex shrink-0 items-center justify-between">
-            <span className="size-9 shrink-0" aria-hidden />
-            <span className="font-manrope text-xs font-black tracking-[2px] text-slate-900 uppercase">
-              RECORDING
-            </span>
-            <span className="size-9 shrink-0" aria-hidden />
+            <span className="size-9" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3 py-1 backdrop-blur-md">
+              <span className="size-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
+              <span className="font-manrope text-[11px] font-extrabold tracking-widest text-rose-300 uppercase">
+                {paused ? "PAUSED" : "RECORDING"}
+              </span>
+            </div>
+            <span className="size-9" />
           </div>
 
-          {/* Prompt */}
-          <p className="shrink-0 mx-2.5 mt-8 text-center font-manrope text-[16px] font-semibold leading-relaxed text-slate-700">
-            {paused ? (
-              <>
-                Meeting paused.
-                <br />
-                Tap <span className="font-extrabold text-slate-950">resume</span> to continue.
-              </>
-            ) : (
-              <>
-                Your meeting is being
-                <br />
-                <span className="font-extrabold text-slate-950">transcribed live.</span>
-              </>
-            )}
-          </p>
+          {/* Live Status Message */}
+          <div className="shrink-0 mt-6 text-center">
+            <p className="font-manrope text-[15px] font-medium leading-relaxed text-slate-300">
+              {paused ? (
+                <>
+                  Recording paused. <br />
+                  Tap <span className="font-bold text-white">resume</span> to
+                  continue transcribing.
+                </>
+              ) : (
+                <>
+                  Your meeting is being <br />
+                  <span className="font-bold text-white">
+                    transcribed live with AI.
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
 
-          {/* Waveform */}
-          <div className="flex shrink-0 mt-6 items-center justify-center py-4">
+          {/* Waveform Visualizer */}
+          <div className="flex shrink-0 mt-4 items-center justify-center py-4">
             <LiveWave active={recording} paused={paused} />
           </div>
 
-          {/* Task cards — scrollable, fills remaining space */}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+          {/* Interactive Agenda/Tasks */}
+          <div className="min-h-0 flex-1 overflow-y-auto py-2 scrollbar-none">
             <TaskCards />
           </div>
 
-          {/* Timer */}
-          <div className="shrink-0 pb-[120px] pt-4 text-center font-manrope text-[46px] font-black tracking-tight tabular-nums text-slate-950">
+          {/* Timer Readout */}
+          <div className="shrink-0 pb-[130px] pt-4 text-center font-manrope text-[48px] font-black tracking-tight tabular-nums text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.15)]">
             {fmt(seconds)}
           </div>
         </div>
@@ -170,36 +204,40 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
         {/* ── UPLOAD SCREEN ───────────────────────────────────────── */}
         <div
           aria-hidden={!uploading}
-          className={`absolute inset-0 flex flex-col px-6 pt-10 transition-all duration-[380ms] ease-out ${
-            uploading ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'
+          className={`absolute inset-0 flex flex-col px-4 sm:px-6 pt-8 transition-all duration-500 ease-out ${
+            uploading
+              ? "translate-x-0 opacity-100 scale-100"
+              : "pointer-events-none translate-x-4 opacity-0 scale-95"
           }`}
         >
-          {/* Header */}
+          {/* Top Bar */}
           <div className="flex shrink-0 items-center justify-between">
             <button
               type="button"
               onClick={goReady}
               aria-label="Back to record"
-              className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-sm transition-all hover:bg-slate-100 hover:text-black active:scale-95"
+              className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 shadow-sm transition-all hover:bg-white/10 hover:text-white active:scale-95"
             >
-              <X className="size-4" />
+              <ArrowLeft className="size-4" />
             </button>
-            <span className="font-manrope text-xs font-black tracking-[2px] text-slate-900 uppercase">
-              UPLOAD
+            <span className="font-manrope text-xs font-extrabold tracking-widest text-slate-400 uppercase">
+              UPLOAD AUDIO
             </span>
-            <span className="size-9 shrink-0" aria-hidden />
+            <span className="size-9" />
           </div>
 
-          {/* Uploader — centered, padded above toolbar */}
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto pb-[120px] pt-8">
+          {/* Uploader Box */}
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto pb-[120px] pt-6">
             <PartPicker
               maxBytes={maxUploadBytes}
-              onSubmitted={(jobId) => navigate({ to: '/workspace/$jobId', params: { jobId } })}
+              onSubmitted={(jobId) =>
+                navigate({ to: "/workspace/$jobId", params: { jobId } })
+              }
             />
           </div>
         </div>
 
-        {/* ── SHARED TOOLBAR ─────────────────────────────────────── */}
+        {/* ── FLOATING TOOLBAR ─────────────────────────────────────── */}
         {!uploading && (
           <Toolbar
             recording={recording}
@@ -213,15 +251,17 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
           />
         )}
 
-        {/* Toast — recording only */}
+        {/* Toast Notification */}
         {recording && (
           <div
             role="status"
-            className={`pointer-events-none absolute bottom-[76px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-5 py-2.5 font-manrope text-[13px] font-bold text-white shadow-xl transition-all duration-300 ${
-              toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-2 opacity-0 scale-95'
+            className={`pointer-events-none absolute bottom-[100px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-slate-900/90 px-5 py-2.5 font-manrope text-[13px] font-bold text-white shadow-2xl backdrop-blur-md transition-all duration-300 ${
+              toast
+                ? "translate-y-0 opacity-100 scale-100"
+                : "translate-y-2 opacity-0 scale-95"
             }`}
           >
-            {toast ?? ''}
+            {toast ?? ""}
           </div>
         )}
       </div>
@@ -229,7 +269,7 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   );
 }
 
-/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+/* ── Floating Control Toolbar ────────────────────────────────────────────── */
 
 function Toolbar({
   recording,
@@ -271,27 +311,27 @@ function Toolbar({
     onWorkspaces();
   }, [onWorkspaces]);
 
-  const fabBtn =
-    'grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all duration-200 active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
+  const subFabBtn =
+    "grid size-12 place-items-center rounded-2xl border border-white/15 bg-slate-900/80 text-slate-200 shadow-xl backdrop-blur-xl outline-none transition-all duration-300 active:scale-90 hover:border-white/30 hover:bg-slate-800 hover:text-white";
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex shrink-0 flex-col items-center pb-3 pt-12">
-      <div className="pointer-events-auto flex items-center gap-[22px] pb-3">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex shrink-0 flex-col items-center pb-6 pt-12">
+      <div className="pointer-events-auto flex items-center gap-5">
         {recording && (
           <button
             type="button"
             onClick={onPauseToggle}
-            aria-label={paused ? 'Resume meeting' : 'Pause meeting'}
-            className={`grid size-[52px] place-items-center rounded-full border text-white shadow-md outline-none transition-all active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+            aria-label={paused ? "Resume meeting" : "Pause meeting"}
+            className={`grid size-12 place-items-center rounded-2xl border text-white shadow-xl backdrop-blur-md outline-none transition-all duration-300 active:scale-90 ${
               paused
-                ? 'border-amber-600/80 bg-amber-600 text-white'
-                : 'border-slate-800 bg-slate-900 text-white hover:bg-slate-800'
+                ? "border-amber-500/50 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                : "border-white/10 bg-white/[0.05] text-slate-300 hover:border-white/20 hover:bg-white/10"
             }`}
           >
             {paused ? (
-              <Play className="size-[18px]" fill="currentColor" />
+              <Play className="size-5 fill-current" />
             ) : (
-              <Pause className="size-[18px]" fill="currentColor" />
+              <Pause className="size-5 fill-current" />
             )}
           </button>
         )}
@@ -301,59 +341,64 @@ function Toolbar({
             type="button"
             onClick={onStop}
             aria-label="Save meeting"
-            className="grid size-[68px] place-items-center rounded-full bg-gradient-to-br from-[#ED474A] to-[#D9383B] text-white shadow-[0_12px_24px_-6px_rgba(217,56,59,0.5)] outline-none transition-all active:scale-90 hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-600"
+            className="grid size-16 place-items-center rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 text-white shadow-[0_0_30px_rgba(244,63,94,0.5)] outline-none transition-all duration-300 active:scale-90 hover:scale-105"
           >
-            <Square className="size-[22px]" fill="currentColor" />
+            <Square className="size-6 fill-current" />
           </button>
         ) : (
-          /* ── Ready state: popup FAB ──────────────────────────── */
-          <div className="flex flex-col items-center gap-3">
-            {/* Floating buttons row — above center */}
+          /* Ready state: Main FAB Trigger */
+          <div className="flex flex-col items-center gap-4">
+            {/* Popout menu items */}
             <div
-              className={`flex items-center gap-3 transition-all duration-200 ${
+              className={`flex items-center gap-3 transition-all duration-300 ease-out ${
                 popupOpen
-                  ? 'translate-y-0 scale-100 opacity-100'
-                  : 'pointer-events-none translate-y-2 scale-75 opacity-0'
+                  ? "translate-y-0 scale-100 opacity-100"
+                  : "pointer-events-none translate-y-4 scale-75 opacity-0"
               }`}
             >
               <button
                 type="button"
                 onClick={handleUpload}
                 aria-label="Upload a recording"
-                className={fabBtn}
+                title="Upload audio file"
+                className={subFabBtn}
               >
-                <Upload className="size-[18px]" />
+                <Upload className="size-5" />
               </button>
               <button
                 type="button"
                 onClick={handleWorkspaces}
                 aria-label="Go to workspaces"
-                className={fabBtn}
+                title="View workspaces"
+                className={subFabBtn}
               >
-                <FolderOpen className="size-[18px]" />
+                <FolderOpen className="size-5" />
               </button>
               <button
                 type="button"
                 onClick={handleStart}
                 aria-label="Start recording"
-                className={fabBtn}
+                title="Start live recording"
+                className={subFabBtn}
               >
-                <Mic className="size-[18px]" />
+                <Mic className="size-5 text-rose-400" />
               </button>
             </div>
 
-            {/* Center toggle */}
+            {/* Central Toggle Action */}
             <button
               type="button"
               onClick={() => setPopupOpen((v) => !v)}
-              aria-label={popupOpen ? 'Close actions' : 'Open actions'}
+              aria-label={popupOpen ? "Close actions" : "Open actions"}
               aria-expanded={popupOpen}
-              className="relative z-10 grid size-[72px] place-items-center rounded-full bg-gradient-to-br from-[#ED474A] to-[#D9383B] text-white shadow-[0_14px_28px_-6px_rgba(217,56,59,0.5)] outline-none transition-all active:scale-90 hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-600"
+              className="relative z-10 grid size-16 place-items-center rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 text-white shadow-[0_0_30px_rgba(244,63,94,0.4)] outline-none transition-all duration-300 active:scale-90 hover:scale-105"
             >
               <Plus
-                className="size-[26px] transition-transform duration-200"
-                strokeWidth={2.4}
-                style={{ transform: popupOpen ? 'rotate(45deg)' : 'rotate(0deg)' }}
+                className="size-7 transition-transform duration-300"
+                strokeWidth={2.5}
+                style={{
+                  transform: popupOpen ? "rotate(45deg)" : "rotate(0deg)",
+                }}
               />
             </button>
           </div>
@@ -364,9 +409,9 @@ function Toolbar({
             type="button"
             onClick={onNew}
             aria-label="Discard this meeting and start a new one"
-            className="grid size-[52px] place-items-center rounded-full border border-slate-800 bg-slate-900 text-white shadow-md outline-none transition-all active:scale-90 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/[0.05] text-slate-300 shadow-xl backdrop-blur-md outline-none transition-all duration-300 active:scale-90 hover:border-white/20 hover:bg-white/10 hover:text-white"
           >
-            <Plus className="size-[16px]" strokeWidth={2.4} />
+            <Plus className="size-5" strokeWidth={2.5} />
           </button>
         )}
       </div>
@@ -374,11 +419,11 @@ function Toolbar({
   );
 }
 
-/* ── Goal Card ───────────────────────────────────────────────────────────── */
+/* ── Goal Card Component ─────────────────────────────────────────────────── */
 
 const CHAR_LIMIT = 200;
 const SEED_TEXT =
-  'Sprint planning \u2014 review last week\u2019s backlog, estimate new tickets, assign owners for the upcoming release.';
+  "Sprint planning \u2014 review last week\u2019s backlog, estimate new tickets, assign owners for the upcoming release.";
 const RING_CIRCUMFERENCE = 75.4;
 
 function GoalCard() {
@@ -393,20 +438,20 @@ function GoalCard() {
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     el.style.height = `${Math.max(120, el.scrollHeight)}px`;
   }, [value]);
 
   return (
     <div
-      className={`flex h-full flex-col rounded-2xl border bg-white p-5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.08)] transition-all duration-200 ${
+      className={`flex h-full flex-col rounded-3xl border bg-white/[0.03] p-6 backdrop-blur-xl transition-all duration-300 ${
         over
-          ? 'border-red-600 ring-2 ring-red-600/20'
-          : 'border-slate-300 focus-within:border-slate-900 focus-within:ring-2 focus-within:ring-slate-900/10'
+          ? "border-rose-500/80 ring-2 ring-rose-500/20"
+          : "border-white/10 focus-within:border-white/25 focus-within:bg-white/[0.05]"
       }`}
     >
-      <span className="mb-2.5 font-manrope text-xs font-bold uppercase tracking-wider text-slate-700">
-        What do you want to get out of this meeting?
+      <span className="mb-3 font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+        Objective / Context Goal
       </span>
 
       <textarea
@@ -415,31 +460,48 @@ function GoalCard() {
         onChange={(e) => setValue(e.target.value)}
         placeholder="e.g. Decide on Q3 roadmap, unblock the design team..."
         aria-label="Meeting goal"
-        className="min-h-[120px] w-full flex-1 resize-none border-none bg-transparent font-sans text-[20px] font-semibold leading-relaxed text-slate-900 outline-none placeholder:text-slate-400"
+        className="min-h-[120px] w-full flex-1 resize-none border-none bg-transparent font-sans text-[18px] font-semibold leading-relaxed text-white outline-none placeholder:text-slate-600"
       />
 
-      <div className="mt-3.5 flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+      <div className="mt-4 flex items-center justify-end gap-2.5 pt-3 border-t border-white/5">
         <span
-          className={`font-manrope text-[15px] font-extrabold ${over ? 'text-red-600' : 'text-slate-700'}`}
+          className={`font-manrope text-[14px] font-bold ${over ? "text-rose-400" : "text-slate-400"}`}
         >
-          <span className={over ? 'text-red-600' : 'text-slate-950'}>{len}</span>
-          <span className="text-slate-500"> / {CHAR_LIMIT}</span>
+          <span
+            className={over ? "text-rose-400 font-extrabold" : "text-white"}
+          >
+            {len}
+          </span>
+          <span className="text-slate-600"> / {CHAR_LIMIT}</span>
         </span>
 
-        <div className="relative size-[26px]">
-          <svg width="26" height="26" viewBox="0 0 30 30" className="rotate-[-90deg]" aria-hidden>
-            <circle cx="15" cy="15" r="12" fill="none" stroke="#cbd5e1" strokeWidth="3.5" />
+        <div className="relative size-6">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 30 30"
+            className="rotate-[-90deg]"
+            aria-hidden
+          >
             <circle
               cx="15"
               cy="15"
               r="12"
               fill="none"
-              stroke={over ? '#dc2626' : '#334155'}
+              stroke="rgba(255,255,255,0.1)"
+              strokeWidth="3.5"
+            />
+            <circle
+              cx="15"
+              cy="15"
+              r="12"
+              fill="none"
+              stroke={over ? "#f43f5e" : "#f43f5e"}
               strokeWidth="3.5"
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
               strokeDashoffset={ringOffset}
-              className="transition-[stroke-dashoffset,stroke] duration-150"
+              className="transition-[stroke-dashoffset,stroke] duration-200"
             />
           </svg>
         </div>
@@ -448,7 +510,7 @@ function GoalCard() {
   );
 }
 
-/* ── Task Cards ──────────────────────────────────────────────────────────── */
+/* ── Interactive Task Cards ──────────────────────────────────────────────── */
 
 type Task = {
   title: string;
@@ -458,19 +520,19 @@ type Task = {
 
 const TASKS: Task[] = [
   {
-    title: 'Create Dashboard Wireframe',
-    note: 'Client wants more whitespace in the left sidebar.',
-    badge: 'High',
+    title: "Create Dashboard Wireframe",
+    note: "Client wants more whitespace in the left sidebar.",
+    badge: "High Priority",
   },
   {
-    title: 'Review API Integration',
-    note: 'Check rate limiting and auth token refresh flow.',
-    badge: 'Medium',
+    title: "Review API Integration",
+    note: "Check rate limiting and auth token refresh flow.",
+    badge: "Medium",
   },
   {
-    title: 'Update Onboarding Copy',
-    note: 'Align tone with the new brand guidelines.',
-    badge: 'Low',
+    title: "Update Onboarding Copy",
+    note: "Align tone with the new brand guidelines.",
+    badge: "Low",
   },
 ];
 
@@ -500,7 +562,10 @@ function TaskCards() {
   }, []);
 
   const prev = useCallback(() => setCurrent((c) => Math.max(c - 1, 0)), []);
-  const next = useCallback(() => setCurrent((c) => Math.min(c + 1, TASKS.length - 1)), []);
+  const next = useCallback(
+    () => setCurrent((c) => Math.min(c + 1, TASKS.length - 1)),
+    [],
+  );
 
   const touchRef = useRef<number | null>(null);
 
@@ -521,24 +586,24 @@ function TaskCards() {
 
   return (
     <div
-      className="flex h-full flex-col gap-4 px-1"
+      className="flex h-full flex-col gap-3"
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      {/* Navigation arrows */}
+      {/* Header controls */}
       <div className="flex items-center justify-between px-1">
         <button
           type="button"
           onClick={prev}
           disabled={current === 0}
           aria-label="Previous task"
-          className="grid size-8 place-items-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-sm transition-all hover:bg-slate-100 hover:text-black active:scale-95 disabled:invisible disabled:opacity-0"
+          className="grid size-7 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-slate-300 transition-all hover:bg-white/10 hover:text-white disabled:opacity-0"
         >
           <ChevronLeft className="size-4" />
         </button>
 
-        <span className="text-xs font-bold tracking-wide text-slate-700">
-          {current + 1} / {TASKS.length}
+        <span className="font-manrope text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          AGENDA ITEM {current + 1} OF {TASKS.length}
         </span>
 
         <button
@@ -546,13 +611,13 @@ function TaskCards() {
           onClick={next}
           disabled={current === TASKS.length - 1}
           aria-label="Next task"
-          className="grid size-8 place-items-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-sm transition-all hover:bg-slate-100 hover:text-black active:scale-95 disabled:invisible disabled:opacity-0"
+          className="grid size-7 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-slate-300 transition-all hover:bg-white/10 hover:text-white disabled:opacity-0"
         >
           <ChevronRight className="size-4" />
         </button>
       </div>
 
-      {/* Card */}
+      {/* Agenda Card */}
       <TaskCard
         key={current}
         task={TASKS[current]}
@@ -580,98 +645,97 @@ function TaskCard({
 }) {
   return (
     <div
-      className={`flex flex-col rounded-[22px] border-2 p-5 py-6 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.08)] transition-all duration-200 ${
+      className={`flex flex-col rounded-3xl border p-5 backdrop-blur-xl transition-all duration-300 ${
         checked
-          ? 'border-indigo-500 bg-indigo-50/70'
+          ? "border-indigo-500/40 bg-indigo-500/10"
           : skipped
-            ? 'border-slate-300 bg-slate-100/80 opacity-75'
-            : 'border-slate-300 bg-white'
+            ? "border-white/5 bg-white/[0.02] opacity-60"
+            : "border-white/10 bg-white/[0.03]"
       }`}
     >
-      {/* Badge */}
-      <span
-        className={`mb-2 inline-flex w-fit rounded-full px-3 py-0.5 font-manrope text-[11px] font-black tracking-wide uppercase transition-colors ${
-          checked
-            ? 'bg-indigo-100 text-indigo-900'
-            : skipped
-              ? 'bg-slate-200 text-slate-800'
-              : 'bg-red-100 text-red-900'
-        }`}
-      >
-        {checked ? 'Completed' : skipped ? 'Skipped' : task.badge}
-      </span>
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`inline-flex rounded-full px-2.5 py-0.5 font-manrope text-[10px] font-bold tracking-wider uppercase border ${
+            checked
+              ? "border-indigo-500/30 bg-indigo-500/20 text-indigo-300"
+              : skipped
+                ? "border-white/10 bg-white/5 text-slate-400"
+                : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+          }`}
+        >
+          {checked ? "Completed" : skipped ? "Skipped" : task.badge}
+        </span>
+      </div>
 
-      {/* Title */}
       <h3
-        className={`mb-1.5 font-manrope text-[17px] font-extrabold transition-colors mt-2 ${
-          checked || skipped ? 'text-slate-500 line-through' : 'text-slate-950'
+        className={`mt-3 font-manrope text-[16px] font-extrabold transition-colors ${
+          checked || skipped ? "text-slate-400 line-through" : "text-white"
         }`}
       >
         {task.title}
       </h3>
 
-      {/* Note */}
-      <p
-        className={`text-[13px] font-semibold leading-relaxed transition-colors ${
-          skipped ? 'text-slate-500' : 'text-slate-700'
-        }`}
-      >
+      <p className="mt-1 text-[13px] font-medium leading-relaxed text-slate-400">
         {task.note}
       </p>
 
-      {/* Actions */}
-      <div className="mt-5 flex items-center justify-end gap-2.5">
+      {/* Action triggers */}
+      <div className="mt-4 flex items-center justify-end gap-2 pt-2">
         <button
           type="button"
           onClick={onSkip}
           aria-label="Skip task"
-          className="grid size-10 place-items-center rounded-full border border-slate-300 bg-white text-slate-800 shadow-sm transition-all hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950 active:scale-95"
+          className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/5 text-slate-400 transition-all hover:bg-white/10 hover:text-white active:scale-95"
         >
-          <X className="size-[18px]" strokeWidth={2.4} />
+          <X className="size-4" strokeWidth={2.2} />
         </button>
 
         <button
           type="button"
           onClick={onCheck}
-          aria-label={checked ? 'Uncheck task' : 'Mark task as done'}
-          className={`grid size-10 place-items-center rounded-full transition-all active:scale-95 ${
+          aria-label={checked ? "Uncheck task" : "Mark task as done"}
+          className={`grid size-9 place-items-center rounded-xl transition-all active:scale-95 ${
             checked
-              ? 'bg-indigo-600 text-white shadow-md hover:bg-indigo-700'
-              : 'border border-slate-300 bg-white text-slate-800 shadow-sm hover:border-slate-400 hover:bg-slate-100 hover:text-slate-950'
+              ? "bg-indigo-600 text-white shadow-lg hover:bg-indigo-500"
+              : "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
           }`}
         >
-          <Check className="size-[18px]" strokeWidth={2.4} />
+          <Check className="size-4" strokeWidth={2.2} />
         </button>
       </div>
     </div>
   );
 }
 
-/* ── Recording sub-components ────────────────────────────────────────────── */
+/* ── Live Waveform Animation ─────────────────────────────────────────────── */
 
-const BAR_COUNT = 42;
+const BAR_COUNT = 38;
 
 function LiveWave({ active, paused }: { active: boolean; paused: boolean }) {
-  const [heights, setHeights] = useState<number[]>(() => Array(BAR_COUNT).fill(8));
+  const [heights, setHeights] = useState<number[]>(() =>
+    Array(BAR_COUNT).fill(6),
+  );
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!active || paused || reducedMotion) {
-      setHeights(Array(BAR_COUNT).fill(8));
+      setHeights(Array(BAR_COUNT).fill(6));
       return;
     }
     const id = window.setInterval(() => {
-      setHeights(() => Array.from({ length: BAR_COUNT }, () => 6 + Math.random() * 62));
-    }, 120);
+      setHeights(() =>
+        Array.from({ length: BAR_COUNT }, () => 6 + Math.random() * 54),
+      );
+    }, 110);
     return () => window.clearInterval(id);
   }, [active, paused, reducedMotion]);
 
   return (
-    <div className="flex h-[70px] items-center gap-[3px]" aria-hidden>
+    <div className="flex h-[64px] items-center gap-1" aria-hidden>
       {heights.map((h, i) => (
         <span
           key={i}
-          className="block w-[3px] rounded-full bg-slate-900 transition-[height] duration-100"
+          className="block w-[3px] rounded-full bg-rose-500/80 transition-[height] duration-100 shadow-[0_0_8px_rgba(244,63,94,0.5)]"
           style={{ height: `${h}px` }}
         />
       ))}
@@ -682,11 +746,11 @@ function LiveWave({ active, paused }: { active: boolean; paused: boolean }) {
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReduced(query.matches);
     const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
   }, []);
   return reduced;
 }
