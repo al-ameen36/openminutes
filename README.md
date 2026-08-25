@@ -31,14 +31,15 @@ and share links. All settings are documented in `.env.example`.
 | `pnpm dev` | Run the dev server (port 3000) |
 | `pnpm typecheck` | TypeScript, no emit |
 | `pnpm lint` | ESLint |
-| `pnpm test` | Unit tests (Vitest) |
+| `pnpm test` | Unit tests (Vitest, 306 tests) |
 | `pnpm test:e2e` | Browser tests (Playwright) |
 | `pnpm format` / `format:check` | Biome format / check |
-| `pnpm build` | Production build |
+| `pnpm build` | Production build (typecheck + Vite + Nitro) |
 | `pnpm start` | Run the production build |
 
-Run the gates before pushing: `typecheck` → `lint` → `test` → `format:check` →
-`build`.
+Run the gates before pushing: `pnpm typecheck` → `pnpm lint` → `pnpm test` →
+`pnpm format:check` → `pnpm build`. CI mirrors this order with concurrency
+(cancels outdated runs) and timeouts.
 
 ## Database
 

@@ -7,7 +7,7 @@ Always run these before finishing a task, in order:
 ```bash
 pnpm typecheck
 pnpm lint
-pnpm test        # 94 unit tests
+pnpm test        # 306 unit tests
 pnpm format:check
 pnpm build
 ```
