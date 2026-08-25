@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Mic, Pause, Play, Plus, Square, X } from 'lucide-react';
+import { useAuth } from '~/client/auth/session';
+import { UserMenu } from '~/client/components/ui/UserMenu';
 
-/**
- * Voice-recorder interface with a goal input and meeting checklist.
- */
+/* ── Brand mark ──────────────────────────────────────────────────────────── */
+
+function OmMark({ className = 'size-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden>
+      <rect width="32" height="32" rx="8" fill="#11131a" />
+      <path
+        d="M8 22 V11 l8 9 8-9 v11"
+        stroke="#e9ab44"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 function fmt(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -22,6 +37,7 @@ function RecordView() {
   const [seconds, setSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const auth = useAuth();
 
   const secondsRef = useRef(0);
   secondsRef.current = seconds;
@@ -65,10 +81,18 @@ function RecordView() {
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between px-6 pt-10">
-            <span className="font-manrope text-xs font-black tracking-[2px] text-slate-900 uppercase">
-              RECORD
-            </span>
-            <span className="size-9" aria-hidden />
+            <div className="flex items-center gap-2.5">
+              <OmMark />
+              <span className="font-manrope text-[15px] font-extrabold tracking-tight text-slate-900">
+                OpenMinutes
+              </span>
+            </div>
+            <UserMenu
+              email={auth.status === 'signed-in' ? auth.user.email : null}
+              avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
+              signedIn={auth.status === 'signed-in'}
+              light
+            />
           </div>
 
           {/* Prompt text */}
