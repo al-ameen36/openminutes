@@ -48,12 +48,12 @@ export function EditableSpeakerName({
           onBlur={commit}
           maxLength={60}
           aria-label="Rename speaker"
-          className="w-24 rounded-md border border-honey-400/60 bg-ink-950 px-1.5 py-0.5 text-xs font-medium text-white placeholder:text-desk-500 outline-none ring-2 ring-honey-400/40"
+          className="w-24 rounded-lg border border-amber-500/60 bg-white/[0.05] px-1.5 py-0.5 text-xs font-medium text-white placeholder:text-slate-500 outline-none ring-2 ring-amber-500/40 backdrop-blur-xl"
         />
         <button
           type="button"
           onClick={commit}
-          className="grid size-5 place-items-center rounded-full text-leaf-400 transition-colors hover:bg-white/10 hover:text-leaf-300"
+          className="grid size-5 place-items-center rounded-lg text-emerald-400 transition-colors hover:bg-white/10 hover:text-emerald-300"
           aria-label="Save speaker name"
           title="Save"
         >
@@ -62,7 +62,7 @@ export function EditableSpeakerName({
         <button
           type="button"
           onClick={cancel}
-          className="grid size-5 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/10 hover:text-desk-300"
+          className="grid size-5 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-300"
           aria-label="Cancel rename"
           title="Cancel"
         >
@@ -85,7 +85,7 @@ export function EditableSpeakerName({
     >
       <span>{name}</span>
       <Edit2
-        className="size-3 text-desk-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        className="size-3 text-slate-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
         aria-hidden
       />
     </button>

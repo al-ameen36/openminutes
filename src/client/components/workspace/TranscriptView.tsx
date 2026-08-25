@@ -21,9 +21,7 @@ import {
   speakerDisplayName,
 } from '~/client/lib/format';
 import { downloadBlob } from '~/client/lib/browser';
-import { Badge } from '~/client/components/ui/Badge';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
-import { Input } from '~/client/components/ui/Input';
 
 type Match = { paraId: number; start: number; end: number };
 
@@ -265,34 +263,38 @@ export function TranscriptView({
   return (
     <div
       ref={containerRef}
-      className="mx-auto max-w-2xl"
+      className="mx-auto max-w-md"
       onMouseUp={readOnly ? undefined : syncMenu}
       onKeyUp={readOnly ? undefined : syncMenu}
     >
-      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-xl border border-outline bg-surface/90 p-3 elev-1 backdrop-blur-sm">
+      {/* Search Bar */}
+      <div className="sticky top-0 z-10 -mx-1 mb-6 rounded-2xl border border-white/10 bg-[#090A0F]/90 p-3 backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Input
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500"
+              aria-hidden
+            />
+            <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the transcript…"
               aria-label="Search the transcript"
               data-tour="transcript-search"
-              leadingIcon={<Search className="size-4" aria-hidden />}
-              className="w-full"
+              className="w-full rounded-xl border border-white/10 bg-white/[0.05] py-2 pl-10 pr-3 text-sm text-white placeholder-slate-500 backdrop-blur-xl outline-none transition-colors focus:border-rose-500/50"
             />
           </div>
           {query && (
             <div className="flex items-center gap-1" aria-live="polite">
-              <span className="px-2 text-xs tabular-nums text-desk-400">
+              <span className="px-2 text-xs tabular-nums text-slate-400">
                 {matches.length === 0 ? 'No matches' : `${current + 1} / ${matches.length}`}
               </span>
               <button
                 type="button"
                 onClick={goPrev}
                 disabled={matches.length === 0}
-                className="grid size-9 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
+                className="grid size-9 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
                 aria-label="Previous match"
               >
                 <ChevronUp className="size-4" aria-hidden />
@@ -301,7 +303,7 @@ export function TranscriptView({
                 type="button"
                 onClick={goNext}
                 disabled={matches.length === 0}
-                className="grid size-9 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
+                className="grid size-9 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40"
                 aria-label="Next match"
               >
                 <ChevronDown className="size-4" aria-hidden />
@@ -312,7 +314,7 @@ export function TranscriptView({
             type="button"
             onClick={downloadTxt}
             data-tour="transcript-download"
-            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-desk-line bg-white/5 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2 text-sm font-medium text-white backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-white/[0.08]"
             aria-label="Download transcript as text"
             title="Download as .txt"
           >
@@ -321,16 +323,16 @@ export function TranscriptView({
           </button>
         </div>
         {!readOnly && (
-          <p data-tour="transcript-edit" className="mt-2 pl-2 text-xs text-desk-500">
+          <p data-tour="transcript-edit" className="mt-2 pl-2 text-xs text-slate-500">
             Select any text to correct it in place — corrections appear in{' '}
-            <span className="font-medium text-leaf-500">green</span>.
+            <span className="font-medium text-emerald-400">green</span>.
           </p>
         )}
         {transcriptEdits.length > 0 && (
           <div className="relative mt-2 pl-2" data-tour="transcript-history">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-desk-500">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5">
-                <PenLine className="size-3.5 text-desk-500" aria-hidden />
+                <PenLine className="size-3.5 text-slate-500" aria-hidden />
                 Edited by{' '}
                 <span className="font-medium text-white">{transcriptEdits[0].by ?? 'Guest'}</span> ·{' '}
                 {formatRelativeTime(transcriptEdits[0].at)}
@@ -341,7 +343,7 @@ export function TranscriptView({
                 aria-expanded={historyOpen}
                 aria-haspopup="true"
                 aria-label="Transcript edit history"
-                className="inline-flex items-center gap-1 rounded-full border border-desk-line bg-white/5 px-2 py-0.5 font-medium text-desk-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-medium text-slate-300 backdrop-blur-xl transition-colors hover:bg-white/10 hover:text-white"
               >
                 {transcriptEdits.length} {transcriptEdits.length === 1 ? 'edit' : 'edits'}
                 <ChevronDown
@@ -362,19 +364,19 @@ export function TranscriptView({
                 <div
                   role="dialog"
                   aria-label="Transcript edit history"
-                  className="absolute left-0 top-full z-50 mt-2 w-80 max-w-full rounded-xl border border-desk-line bg-desk-800 p-1.5 shadow-raise"
+                  className="absolute left-0 top-full z-50 mt-2 w-80 max-w-full rounded-2xl border border-white/10 bg-slate-900/95 p-1.5 shadow-2xl backdrop-blur-2xl"
                 >
-                  <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+                  <p className="px-2.5 py-1.5 font-manrope text-[11px] font-bold uppercase tracking-widest text-slate-400">
                     Edit history
                   </p>
                   <ul className="max-h-56 overflow-y-auto">
                     {transcriptEdits.map((e, i) => (
                       <li
                         key={`${e.at}-${i}`}
-                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs"
+                        className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-1.5 text-xs"
                       >
                         <span className="truncate font-medium text-white">{e.by ?? 'Guest'}</span>
-                        <time className="shrink-0 tabular-nums text-desk-500">
+                        <time className="shrink-0 tabular-nums text-slate-500">
                           {formatDayTime(e.at)}
                         </time>
                       </li>
@@ -387,16 +389,18 @@ export function TranscriptView({
         )}
       </div>
 
+      {/* Empty State */}
       {transcript.segments.length === 0 && (
-        <div className="rounded-xl border border-dashed border-desk-line px-6 py-12 text-center">
-          <p className="font-display text-xl font-medium text-white">No speech detected</p>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-desk-400">
+        <div className="rounded-2xl border border-dashed border-white/10 px-6 py-12 text-center">
+          <p className="font-manrope text-xl font-medium text-white">No speech detected</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
             Transcription returned an empty transcript for this recording. The audio may have
             contained no audible speech.
           </p>
         </div>
       )}
 
+      {/* Transcript Paragraphs */}
       <div className="space-y-8">
         {paragraphs.map((p) => {
           const isFocused = focusRefId === p.id;
@@ -409,18 +413,18 @@ export function TranscriptView({
                   onClick={() => setComposingNote({ paraId: p.id, text: '' })}
                   aria-label={`Add a note after ${speakerNameOf(p.speaker)}`}
                   title="Add a note"
-                  className="absolute -left-9 top-1 grid size-7 place-items-center rounded-full border border-desk-line bg-desk-800 text-desk-400 opacity-0 shadow-raise transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-honey-400/40 hover:bg-honey-400/10 hover:text-honey-400"
+                  className="absolute -left-9 top-1 grid size-7 place-items-center rounded-xl border border-white/10 bg-slate-900/80 text-slate-400 opacity-0 shadow-lg backdrop-blur-xl transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-amber-500/30 hover:bg-amber-500/10 hover:text-amber-400"
                 >
                   <Plus className="size-4" aria-hidden />
                 </button>
               )}
               <article
                 id={`para-${p.id}`}
-                className={cn('rounded-xl transition-shadow', isFocused && 'shadow-glow')}
+                className={cn('rounded-2xl transition-shadow', isFocused && 'shadow-glow')}
               >
                 <div data-tour="transcript-speaker" className="mb-1.5 flex items-center gap-3">
-                  <time className="text-xs tabular-nums text-desk-500">{formatMs(p.startMs)}</time>
-                  <Badge>
+                  <time className="text-xs tabular-nums text-slate-500">{formatMs(p.startMs)}</time>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-xs font-medium text-slate-400">
                     {p.speaker ? (
                       <EditableSpeakerName
                         name={speakerNameOf(p.speaker)}
@@ -430,9 +434,12 @@ export function TranscriptView({
                     ) : (
                       'Speaker 1'
                     )}
-                  </Badge>
+                  </span>
                 </div>
-                <p data-para={p.id} className="font-display text-[17px] leading-relaxed text-white">
+                <p
+                  data-para={p.id}
+                  className="text-[17px] font-medium leading-relaxed text-slate-100"
+                >
                   {renderWords(p.words, p.text, query, p.id, editing, saveEdit, cancelEdit)}
                 </p>
               </article>
@@ -473,10 +480,11 @@ export function TranscriptView({
         })}
       </div>
 
+      {/* Context Menu */}
       {menu && (
         <div
           role="menu"
-          className="fixed z-50 -translate-x-1/2 rounded-xl border border-desk-line bg-desk-800 p-1 shadow-raise"
+          className="fixed z-50 -translate-x-1/2 rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-2xl"
           style={{ left: clampX(menu.x), top: menu.y - 10 }}
           onMouseDown={(e) => e.preventDefault()}
           onMouseUp={(e) => e.stopPropagation()}
@@ -485,7 +493,7 @@ export function TranscriptView({
             type="button"
             role="menuitem"
             onClick={openEditor}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/5"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/5"
           >
             Edit
           </button>
@@ -494,6 +502,8 @@ export function TranscriptView({
     </div>
   );
 }
+
+/* ── Inline Editor ────────────────────────────────────────────────────────── */
 
 function InlineEditor({
   initial,
@@ -548,10 +558,12 @@ function InlineEditor({
         }
       }}
       onBlur={commit}
-      className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-honey-400 bg-honey-400/15 px-0.5 font-display text-[17px] leading-relaxed text-white outline-none"
+      className="inline-block min-w-[2ch] whitespace-pre-wrap border-b border-amber-400 bg-amber-400/15 px-0.5 text-[17px] leading-relaxed text-white outline-none"
     />
   );
 }
+
+/* ── Note Card ────────────────────────────────────────────────────────────── */
 
 function NoteCard({
   note,
@@ -575,9 +587,9 @@ function NoteCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-honey-400/40 bg-honey-400/10 px-4 py-3">
+    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 backdrop-blur-xl">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-honey-400">
+        <span className="inline-flex items-center gap-1.5 font-manrope text-[11px] font-bold uppercase tracking-widest text-amber-400">
           <PenLine className="size-3.5" aria-hidden />
           Note
         </span>
@@ -588,7 +600,7 @@ function NoteCard({
               onClick={onStartEdit}
               aria-label="Edit note"
               title="Edit note"
-              className="grid size-7 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+              className="grid size-7 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
             >
               <PenLine className="size-3.5" aria-hidden />
             </button>
@@ -597,7 +609,7 @@ function NoteCard({
               onClick={onDelete}
               aria-label="Delete note"
               title="Delete note"
-              className="grid size-7 place-items-center rounded-full text-desk-400 transition-colors hover:bg-berry-500/10 hover:text-berry-400"
+              className="grid size-7 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
             >
               <Trash2 className="size-3.5" aria-hidden />
             </button>
@@ -616,8 +628,8 @@ function NoteCard({
         <>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-white">{note.text}</p>
           {note.by && (
-            <p className="mt-1.5 text-xs text-desk-500">
-              <span className="font-medium text-desk-300">{note.by}</span> ·{' '}
+            <p className="mt-1.5 text-xs text-slate-500">
+              <span className="font-medium text-slate-300">{note.by}</span> ·{' '}
               {formatRelativeTime(note.at)}
             </p>
           )}
@@ -626,6 +638,8 @@ function NoteCard({
     </div>
   );
 }
+
+/* ── Note Composer ─────────────────────────────────────────────────────────── */
 
 function NoteComposer({
   initial,
@@ -647,6 +661,8 @@ function NoteComposer({
     />
   );
 }
+
+/* ── Note Editor ──────────────────────────────────────────────────────────── */
 
 function NoteEditor({
   initial,
@@ -673,7 +689,7 @@ function NoteEditor({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="rounded-xl border border-honey-400/40 bg-honey-400/10">
+    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 backdrop-blur-xl">
       <textarea
         ref={ref}
         value={draft}
@@ -690,13 +706,13 @@ function NoteEditor({
         placeholder="Write a note about this section…"
         aria-label="Note text"
         rows={3}
-        className="w-full resize-none bg-transparent px-4 pb-0 pt-3 text-sm leading-relaxed text-white placeholder:text-desk-500 focus:outline-none"
+        className="w-full resize-none bg-transparent px-4 pb-0 pt-3 text-sm leading-relaxed text-white placeholder:text-slate-500 focus:outline-none"
       />
       <div className="flex items-center justify-end gap-1.5 px-3 pb-2.5">
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
         >
           <X className="size-3.5" aria-hidden />
           Cancel
@@ -705,7 +721,7 @@ function NoteEditor({
           type="button"
           onClick={() => onCommit(draft)}
           disabled={!draft.trim()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-honey-400 px-3 py-1.5 text-xs font-semibold text-ink-950 transition-colors hover:bg-honey-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-900 transition-all duration-300 hover:from-amber-300 hover:to-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Check className="size-3.5" aria-hidden />
           Save note
@@ -714,6 +730,8 @@ function NoteEditor({
     </div>
   );
 }
+
+/* ── Word Rendering ───────────────────────────────────────────────────────── */
 
 function renderWords(
   words: ParagraphWord[],
@@ -772,10 +790,10 @@ function renderWords(
           key={`${paraId}-${i}`}
           title={title}
           className={cn(
-            isMarked && 'bg-honey-400/30',
+            isMarked && 'bg-amber-400/30',
             low ? 'text-orange-400' : isMarked && 'text-white',
-            corrected && 'text-leaf-500',
-            corrected && !isMarked && 'underline decoration-leaf-500/60 underline-offset-2',
+            corrected && 'text-emerald-400',
+            corrected && !isMarked && 'underline decoration-emerald-400/60 underline-offset-2',
             low && !isMarked && 'underline decoration-orange-400/60 underline-offset-2',
           )}
         >
@@ -792,6 +810,8 @@ function renderWords(
   });
   return nodes;
 }
+
+/* ── Utility Functions ─────────────────────────────────────────────────────── */
 
 /** The closest transcript paragraph the current selection lives in. */
 function paragraphElFromSelection(): HTMLElement | null {

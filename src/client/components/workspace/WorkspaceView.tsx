@@ -9,9 +9,8 @@ import {
   Plus,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
-
 import type { Job, Transcript, TranscriptNote } from '~/shared/types';
 import type { MeetingMinutes } from '~/shared/types';
 import { meetingDurationMs } from '~/shared/types';
@@ -26,7 +25,6 @@ import {
 } from '~/client/lib/format';
 import { useDragSort } from '~/client/hooks/useDragSort';
 import { Logo } from '~/client/components/ui/Logo';
-import { Badge } from '~/client/components/ui/Badge';
 import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
 import { EditableTitle } from '~/client/components/ui/EditableTitle';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
@@ -34,9 +32,6 @@ import { MinutesView } from '~/client/components/workspace/MinutesView';
 import { TranscriptView } from '~/client/components/workspace/TranscriptView';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 import { CreditsBadge } from '~/client/components/ui/CreditsBadge';
-import { Card, CardContent, CardActions } from '~/client/components/ui/Card';
-import { Button } from '~/client/components/ui/Button';
-import { Sheet } from '~/client/components/ui/Sheet';
 import { ShareModalContent } from './ShareModalContent';
 
 export type Tab = 'minutes' | 'transcript';
@@ -111,6 +106,10 @@ export function WorkspaceView({
   notes?: TranscriptNote[];
   onSaveNotes?: (notes: TranscriptNote[]) => void;
   noteAuthor?: string | null;
+  auth?: {
+    status: 'signed-in' | 'loading' | 'signed-out';
+    user?: { email?: string | null; avatarUrl?: string | null };
+  };
 }) {
   const [internalTab, setInternalTab] = useState<Tab>('minutes');
   const tab = controlledTab ?? internalTab;
@@ -159,16 +158,34 @@ export function WorkspaceView({
   });
 
   return (
-    <div className="min-h-dvh bg-desk-900 text-white">
-      <div className="mx-auto max-w-2xl px-6 pb-24 pt-8 sm:px-8">
+    <div className="relative min-h-dvh bg-[#090A0F] font-sans antialiased text-slate-100 selection:bg-rose-500/30 selection:text-rose-200">
+      {/* Ambient Glows */}
+      <div
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -bottom-32 left-1/3 h-[500px] w-[500px] rounded-full bg-amber-600/10 blur-[140px]"
+        aria-hidden
+      />
+
+      {/* Noise Texture */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+        }}
+        aria-hidden
+      />
+
+      <div className="relative mx-auto max-w-md px-6 pb-24 pt-8 sm:px-8">
+        {/* Navbar */}
         <header className="mb-10 flex items-center justify-between">
-          <Link
-            to="/"
-            className="transition-opacity hover:opacity-80"
-            aria-label="OpenMinutes home"
-          >
-            <Logo />
-          </Link>
+          <Logo />
           <div className="flex items-center gap-2">
             {onReplayTour && <TourReplayButton onClick={onReplayTour} />}
             <CreditsBadge />
@@ -178,7 +195,7 @@ export function WorkspaceView({
                 data-tour="workspace-share"
                 onClick={() => setShowShare(true)}
                 title="Share this workspace"
-                className="touch-target grid place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-leaf-500/40 hover:bg-leaf-500/10 hover:text-leaf-400"
+                className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-400"
               >
                 <Link2 className="size-4" aria-hidden />
               </button>
@@ -188,30 +205,26 @@ export function WorkspaceView({
                 type="button"
                 onClick={() => setShowConfirmDelete(true)}
                 title="Delete workspace"
-                className="touch-target grid place-items-center rounded-full border border-desk-line text-desk-400 transition-colors hover:border-berry-500/40 hover:bg-berry-500/10 hover:text-berry-400"
+                className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
               >
                 <Trash2 className="size-4" aria-hidden />
               </button>
             )}
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 rounded-full border border-outline bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high"
-            >
-              <Plus className="size-4 mr-2" aria-hidden />
-              New recording
-            </Link>
           </div>
         </header>
 
         {banner && <div className="mb-8">{banner}</div>}
 
+        {/* Title Section */}
         <div className="fade-up" data-tour="workspace-title">
-          <div className="mb-3 flex items-center gap-2">
-            <Badge className="border-leaf-500/30 bg-leaf-500/10 text-leaf-500">
-              <CheckCircle2 className="size-3.5" aria-hidden />
-              Completed
-            </Badge>
-            <span className="text-xs text-desk-500">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 backdrop-blur-md">
+              <CheckCircle2 className="size-3.5 text-emerald-400" aria-hidden />
+              <span className="font-manrope text-[11px] font-bold uppercase tracking-widest text-emerald-300">
+                Completed
+              </span>
+            </div>
+            <span className="text-xs text-slate-500">
               {job.audios.length} audio file{job.audios.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -224,19 +237,24 @@ export function WorkspaceView({
             readOnly={readOnly || transcriptOnlyEdit}
           />
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-5 flex flex-wrap items-center gap-2">
             {meta.map((item, i) => (
-              <Badge key={i} className="gap-1.5">
+              <span
+                key={i}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-medium text-slate-300 backdrop-blur-md"
+              >
                 {item.icon}
                 {item.label}
-              </Badge>
+              </span>
             ))}
           </div>
         </div>
 
+        {/* Recordings Section */}
         {job.audios.length > 0 && (
-          <section className="fade-up mt-6">
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+          <section className="fade-up mt-8">
+            <h2 className="mb-4 flex items-center gap-2 font-manrope text-[11px] font-bold uppercase tracking-widest text-slate-400">
+              <span className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
               Recordings
             </h2>
             <ul
@@ -266,100 +284,97 @@ export function WorkspaceView({
                       sort.dragId === audio.id && 'shadow-raise',
                     )}
                   >
-                    <Card variant="outlined" padding="sm" className="w-full">
-                      <CardContent className="flex touch-none flex-wrap items-center gap-3">
-                        {onReorderPart && (
-                          <span aria-hidden className="shrink-0 text-desk-500">
-                            <GripVertical className="size-4" aria-hidden />
-                          </span>
-                        )}
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 text-desk-400">
-                          <FileAudio className="size-4" aria-hidden />
+                    <div className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-white/[0.08]">
+                      {onReorderPart && (
+                        <span aria-hidden className="shrink-0 text-slate-500">
+                          <GripVertical className="size-4" aria-hidden />
                         </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-white">
-                            {audio.filename}
-                          </p>
-                          <p className="mt-0.5 text-xs tabular-nums text-desk-500">
-                            {audio.durationMs != null ? formatMs(audio.durationMs) : '—'}
-                            {audio.durationMs != null && <> · ends {formatMs(endMs)}</>}
-                          </p>
+                      )}
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400">
+                        <FileAudio className="size-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-white">{audio.filename}</p>
+                        <p className="mt-0.5 text-xs tabular-nums text-slate-500">
+                          {audio.durationMs != null ? formatMs(audio.durationMs) : '—'}
+                          {audio.durationMs != null && <> · ends {formatMs(endMs)}</>}
+                        </p>
+                      </div>
+                      {onRetimePart && (
+                        <div className="flex items-center gap-2" data-tour="workspace-retime">
+                          <PartStartEditor
+                            valueMs={audio.startOffsetMs}
+                            minMs={prevEnd}
+                            disabled={retimingPartId === audio.id}
+                            onCommit={(ms) => onRetimePart(audio.id, ms)}
+                          />
                         </div>
-                        {onRetimePart && (
-                          <div className="flex items-center gap-2" data-tour="workspace-retime">
-                            <PartStartEditor
-                              valueMs={audio.startOffsetMs}
-                              minMs={prevEnd}
-                              disabled={retimingPartId === audio.id}
-                              onCommit={(ms) => onRetimePart(audio.id, ms)}
-                            />
-                          </div>
-                        )}
-                        <CardActions align="end">
-                          {onDeletePart && (
-                            <Button
-                              variant="tertiary"
-                              size="compact"
-                              onClick={() => onDeletePart(audio.id)}
-                              disabled={
-                                deletingPartId === audio.id ||
-                                retimingPartId === audio.id ||
-                                reorderingParts
-                              }
-                              aria-label={`Remove ${audio.filename}`}
-                              title="Remove this audio (re-transcribes the meeting)"
-                            >
-                              <Trash2 className="size-4" aria-hidden />
-                            </Button>
-                          )}
-                        </CardActions>
-                      </CardContent>
-                    </Card>
+                      )}
+                      {onDeletePart && (
+                        <button
+                          type="button"
+                          onClick={() => onDeletePart(audio.id)}
+                          disabled={
+                            deletingPartId === audio.id ||
+                            retimingPartId === audio.id ||
+                            reorderingParts
+                          }
+                          aria-label={`Remove ${audio.filename}`}
+                          title="Remove this audio (re-transcribes the meeting)"
+                          className="grid size-8 shrink-0 place-items-center rounded-xl text-slate-500 opacity-0 transition-all duration-300 hover:bg-rose-500/10 hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-30 group-hover:opacity-100"
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}
             </ul>
             {onAddRecording && (
-              <Button
-                variant="tertiary"
-                className="mt-3 w-full sm:w-auto"
+              <button
+                type="button"
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-medium text-slate-300 backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white sm:w-auto"
                 onClick={onAddRecording}
                 data-tour="workspace-add-recording"
               >
-                <Plus className="size-4 mr-2" aria-hidden />
+                <Plus className="size-4" aria-hidden />
                 Add another recording
-              </Button>
+              </button>
             )}
           </section>
         )}
 
+        {/* Participants Section */}
         {minutes.participants.length > 0 && (
-          <section className="fade-up mt-6">
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+          <section className="fade-up mt-8">
+            <h2 className="mb-4 flex items-center gap-2 font-manrope text-[11px] font-bold uppercase tracking-widest text-slate-400">
+              <span className="size-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
               Participants
             </h2>
             <div className="flex flex-wrap gap-2">
               {minutes.participants.map((p) => (
                 <span
                   key={p.label}
-                  className="inline-flex items-center gap-2 rounded-full border border-outline bg-surface-container px-3 py-1.5 text-sm"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-sm backdrop-blur-md"
                 >
-                  <Users className="size-3.5 text-desk-500" aria-hidden />
+                  <Users className="size-3.5 text-slate-500" aria-hidden />
                   <EditableSpeakerName
                     name={speakerDisplayName(p.label, job.speakerNames, p.name)}
                     onSave={(name) => onRenameSpeaker(p.label, name)}
                     readOnly={readOnly || transcriptOnlyEdit}
                   />
-                  <span className="text-xs text-desk-500">{p.label}</span>
+                  <span className="text-xs text-slate-500">{p.label}</span>
                 </span>
               ))}
             </div>
           </section>
         )}
 
+        {/* Tabs */}
         <nav
           data-tour="workspace-tabs"
-          className="mb-10 mt-10 inline-flex rounded-full border border-outline bg-surface-container p-1"
+          className="mb-10 mt-10 inline-flex rounded-full border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl"
           role="tablist"
           aria-label="Workspace sections"
           onKeyDown={(e) => {
@@ -382,10 +397,10 @@ export function WorkspaceView({
               tabIndex={tab === t ? 0 : -1}
               onClick={() => setTab(t)}
               className={cn(
-                'rounded-full px-5 py-2 text-sm font-medium transition-colors',
+                'rounded-full px-5 py-2 text-sm font-medium transition-all duration-300',
                 tab === t
-                  ? 'bg-primary text-on-primary shadow-sm'
-                  : 'text-label-tertiary hover:text-on-surface',
+                  ? 'bg-gradient-to-b from-rose-500 to-rose-600 text-white shadow-lg shadow-rose-500/25'
+                  : 'text-slate-400 hover:text-white',
               )}
             >
               {t === 'minutes' ? 'Meeting minutes' : 'Transcript'}
@@ -393,6 +408,7 @@ export function WorkspaceView({
           ))}
         </nav>
 
+        {/* Tab Content */}
         {tab === 'minutes' ? (
           <div id="panel-minutes" role="tabpanel" aria-labelledby="tab-minutes">
             <MinutesView
@@ -429,6 +445,7 @@ export function WorkspaceView({
           </div>
         )}
 
+        {/* Delete Confirmation Modal */}
         {onDeleteWorkspace && (
           <ConfirmModal
             isOpen={showConfirmDelete}
@@ -442,31 +459,47 @@ export function WorkspaceView({
           />
         )}
 
+        {/* Share Sheet */}
         {onShareConfigChanged && (
-          <Sheet
-            isOpen={showShare}
-            onClose={() => setShowShare(false)}
-            label="Share this workspace"
-            size="large"
-            showDragHandle
+          <div
+            className={`fixed inset-0 z-[60] transition-all duration-300 ${
+              showShare ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+            onClick={() => setShowShare(false)}
           >
-            <ShareModalContent
-              job={job}
-              onChanged={onShareConfigChanged}
-              authEnabled={authEnabled}
-            />
-          </Sheet>
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <div
+              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-6 shadow-2xl backdrop-blur-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-6 flex items-center justify-between">
+                <span className="font-manrope text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+                  Share
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowShare(false)}
+                  className="grid size-8 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+                >
+                  <span className="sr-only">Close</span>
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+              <ShareModalContent
+                job={job}
+                onChanged={onShareConfigChanged}
+                authEnabled={authEnabled}
+              />
+            </div>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-/**
- * Editable "starts at" field for one recording. Commits on blur or Enter; the
- * value is clamped so the part can't slide onto the previous section, and
- * editing a part shifts every one after it (cascade).
- */
+/* ── Part Start Editor ────────────────────────────────────────────────────── */
+
 function PartStartEditor({
   valueMs,
   minMs,
@@ -498,7 +531,7 @@ function PartStartEditor({
 
   return (
     <label
-      className="flex items-center gap-1.5 text-xs text-desk-500"
+      className="flex items-center gap-1.5 text-xs text-slate-500"
       title="Start time — later recordings shift along with it"
     >
       <Clock className="size-3.5" aria-hidden />
@@ -520,7 +553,7 @@ function PartStartEditor({
             inputRef.current?.blur();
           }
         }}
-        className="rounded-input border border-outline bg-surface-container-highest px-2 py-1 text-sm tabular-nums text-white caret-honey-400 outline-none transition-colors focus:border-primary/50 disabled:opacity-50"
+        className="rounded-xl border border-white/10 bg-white/[0.05] px-2 py-1 text-sm tabular-nums text-white caret-rose-400 outline-none backdrop-blur-xl transition-colors focus:border-rose-500/50 disabled:opacity-50"
       />
     </label>
   );

@@ -44,7 +44,7 @@ export function EditableTitle({
   const isPlaceholder = !title || !title.trim();
 
   const errorMessage = error ? (
-    <p id={errorId} className="mt-2 text-sm text-berry-400" role="alert">
+    <p id={errorId} className="mt-2 text-sm text-rose-400" role="alert">
       {error}
     </p>
   ) : null;
@@ -65,16 +65,16 @@ export function EditableTitle({
             maxLength={120}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
-            className={`flex-1 rounded-lg border bg-ink-950 px-3 py-1.5 font-display text-lg font-medium text-white placeholder:text-desk-500 outline-none ring-2 ${
+            className={`flex-1 rounded-xl border bg-white/[0.05] px-3 py-1.5 font-manrope text-lg font-medium text-white placeholder:text-slate-500 outline-none ring-2 backdrop-blur-xl ${
               error
-                ? 'border-berry-400/60 ring-berry-400/40 focus:ring-berry-400/60'
-                : 'border-honey-400/60 ring-honey-400/40 focus:ring-honey-400/60'
+                ? 'border-rose-500/60 ring-rose-500/40 focus:ring-rose-500/60'
+                : 'border-amber-500/60 ring-amber-500/40 focus:ring-amber-500/60'
             }`}
           />
           <button
             type="button"
             onClick={commit}
-            className="grid size-7 place-items-center rounded-full text-leaf-400 transition-colors hover:bg-white/5 hover:text-leaf-300"
+            className="grid size-7 place-items-center rounded-xl text-emerald-400 transition-colors hover:bg-white/5 hover:text-emerald-300"
             aria-label="Save title"
             title="Save"
           >
@@ -83,7 +83,7 @@ export function EditableTitle({
           <button
             type="button"
             onClick={cancel}
-            className="grid size-7 place-items-center rounded-full text-desk-400 transition-colors hover:bg-white/5 hover:text-desk-300"
+            className="grid size-7 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-slate-300"
             aria-label="Cancel editing title"
             title="Cancel"
           >
@@ -99,8 +99,8 @@ export function EditableTitle({
     return (
       <h1
         id={titleId}
-        className={`font-display text-3xl font-medium leading-tight tracking-tight sm:text-5xl ${
-          isPlaceholder ? 'text-desk-400' : 'text-white'
+        className={`font-manrope text-3xl font-bold leading-tight tracking-tight sm:text-5xl ${
+          isPlaceholder ? 'text-slate-500' : 'text-white'
         }`}
       >
         {displayTitle}
@@ -126,14 +126,14 @@ export function EditableTitle({
       >
         <h1
           id={titleId}
-          className={`font-display text-3xl font-medium leading-tight tracking-tight sm:text-5xl ${
-            isPlaceholder ? 'text-desk-400' : 'text-white'
+          className={`font-manrope text-3xl font-bold leading-tight tracking-tight sm:text-5xl ${
+            isPlaceholder ? 'text-slate-500' : 'text-white'
           }`}
         >
           {displayTitle}
         </h1>
         <Edit2
-          className="size-4 text-desk-500 opacity-0 transition-opacity group-hover:opacity-100"
+          className="size-4 text-slate-500 opacity-0 transition-opacity group-hover:opacity-100"
           aria-hidden
         />
       </div>

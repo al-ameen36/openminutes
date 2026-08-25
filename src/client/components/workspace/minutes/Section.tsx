@@ -5,7 +5,8 @@ import { cn } from '~/client/lib/format';
 export function Section({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-desk-500">
+      <h2 className="mb-4 flex items-center gap-2 font-manrope text-[11px] font-bold uppercase tracking-widest text-slate-400">
+        <span className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]" />
         {eyebrow}
       </h2>
       {children}
@@ -33,24 +34,24 @@ export function PointRow({
           className={cn(
             'mt-1 size-2 shrink-0 rounded-full',
             marker === 'decided'
-              ? 'bg-leaf-500'
+              ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
               : marker === 'summary'
-                ? 'bg-desk-500'
-                : 'bg-honey-500',
+                ? 'bg-slate-400'
+                : 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]',
           )}
           aria-hidden
         />
-        <span className="my-1 w-px flex-1 bg-desk-line" aria-hidden />
+        <span className="my-1 w-px flex-1 bg-white/10" aria-hidden />
       </div>
       <div className="pb-1">
-        <p className="text-[15px] leading-relaxed text-white">{text}</p>
+        <p className="text-[15px] leading-relaxed text-slate-100">{text}</p>
         <div className="mt-2 flex items-center gap-3">
-          <span className="text-xs font-medium text-desk-400">{speaker}</span>
+          <span className="text-xs font-medium text-slate-400">{speaker}</span>
           {onJump && (
             <button
               type="button"
               onClick={onJump}
-              className="text-xs text-honey-300 underline decoration-honey-400/40 underline-offset-2 transition-colors hover:text-honey-400"
+              className="text-xs text-amber-400 underline decoration-amber-400/40 underline-offset-2 transition-colors hover:text-amber-300"
             >
               See in transcript
             </button>

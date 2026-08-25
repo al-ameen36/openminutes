@@ -220,18 +220,16 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
         </div>
 
         {/* ── FLOATING TOOLBAR ─────────────────────────────────────── */}
-        {!uploading && (
-          <Toolbar
-            recording={recording}
-            paused={paused}
-            onStart={goRecording}
-            onStop={saveRecording}
-            onPauseToggle={() => setPaused((p) => !p)}
-            onNew={goRecording}
-            onUpload={goUpload}
-            onWorkspaces={goWorkspaces}
-          />
-        )}
+        <Toolbar
+          recording={recording}
+          paused={paused}
+          onStart={goRecording}
+          onStop={saveRecording}
+          onPauseToggle={() => setPaused((p) => !p)}
+          onNew={goRecording}
+          onUpload={goUpload}
+          onWorkspaces={goWorkspaces}
+        />
 
         {/* Toast Notification */}
         {recording && (

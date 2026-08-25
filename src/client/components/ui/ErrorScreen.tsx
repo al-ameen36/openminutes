@@ -24,7 +24,7 @@ export function ErrorScreen({
   retryable?: boolean;
 }) {
   return (
-    <div className="min-h-dvh bg-desk-900 text-white">
+    <div className="min-h-dvh text-white">
       <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
         <header className="flex items-center justify-between">
           <Logo />
