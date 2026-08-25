@@ -1,14 +1,9 @@
-import { useMemo, useState } from "react";
-import { useRequireAuth } from "~/client/auth/session";
-import { OmMark } from "~/client/components/ui/OmMark";
-import { UserMenu } from "~/client/components/ui/UserMenu";
-import { useDeleteJob, useJobs } from "~/client/hooks/useJob";
-import {
-  cn,
-  formatDay,
-  formatMs,
-  titleFromFilename,
-} from "~/client/lib/format";
+import { useMemo, useState } from 'react';
+import { useRequireAuth } from '~/client/auth/session';
+import { OmMark } from '~/client/components/ui/OmMark';
+import { UserMenu } from '~/client/components/ui/UserMenu';
+import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
+import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -21,9 +16,9 @@ import {
   Sparkles,
   Trash2,
   X,
-} from "lucide-react";
-import { Link } from "@tanstack/react-router";
-import type { JobSummary } from "~/shared/types";
+} from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import type { JobSummary } from '~/shared/types';
 
 export function WorkspacesPage() {
   const auth = useRequireAuth();
@@ -68,9 +63,9 @@ export function WorkspacesPage() {
             </span>
           </div>
           <UserMenu
-            email={auth.status === "signed-in" ? auth.user.email : null}
-            avatarUrl={auth.status === "signed-in" ? auth.user.avatarUrl : null}
-            signedIn={auth.status === "signed-in"}
+            email={auth.status === 'signed-in' ? auth.user.email : null}
+            avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
+            signedIn={auth.status === 'signed-in'}
           />
         </header>
 
@@ -97,7 +92,7 @@ export function WorkspacesPage() {
             <div className="mt-5 flex items-center gap-2">
               <StatChip
                 icon={<Mic className="size-3.5" />}
-                label={`${stats.count} workspace${stats.count === 1 ? "" : "s"}`}
+                label={`${stats.count} workspace${stats.count === 1 ? '' : 's'}`}
               />
               {stats.totalMs > 0 && (
                 <StatChip
@@ -177,9 +172,7 @@ function EmptyState() {
           <Mic className="size-6" strokeWidth={1.75} />
         </span>
       </div>
-      <p className="mt-5 font-manrope text-[16px] font-bold text-white">
-        No workspaces created
-      </p>
+      <p className="mt-5 font-manrope text-[16px] font-bold text-white">No workspaces created</p>
       <p className="mt-1 max-w-[240px] text-[13px] font-medium leading-relaxed text-slate-400">
         Capture your first live session or upload audio to generate minutes.
       </p>
@@ -196,9 +189,7 @@ function EmptyState() {
 
 /* ── Date Grouping ───────────────────────────────────────────────────────── */
 
-function groupJobsByDate(
-  jobs: JobSummary[],
-): { label: string; jobs: JobSummary[] }[] {
+function groupJobsByDate(jobs: JobSummary[]): { label: string; jobs: JobSummary[] }[] {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(today);
@@ -207,10 +198,10 @@ function groupJobsByDate(
   weekAgo.setDate(weekAgo.getDate() - 7);
 
   const groups: { label: string; jobs: JobSummary[] }[] = [
-    { label: "Today", jobs: [] },
-    { label: "Yesterday", jobs: [] },
-    { label: "This week", jobs: [] },
-    { label: "Earlier", jobs: [] },
+    { label: 'Today', jobs: [] },
+    { label: 'Yesterday', jobs: [] },
+    { label: 'This week', jobs: [] },
+    { label: 'Earlier', jobs: [] },
   ];
 
   for (const job of jobs) {
@@ -229,19 +220,19 @@ function groupJobsByDate(
 const STATUS_CONFIG = {
   completed: {
     icon: Check,
-    bg: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
+    bg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
   },
   failed: {
     icon: AlertCircle,
-    bg: "bg-rose-500/10 border-rose-500/20 text-rose-400",
+    bg: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
   },
   queued: {
     icon: Clock,
-    bg: "bg-amber-500/10 border-amber-500/20 text-amber-400",
+    bg: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
   },
   transcribing: {
     icon: Loader2,
-    bg: "bg-indigo-500/10 border-indigo-500/20 text-indigo-400",
+    bg: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',
   },
 } as const;
 
@@ -252,9 +243,7 @@ function WorkspaceCard({ job }: { job: JobSummary }) {
   const deleteJobMutation = useDeleteJob();
   const title = job.title ?? titleFromFilename(job.filename);
 
-  const status =
-    STATUS_CONFIG[job.status as keyof typeof STATUS_CONFIG] ??
-    STATUS_CONFIG.queued;
+  const status = STATUS_CONFIG[job.status as keyof typeof STATUS_CONFIG] ?? STATUS_CONFIG.queued;
   const StatusIcon = status.icon;
 
   const handleConfirm = () => {
@@ -269,26 +258,19 @@ function WorkspaceCard({ job }: { job: JobSummary }) {
         {/* Status Indicator */}
         <div
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border backdrop-blur-md transition-transform duration-300 group-hover:scale-105",
+            'grid size-10 shrink-0 place-items-center rounded-xl border backdrop-blur-md transition-transform duration-300 group-hover:scale-105',
             status.bg,
           )}
         >
           <StatusIcon
-            className={cn(
-              "size-4",
-              job.status === "transcribing" && "animate-spin",
-            )}
+            className={cn('size-4', job.status === 'transcribing' && 'animate-spin')}
             strokeWidth={2.2}
             aria-hidden
           />
         </div>
 
         {/* Content Link */}
-        <Link
-          to="/workspace/$jobId"
-          params={{ jobId: job.id }}
-          className="min-w-0 flex-1"
-        >
+        <Link to="/workspace/$jobId" params={{ jobId: job.id }} className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate font-manrope text-[15px] font-bold text-white transition-colors group-hover:text-rose-400">
               {title}
@@ -298,10 +280,7 @@ function WorkspaceCard({ job }: { job: JobSummary }) {
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-medium text-slate-400">
             <span className="inline-flex items-center gap-1.5 truncate max-w-[180px]">
-              <FileAudio
-                className="size-3 shrink-0 text-slate-500"
-                aria-hidden
-              />
+              <FileAudio className="size-3 shrink-0 text-slate-500" aria-hidden />
               <span className="truncate">{job.filename}</span>
             </span>
             {job.parts > 1 && (
@@ -351,9 +330,7 @@ function WorkspaceCard({ job }: { job: JobSummary }) {
                 <Trash2 className="size-4" />
               )}
             </div>
-            <span className="text-[13px] font-bold text-white">
-              Delete workspace?
-            </span>
+            <span className="text-[13px] font-bold text-white">Delete workspace?</span>
           </div>
 
           <div className="flex items-center gap-2">
