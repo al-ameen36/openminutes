@@ -201,8 +201,8 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
             <span className="size-9 shrink-0" aria-hidden />
           </div>
 
-          {/* Uploader — fills remaining space, padded above toolbar */}
-          <div className="min-h-0 flex-1 overflow-y-auto pt-8 pb-[120px]">
+          {/* Uploader — centered, padded above toolbar */}
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto pb-[120px] pt-8">
             <PartPicker
               maxBytes={maxUploadBytes}
               onSubmitted={(jobId) => navigate({ to: '/workspace/$jobId', params: { jobId } })}

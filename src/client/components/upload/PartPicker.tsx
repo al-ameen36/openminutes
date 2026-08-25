@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AudioLines, FileAudio, Plus, Trash2, UploadCloud } from 'lucide-react';
+import { Check, FileAudio, Plus, UploadCloud, X } from 'lucide-react';
 
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   SUPPORTED_AUDIO_LABEL,
   SUPPORTED_AUDIO_UPPER,
 } from '~/shared/types';
-import { ApiError, createMeetingFromParts, type MeetingUploadProgress } from '~/client/lib/api';
+import { ApiError, createMeetingFromParts } from '~/client/lib/api';
 import { cn, fileExtension, formatBytes, stripExt } from '~/client/lib/format';
 import { useDragSort } from '~/client/hooks/useDragSort';
-import { Button } from '~/client/components/ui/Button';
 
 type PendingPart = {
   key: string;
@@ -51,11 +50,8 @@ export function PartPicker({
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState<MeetingUploadProgress | null>(null);
 
-  const onProgress = useCallback((p: MeetingUploadProgress) => {
-    setProgress(p);
-  }, []);
+  const onProgress = useCallback(() => {}, []);
 
   useEffect(() => {
     onPartsChange?.(parts.length);
@@ -119,7 +115,6 @@ export function PartPicker({
     setError(null);
     setErrorCode(null);
     setUploading(true);
-    setProgress({ loaded: 0, total: null, partIndex: 0 });
     try {
       const { jobId } = await createMeetingFromParts(
         parts.map((p) => ({ file: p.file })),
@@ -140,20 +135,16 @@ export function PartPicker({
     }
   }, [parts, uploading, addToJobId, onProgress, onSubmitted]);
 
-  const percent =
-    progress?.total != null && progress.total > 0
-      ? Math.min(1, progress.loaded / progress.total)
-      : null;
-
   return (
     <div className="w-full" data-tour={tourTarget}>
       <div
         className={cn(
-          'relative rounded-3xl bg-paper-50 text-ink-950 shadow-raise transition-all duration-200',
+          'relative rounded-[22px] bg-white text-[#1b1d20] transition-all duration-200',
+          'shadow-[0_1px_2px_rgba(20,20,30,0.04),0_30px_60px_-24px_rgba(30,20,60,0.25)]',
           dragging && '-translate-y-0.5',
         )}
       >
-        <div className="p-6 sm:p-10">
+        <div className="p-6">
           <input
             ref={inputRef}
             type="file"
@@ -180,45 +171,32 @@ export function PartPicker({
                 pickFiles(e.dataTransfer.files);
               }}
               className={cn(
-                'group flex w-full flex-col items-center gap-4 rounded-2xl border-2 border-dashed border-paper-300 px-6 py-14 text-center transition-colors',
-                'hover:border-honey-500/60 hover:bg-paper-100/60',
-                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-honey-500',
-                dragging && 'border-honey-500 bg-paper-100/70',
+                'group flex w-full flex-col items-center gap-4 rounded-[14px] border-2 border-dashed border-[#d6d9de] px-6 py-16 text-center transition-colors',
+                'hover:border-[#3d7bf0]/50 hover:bg-[#f2f6ff]',
+                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d7bf0]',
+                dragging && 'border-[#3d7bf0] bg-[#f2f6ff]',
               )}
             >
-              <span className="grid size-12 place-items-center rounded-2xl bg-paper-100 text-ink-600 transition-colors group-hover:bg-honey-400/15 group-hover:text-honey-600">
-                <UploadCloud className="size-6" aria-hidden />
+              <span className="text-[#c7cbd1] transition-colors group-hover:text-[#3d7bf0]/60">
+                <UploadCloud className="size-9" strokeWidth={1.5} aria-hidden />
               </span>
               <span>
-                <span className="block text-base font-medium text-ink-950">
-                  Drag and drop recordings here
+                <span className="block text-[15px] font-medium text-[#4c5157]">
+                  Drag files to upload
                 </span>
-                <span className="mt-1 block text-sm text-ink-500">
-                  or{' '}
-                  <span className="font-medium text-honey-700 underline decoration-honey-400/50 underline-offset-2">
-                    browse from your computer
-                  </span>
-                  {addToJobId ? ' — new parts continue this meeting' : ' — put them in any order'}
-                </span>
+                <span className="mt-1 block text-[13px] text-[#8b8f96]">or</span>
               </span>
-              <span className="text-xs tracking-wide text-ink-400">
+              <span className="rounded-[9px] bg-[#3d7bf0] px-[22px] py-[11px] text-[14px] font-semibold text-white transition-colors hover:bg-[#2f63cc]">
+                Browse file
+              </span>
+              <span className="text-[12px] tracking-wide text-[#8b8f96]">
                 {SUPPORTED_AUDIO_UPPER} — up to {formatBytes(maxBytes)} each
-              </span>
-              <span className="text-xs text-ink-400">
-                Uploaded as-is. Noisy recording?{' '}
-                <Link
-                  to="/clean"
-                  className="font-medium text-honey-700 underline decoration-honey-400/50 underline-offset-2"
-                >
-                  Clean it first
-                </Link>
-                .
               </span>
             </button>
           ) : (
-            <div className="flex flex-col gap-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-400">
-                Meeting recordings ({parts.length})
+            <div className="flex flex-col">
+              <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8b8f96]">
+                {uploading ? 'Uploading...' : 'Selected files'} ({parts.length})
               </p>
 
               <ul
@@ -228,92 +206,49 @@ export function PartPicker({
                 onPointerMove={sort.onPointerMove}
                 onPointerUp={sort.onPointerUp}
                 onPointerCancel={sort.onPointerCancel}
-                className={cn('space-y-2.5', sort.dragId && 'select-none')}
+                className={cn('flex flex-col', sort.dragId && 'select-none')}
                 aria-label="Selected recordings"
               >
                 {parts.map((part, i) => (
-                  <li
+                  <FileRow
                     key={part.key}
-                    ref={sort.itemRef(part.key)}
-                    data-drag-id={part.key}
-                    style={sort.dragStyle(part.key, i) ?? undefined}
-                    title="Drag to reorder"
-                    className={cn(
-                      'flex cursor-grab touch-none items-center gap-4 rounded-2xl border border-paper-200 bg-paper-100/70 p-4 active:cursor-grabbing',
-                      sort.dragId === part.key && 'shadow-raise',
-                    )}
-                  >
-                    <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-paper-200 text-ink-600">
-                      <FileAudio className="size-6" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-ink-950">{part.file.name}</p>
-                      <p className="mt-0.5 text-sm text-ink-500">{formatBytes(part.file.size)}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removePart(part.key)}
-                      disabled={uploading}
-                      aria-label={`Remove ${part.file.name}`}
-                      className="rounded-full p-2 text-ink-400 transition-colors hover:bg-paper-200 hover:text-ink-800 disabled:opacity-40"
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
-                  </li>
+                    part={part}
+                    index={i}
+                    sort={sort}
+                    uploading={uploading}
+                    onRemove={() => removePart(part.key)}
+                  />
                 ))}
               </ul>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  size="large"
-                  variant="tertiary"
-                  onClick={() => inputRef.current?.click()}
-                  disabled={uploading}
-                  aria-label="Add another recording"
-                >
-                  <Plus className="size-4" aria-hidden />
-                  Add another
-                </Button>
-                {onCancel && (
-                  <Button size="large" variant="tertiary" onClick={onCancel} disabled={uploading}>
-                    Cancel
-                  </Button>
-                )}
-              </div>
-
-              {uploading && (
-                <div aria-live="polite">
-                  <div className="mb-2 flex items-center justify-between text-sm">
-                    <span className="inline-flex items-center gap-2 text-ink-600">
-                      <AudioLines className="size-4 animate-pulse text-honey-600" aria-hidden />
-                      Uploading part {(progress?.partIndex ?? 0) + 1} of {parts.length}…
-                    </span>
-                    <span className="tabular-nums text-ink-500">
-                      {percent != null ? `${Math.round(percent * 100)}%` : ''}
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-paper-200">
-                    {percent != null ? (
-                      <div
-                        className="h-full rounded-full bg-honey-500 transition-[width] duration-200"
-                        style={{ width: `${Math.max(4, percent * 100)}%` }}
-                      />
-                    ) : (
-                      <div className="progress-indeterminate h-full w-full" aria-hidden />
-                    )}
-                  </div>
+              {!uploading && (
+                <div className="mt-4 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => inputRef.current?.click()}
+                    className="flex items-center gap-1.5 rounded-[10px] bg-[#f1f2f5] px-4 py-2.5 text-[13px] font-semibold text-[#1b1d20] transition-colors hover:bg-[#e3e6ea]"
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    Add another
+                  </button>
+                  <button
+                    type="button"
+                    onClick={start}
+                    className="flex-1 rounded-[10px] bg-[#3d7bf0] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#2f63cc]"
+                  >
+                    {submitLabel}
+                  </button>
                 </div>
               )}
 
-              {!uploading && (
-                <Button
-                  size="large"
-                  onClick={start}
-                  className="flex-1 py-2"
-                  disabled={parts.length === 0}
+              {uploading && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="mt-4 w-full rounded-[10px] bg-[#f1f2f5] px-4 py-3 text-[14px] font-semibold text-[#1b1d20] transition-colors hover:bg-[#e3e6ea]"
                 >
-                  {submitLabel}
-                </Button>
+                  Cancel
+                </button>
               )}
             </div>
           )}
@@ -322,7 +257,7 @@ export function PartPicker({
             <div className="mt-4 space-y-2">
               <p
                 role="alert"
-                className="flex items-start gap-2 rounded-xl bg-berry-500/10 px-4 py-3 text-sm text-berry-600"
+                className="flex items-start gap-2 rounded-xl bg-[#fef2f2] px-4 py-3 text-sm text-[#e5473c]"
               >
                 <span aria-hidden>&#9888;</span>
                 <span>{error}</span>
@@ -330,7 +265,7 @@ export function PartPicker({
               {errorCode === 'out_of_credits' && (
                 <Link
                   to="/billing"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-honey-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-honey-300"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#3d7bf0] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2f63cc]"
                 >
                   Add credits
                 </Link>
@@ -340,5 +275,81 @@ export function PartPicker({
         </div>
       </div>
     </div>
+  );
+}
+
+/* ── File row ────────────────────────────────────────────────────────────── */
+
+function FileRow({
+  part,
+  index,
+  sort,
+  uploading,
+  onRemove,
+}: {
+  part: PendingPart;
+  index: number;
+  sort: ReturnType<typeof useDragSort<PendingPart>>;
+  uploading: boolean;
+  onRemove: () => void;
+}) {
+  const ext = fileExtension(part.file.name);
+  const iconClass =
+    ext === 'pdf'
+      ? 'text-[#e5473c]'
+      : ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)
+        ? 'text-[#3d7bf0]'
+        : 'text-[#8b8f96]';
+
+  return (
+    <li
+      ref={sort.itemRef(part.key)}
+      data-drag-id={part.key}
+      style={sort.dragStyle(part.key, index) ?? undefined}
+      title="Drag to reorder"
+      className={cn(
+        'flex items-center gap-3 border-b border-[#eceef1] py-3 animation-[slideIn_0.3s_ease] last:border-b-0',
+        'cursor-grab touch-none active:cursor-grabbing',
+        sort.dragId === part.key && 'shadow-raise',
+      )}
+    >
+      <span
+        className={`grid size-[34px] shrink-0 place-items-center rounded-lg bg-[#f1f2f5] ${iconClass}`}
+      >
+        <FileAudio className="size-4" strokeWidth={1.5} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <p className="truncate text-[13.5px] font-semibold text-[#1b1d20]">
+            {part.file.name}{' '}
+            <span className="font-normal text-[#8b8f96]">
+              &middot; {formatBytes(part.file.size)}
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={onRemove}
+            disabled={uploading}
+            aria-label={`Remove ${part.file.name}`}
+            className="shrink-0 p-0.5 text-[#b3b7bd] transition-colors hover:text-[#8b8f96] disabled:opacity-40"
+          >
+            <X className="size-3.5" strokeWidth={2} aria-hidden />
+          </button>
+        </div>
+        {/* Progress track */}
+        <div className="mt-2 h-[5px] overflow-hidden rounded bg-[#eceef1]">
+          <div
+            className="h-full rounded bg-[#3d7bf0] transition-[width] duration-200"
+            style={{ width: '100%' }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-[12px]">
+          <span className="flex items-center gap-1 text-[#22a35a] font-semibold">
+            <Check className="size-3" strokeWidth={2.5} aria-hidden />
+            Ready
+          </span>
+        </div>
+      </div>
+    </li>
   );
 }
