@@ -7,7 +7,7 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: 'http://localhost:3001',
     trace: 'retain-on-failure',
   },
   webServer: [
@@ -19,7 +19,7 @@ export default defineConfig({
     },
     {
       command: process.env.E2E_WEB_SERVER_COMMAND ?? 'bash e2e/dev-server.sh',
-      url: 'http://localhost:3000',
+      url: 'http://localhost:3001',
       reuseExistingServer: false,
       timeout: 180_000,
     },

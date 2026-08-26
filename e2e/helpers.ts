@@ -34,7 +34,19 @@ export async function signIn(page: Page, email: string, password: string): Promi
 
 /** Uploads the fixture as the signed-in user and waits for transcription. */
 export async function transcribeFixture(page: Page, fixture: string): Promise<void> {
-  await page.setInputFiles('input[type="file"]', fixture);
+  await page.goto('/record');
+  await expect(page.getByText('Capture your next')).toBeVisible({ timeout: 30_000 });
+  const fabToggle = page.getByRole('button', { name: /Open actions|Close actions/ });
+  await expect(fabToggle).toBeVisible({ timeout: 10_000 });
+  if ((await fabToggle.getAttribute('aria-expanded')) !== 'true') {
+    await fabToggle.click();
+  }
+  const uploadBtn = page.getByRole('button', { name: 'Upload a recording' });
+  await expect(uploadBtn).toBeVisible({ timeout: 10_000 });
+  await uploadBtn.click();
+  const fileInput = page.locator('input[type="file"]');
+  await expect(fileInput).toBeAttached({ timeout: 30_000 });
+  await fileInput.setInputFiles(fixture);
   await page.getByRole('button', { name: 'Generate minutes' }).click();
   await page.waitForURL('**/workspace/**', { timeout: 60_000 });
   await expect(

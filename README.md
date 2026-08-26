@@ -31,7 +31,7 @@ and share links. All settings are documented in `.env.example`.
 | `pnpm dev` | Run the dev server (port 3000) |
 | `pnpm typecheck` | TypeScript, no emit |
 | `pnpm lint` | ESLint |
-| `pnpm test` | Unit tests (Vitest, 306 tests) |
+| `pnpm test` | Unit tests (Vitest, 353 tests) |
 | `pnpm test:e2e` | Browser tests (Playwright) |
 | `pnpm format` / `format:check` | Biome format / check |
 | `pnpm build` | Production build (typecheck + Vite + Nitro) |

@@ -1,4 +1,6 @@
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
+
+import { signIn } from './helpers';
 
 /**
  * Upload hardening: client-supplied ids (upload/job/part) are used as
@@ -38,7 +40,7 @@ test.describe('upload validation', () => {
     if (!token) return;
 
     authedApi = await playwright.request.newContext({
-      baseURL: 'http://localhost:3000',
+      baseURL: 'http://localhost:3001',
       extraHTTPHeaders: { Authorization: `Bearer ${token}` },
     });
   });
@@ -162,13 +164,4 @@ async function signInForToken(
   } finally {
     await context.close();
   }
-}
-
-async function signIn(page: Page, email: string, password: string): Promise<void> {
-  await page.goto('/sign-in');
-  await expect(page.locator('input[type="email"]')).toBeVisible();
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.locator('form button[type="submit"]').click();
-  await page.waitForURL('**/', { timeout: 30_000 });
 }

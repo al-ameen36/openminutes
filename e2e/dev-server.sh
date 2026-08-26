@@ -10,7 +10,8 @@ set -euo pipefail
 echo "[dev-server] building production output..."
 pnpm build
 
-echo "[dev-server] starting production server on port 3000..."
+echo "[dev-server] starting production server on port 3001..."
+export PORT=3001
 export DEPLOYMENT_TYPE=test
 export SPEECHMATICS_API_KEY=dummy
 export OPENAI_API_KEY=dummy
@@ -24,7 +25,7 @@ SERVER_PID=$!
 # health so specs never start against a half-up stack.
 echo "[dev-server] waiting for /api/health..."
 for i in $(seq 1 60); do
-  if curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+  if curl -sf http://localhost:3001/api/health > /dev/null 2>&1; then
     echo "[dev-server] healthy after ${i}s"
     break
   fi
@@ -35,7 +36,7 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
-if ! curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+if ! curl -sf http://localhost:3001/api/health > /dev/null 2>&1; then
   echo "[dev-server] server did not become healthy in time" >&2
   kill "$SERVER_PID" 2>/dev/null || true
   exit 1

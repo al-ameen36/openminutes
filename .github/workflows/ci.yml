@@ -72,6 +72,7 @@ jobs:
       - run: pnpm test:e2e
         env:
           E2E_WEB_SERVER_COMMAND: >-
+            PORT=3001
             DEPLOYMENT_TYPE=test
             SPEECHMATICS_API_KEY=dummy
             OPENAI_API_KEY=dummy
