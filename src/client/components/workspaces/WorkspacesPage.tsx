@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useRequireAuth } from '~/client/auth/session';
-import { OmMark } from '~/client/components/ui/OmMark';
-import { UserMenu } from '~/client/components/ui/UserMenu';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { useDeleteJob, useJobs } from '~/client/hooks/useJob';
 import { cn, formatDay, formatMs, titleFromFilename } from '~/client/lib/format';
 import {
@@ -23,7 +22,7 @@ import { Link } from '@tanstack/react-router';
 import type { JobSummary } from '~/shared/types';
 
 export function WorkspacesPage() {
-  const auth = useRequireAuth();
+  useRequireAuth();
   const navigate = useNavigate();
   const jobsQuery = useJobs();
 
@@ -55,22 +54,7 @@ export function WorkspacesPage() {
       />
 
       <div className="relative mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden px-4 sm:px-6">
-        {/* Navigation Header */}
-        <header className="flex shrink-0 items-center justify-between pt-8 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="relative grid size-9 place-items-center rounded-xl bg-gradient-to-b from-white/10 to-white/5 p-px shadow-inner backdrop-blur-md">
-              <OmMark className="size-5 text-white" />
-            </div>
-            <span className="font-manrope text-[15px] font-extrabold tracking-tight text-white">
-              OpenMinutes
-            </span>
-          </div>
-          <UserMenu
-            email={auth.status === 'signed-in' ? auth.user.email : null}
-            avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
-            signedIn={auth.status === 'signed-in'}
-          />
-        </header>
+        <AppHeader />
 
         {/* Hero Section */}
         <div className="shrink-0 pt-6 pb-6">

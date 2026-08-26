@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
+import { createFileRoute, useLocation } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Coins, Loader2, ShieldCheck, XCircle } from 'lucide-react';
 
 import { useRequireAuth } from '~/client/auth/session';
 import { AuthSkeleton } from '~/client/components/ui/AuthSkeleton';
-import { Logo } from '~/client/components/ui/Logo';
-import { UserMenu } from '~/client/components/ui/UserMenu';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { cn } from '~/client/lib/format';
 import { useBilling, useCreateCheckout, useResolveCheckout } from '~/client/hooks/useBilling';
 
@@ -116,15 +115,7 @@ function BillingPage() {
       />
 
       <div className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-16 pt-8 sm:px-6">
-        {/* ── SHARED NAVBAR ──────────────────────────────────────── */}
-        <header className="relative z-20 flex shrink-0 items-center justify-between pt-0 pb-4">
-          <Link to="/">
-            <Logo />
-          </Link>
-          {auth.status === 'signed-in' && (
-            <UserMenu email={auth.user.email} avatarUrl={auth.user.avatarUrl} signedIn={true} />
-          )}
-        </header>
+        <AppHeader />
 
         <main className="flex-1 py-12">
           <p className="mb-3 font-manrope inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-slate-400">

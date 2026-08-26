@@ -5,7 +5,7 @@ import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
 import { useAuth } from '~/client/auth/session';
 import { safeLocalNext } from '~/client/lib/next';
 import { AuthForm, type AuthMode } from '~/client/components/auth/AuthForm';
-import { Logo } from '~/client/components/ui/Logo';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 
 export const Route = createFileRoute('/sign-in')({
   component: SignInPage,
@@ -99,11 +99,7 @@ function Shell({ children }: { children: ReactNode }) {
         }}
       />
       <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-16 pt-8 sm:px-6">
-        <header className="flex shrink-0 items-center justify-between">
-          <Link to="/">
-            <Logo />
-          </Link>
-        </header>
+        <AppHeader />
         <main className="flex flex-1 flex-col items-center justify-center py-14 text-center">
           {children}
         </main>

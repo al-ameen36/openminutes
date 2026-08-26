@@ -22,9 +22,8 @@ import { ApiError, createMeetingFromParts } from '~/client/lib/api';
 import { getAppConfig } from '~/server/appConfig';
 import { useAuth, isReady } from '~/client/auth/session';
 import { Button } from '~/client/components/ui/Button';
-import { Logo } from '~/client/components/ui/Logo';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { ToolsMenu } from '~/client/components/ui/ToolsMenu';
-import { UserMenu } from '~/client/components/ui/UserMenu';
 import { CoachMarks } from '~/client/tour/CoachMarks';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
 import { activeSteps, cleanTour } from '~/client/tour/steps';
@@ -196,31 +195,32 @@ function CleanPage() {
   );
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-desk-900 text-white">
+    <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
         style={{
-          background:
-            'radial-gradient(60% 45% at 50% -5%, rgb(233 171 68 / 0.13), transparent 70%), radial-gradient(40% 35% at 85% 100%, rgb(96 105 140 / 0.16), transparent 70%)',
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
         }}
       />
 
-      <div className="relative mx-auto flex min-h-dvh max-w-2xl flex-col px-6 pb-16 pt-8 sm:px-8">
-        <header className="fade-up relative z-50 flex items-center justify-between">
-          <Link to="/" aria-label="OpenMinutes home">
-            <Logo />
-          </Link>
-          <div className="flex items-center gap-3">
-            <TourReplayButton onClick={replayTour} />
-            <ToolsMenu />
-            <UserMenu
-              email={auth.status === 'signed-in' ? auth.user.email : null}
-              avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
-              signedIn={auth.status === 'signed-in'}
-            />
-          </div>
-        </header>
+      <div className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-16 pt-8 sm:px-6">
+        <AppHeader
+          rightSlot={
+            <>
+              <TourReplayButton onClick={replayTour} />
+              <ToolsMenu />
+            </>
+          }
+        />
 
         <main className="flex flex-1 flex-col justify-center py-14">
           <p

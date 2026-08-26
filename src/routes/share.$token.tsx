@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { Eye, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 
 import type { Transcript, TranscriptNote, TranscriptWord } from '~/shared/types';
@@ -20,8 +20,8 @@ import { useAuth } from '~/client/auth/session';
 import { trackJobCompleted } from '~/client/analytics';
 import { AuthForm } from '~/client/components/auth/AuthForm';
 import { getAppConfig } from '~/server/appConfig';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { Button } from '~/client/components/ui/Button';
-import { Logo } from '~/client/components/ui/Logo';
 import { Modal } from '~/client/components/ui/Modal';
 import { FullScreenSkeleton } from '~/client/components/ui/FullScreenSkeleton';
 import { ErrorScreen } from '~/client/components/ui/ErrorScreen';
@@ -217,23 +217,24 @@ function SharePage() {
 
   if (job.status !== 'completed' || !transcript) {
     return (
-      <div className="min-h-dvh bg-desk-900 text-white">
-        <div className="mx-auto max-w-2xl px-6 pb-24 pt-8 sm:px-8">
-          <header className="flex items-center justify-between">
-            <Link
-              to="/"
-              className="transition-opacity hover:opacity-80"
-              aria-label="OpenMinutes home"
-            >
-              <Logo />
-            </Link>
-            <Link
-              to="/"
-              className="rounded-full border border-desk-line px-4 py-2 text-sm font-medium text-desk-400 transition-colors hover:bg-white/5 hover:text-white"
-            >
-              Home
-            </Link>
-          </header>
+      <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
+          style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+          }}
+        />
+        <div className="relative z-10 mx-auto max-w-md px-6 pb-24 pt-8 sm:px-8">
+          <AppHeader />
           <div className="mt-8">
             <ShareStatusBar
               editable={canEditTranscript}
@@ -241,8 +242,8 @@ function SharePage() {
               onSignIn={() => setSignInOpen(true)}
             />
           </div>
-          <div className="mt-8">
-            <JobProgress job={job} />
+          <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
+            <JobProgress job={job} embedded />
           </div>
         </div>
       </div>
@@ -354,22 +355,32 @@ function LockScreen({
   const [password, setPassword] = useState('');
 
   return (
-    <div className="min-h-dvh bg-desk-900 text-white">
-      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
-        <header className="flex items-center justify-between">
-          <Logo />
-          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
-            Home
-          </Link>
-        </header>
+    <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+        }}
+      />
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-6 py-10">
+        <AppHeader />
         <div className="flex flex-1 flex-col items-center justify-center py-12 text-center fade-up">
-          <span className="grid size-14 place-items-center rounded-2xl bg-desk-800 text-desk-300 ring-1 ring-desk-line">
+          <span className="grid size-14 place-items-center rounded-2xl border border-white/10 bg-white/[0.05] text-slate-300 backdrop-blur-xl">
             <LockKeyhole className="size-7" aria-hidden />
           </span>
-          <h1 className="mt-6 font-display text-3xl font-medium tracking-tight">
+          <h1 className="mt-6 font-manrope text-3xl font-black tracking-tight text-white">
             This workspace is private
           </h1>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-400">
             Enter the share password from whoever shared this workspace with you to view it.
           </p>
           <form
@@ -386,14 +397,14 @@ function LockScreen({
               placeholder="Share password"
               aria-label="Share password"
               autoFocus
-              className="h-11 w-full rounded-xl border border-desk-line bg-ink-950 px-3.5 text-sm text-white placeholder:text-desk-500 focus:outline-none focus:ring-2 focus:ring-honey-400/60"
+              className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-sm text-white placeholder:text-slate-500 backdrop-blur-xl focus:border-white/20 focus:outline-none focus:ring-2 focus:ring-honey-400/40"
             />
             <Button type="submit" className="w-full" loading={unlocking}>
               {!unlocking && <LockKeyhole className="size-4" aria-hidden />}
               Unlock workspace
             </Button>
             {error && (
-              <p className="text-xs text-berry-400" role="alert">
+              <p className="text-xs text-rose-400" role="alert">
                 {error}
               </p>
             )}
@@ -437,31 +448,43 @@ function SignInModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
  * replaces the workspace until a session exists. */
 function ShareSignInGate({ signedIn }: { signedIn: boolean }) {
   return (
-    <div className="min-h-dvh bg-desk-900 text-white">
-      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-10">
-        <header className="flex items-center justify-between">
-          <Logo />
-          <Link to="/" className="text-sm text-desk-400 transition-colors hover:text-white">
-            Home
-          </Link>
-        </header>
+    <div className="relative min-h-dvh overflow-hidden bg-[#090A0F] text-white">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-rose-600/15 blur-[120px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 top-1/3 h-[500px] w-[500px] rounded-full bg-indigo-600/10 blur-[140px]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.035] mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+        }}
+      />
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-6 py-10">
+        <AppHeader />
         <div className="flex flex-1 flex-col items-center justify-center py-12 text-center fade-up">
           {signedIn ? (
             <>
-              <h1 className="font-display text-3xl font-medium tracking-tight">Just a moment…</h1>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+              <h1 className="font-manrope text-3xl font-black tracking-tight text-white">
+                Just a moment…
+              </h1>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-400">
                 Checking your access to this shared workspace.
               </p>
             </>
           ) : (
             <div className="w-full max-w-sm">
-              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-desk-800 text-desk-300 ring-1 ring-desk-line">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/10 bg-white/[0.05] text-slate-300 backdrop-blur-xl">
                 <UserRound className="size-7" aria-hidden />
               </span>
-              <h1 className="mt-6 font-display text-3xl font-medium tracking-tight">
+              <h1 className="mt-6 font-manrope text-3xl font-black tracking-tight text-white">
                 Sign in to view
               </h1>
-              <p className="mx-auto mb-8 mt-3 max-w-md text-sm leading-relaxed text-desk-400">
+              <p className="mx-auto mb-8 mt-3 max-w-md text-sm leading-relaxed text-slate-400">
                 Shared workspaces are private to their viewers. Sign in — or create a free account —
                 with the email this link was shared with.
               </p>

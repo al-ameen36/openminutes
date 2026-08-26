@@ -199,41 +199,31 @@ function WorkspacePage() {
 
   if (jobQuery.isError || !job) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-6 font-sans text-slate-100">
-        <AmbientBackgroundGlows />
-        <div className="relative z-10 w-full max-w-md rounded-3xl p-8">
-          <ErrorScreen
-            title="We couldn't find these minutes"
-            message={
-              jobQuery.error?.message ??
-              'This workspace no longer exists. It may have expired or the server restarted.'
-            }
-            retryLabel="Start over"
-            onRetry={() => {
-              queryClient.removeQueries({ queryKey: ['job', jobId] });
-              navigate({ to: '/' });
-            }}
-          />
-        </div>
-      </div>
+      <ErrorScreen
+        title="We couldn't find these minutes"
+        message={
+          jobQuery.error?.message ??
+          'This workspace no longer exists. It may have expired or the server restarted.'
+        }
+        retryLabel="Start over"
+        onRetry={() => {
+          queryClient.removeQueries({ queryKey: ['job', jobId] });
+          navigate({ to: '/' });
+        }}
+      />
     );
   }
 
   if (job.status === 'failed') {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#090A0F] p-6 font-sans text-slate-100">
-        <AmbientBackgroundGlows />
-        <div className="relative z-10 w-full max-w-md rounded-3xl border border-rose-500/30 bg-white/[0.03] p-8 backdrop-blur-xl">
-          <ErrorScreen
-            title="We couldn't generate your minutes"
-            message={job.error?.message ?? 'Something went wrong while processing the audio.'}
-            retryable={job.error?.retryable ?? false}
-            onRetry={() => retry.mutate()}
-            retrying={retry.isPending}
-            retryLabel="Try again"
-          />
-        </div>
-      </div>
+      <ErrorScreen
+        title="We couldn't generate your minutes"
+        message={job.error?.message ?? 'Something went wrong while processing the audio.'}
+        retryable={job.error?.retryable ?? false}
+        onRetry={() => retry.mutate()}
+        retrying={retry.isPending}
+        retryLabel="Try again"
+      />
     );
   }
 
@@ -340,7 +330,7 @@ function WorkspacePage() {
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#090A0F] p-6 font-sans text-slate-100">
       <AmbientBackgroundGlows />
       <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.03] p-8 backdrop-blur-xl">
-        <JobProgress job={job} />
+        <JobProgress job={job} embedded />
       </div>
     </div>
   );

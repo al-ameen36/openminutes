@@ -1,7 +1,7 @@
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
+import { AppHeader } from './AppHeader';
 import { Button } from './Button';
-import { Logo } from './Logo';
 
 export function ErrorScreen({
   title,
@@ -36,15 +36,7 @@ export function ErrorScreen({
         }}
       />
       <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-6 py-10">
-        <header className="flex items-center justify-between">
-          <Logo />
-          <Link
-            to="/"
-            className="font-manrope text-xs font-bold uppercase tracking-wider text-slate-400 transition-colors hover:text-white"
-          >
-            Home
-          </Link>
-        </header>
+        <AppHeader />
         <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
           <span className="mb-6 grid size-14 place-items-center rounded-2xl border border-rose-500/20 bg-rose-500/10 text-rose-400 backdrop-blur-xl">
             <AlertTriangle className="size-7" aria-hidden />

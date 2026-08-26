@@ -14,9 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useAuth } from '~/client/auth/session';
-import { Logo } from '~/client/components/ui/Logo';
-import { UserMenu } from '~/client/components/ui/UserMenu';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { PartPicker } from '~/client/components/upload/PartPicker';
 
 function fmt(totalSeconds: number): string {
@@ -37,8 +35,6 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
   const [seconds, setSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const auth = useAuth();
-
   const secondsRef = useRef(0);
   secondsRef.current = seconds;
 
@@ -98,15 +94,7 @@ function RecordView({ maxUploadBytes }: { maxUploadBytes: number }) {
       />
 
       <div className="relative mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden px-4 sm:px-6">
-        {/* ── SHARED NAVBAR (never animates) ──────────────────────── */}
-        <header className="relative z-20 flex shrink-0 items-center justify-between pt-8 pb-4">
-          <Logo />
-          <UserMenu
-            email={auth.status === 'signed-in' ? auth.user.email : null}
-            avatarUrl={auth.status === 'signed-in' ? auth.user.avatarUrl : null}
-            signedIn={auth.status === 'signed-in'}
-          />
-        </header>
+        <AppHeader />
 
         {/* ── SCREEN CONTENT (animates between screens) ──────────── */}
         <div className="relative min-h-0 flex-1">

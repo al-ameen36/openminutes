@@ -24,14 +24,13 @@ import {
   timeInputToMs,
 } from '~/client/lib/format';
 import { useDragSort } from '~/client/hooks/useDragSort';
-import { Logo } from '~/client/components/ui/Logo';
+import { AppHeader } from '~/client/components/ui/AppHeader';
 import { ConfirmModal } from '~/client/components/ui/ConfirmModal';
 import { EditableTitle } from '~/client/components/ui/EditableTitle';
 import { EditableSpeakerName } from '~/client/components/ui/EditableSpeakerName';
 import { MinutesView } from '~/client/components/workspace/MinutesView';
 import { TranscriptView } from '~/client/components/workspace/TranscriptView';
 import { TourReplayButton } from '~/client/tour/TourReplayButton';
-import { CreditsBadge } from '~/client/components/ui/CreditsBadge';
 import { ShareModalContent } from './ShareModalContent';
 
 export type Tab = 'minutes' | 'transcript';
@@ -183,35 +182,34 @@ export function WorkspaceView({
       />
 
       <div className="relative mx-auto max-w-md px-6 pb-24 pt-8 sm:px-8">
-        {/* Navbar */}
-        <header className="mb-10 flex items-center justify-between">
-          <Logo />
-          <div className="flex items-center gap-2">
-            {onReplayTour && <TourReplayButton onClick={onReplayTour} />}
-            <CreditsBadge />
-            {onShareConfigChanged && (
-              <button
-                type="button"
-                data-tour="workspace-share"
-                onClick={() => setShowShare(true)}
-                title="Share this workspace"
-                className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-400"
-              >
-                <Link2 className="size-4" aria-hidden />
-              </button>
-            )}
-            {onDeleteWorkspace && (
-              <button
-                type="button"
-                onClick={() => setShowConfirmDelete(true)}
-                title="Delete workspace"
-                className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
-            )}
-          </div>
-        </header>
+        <AppHeader
+          rightSlot={
+            <>
+              {onReplayTour && <TourReplayButton onClick={onReplayTour} />}
+              {onShareConfigChanged && (
+                <button
+                  type="button"
+                  data-tour="workspace-share"
+                  onClick={() => setShowShare(true)}
+                  title="Share this workspace"
+                  className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-400"
+                >
+                  <Link2 className="size-4" aria-hidden />
+                </button>
+              )}
+              {onDeleteWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmDelete(true)}
+                  title="Delete workspace"
+                  className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-400 backdrop-blur-xl transition-all duration-300 hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              )}
+            </>
+          }
+        />
 
         {banner && <div className="mb-8">{banner}</div>}
 
