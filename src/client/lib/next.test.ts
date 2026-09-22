@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
-import { safeLocalNext } from './next';
+import { oauthRedirectTarget, safeLocalNext } from './next';
 
 const ORIGIN = 'https://app.openminutes.com';
+
+describe('oauthRedirectTarget', () => {
+  it('returns the /sign-in page, not the bare origin', () => {
+    expect(oauthRedirectTarget(null, ORIGIN)).toBe('https://app.openminutes.com/sign-in');
+  });
+
+  it('carries a valid next target', () => {
+    expect(oauthRedirectTarget('/workspaces', ORIGIN)).toBe(
+      'https://app.openminutes.com/sign-in?next=%2Fworkspaces',
+    );
+  });
+
+  it('keeps the search string of next', () => {
+    expect(oauthRedirectTarget('/workspace/job-1?tab=minutes', ORIGIN)).toBe(
+      'https://app.openminutes.com/sign-in?next=%2Fworkspace%2Fjob-1%3Ftab%3Dminutes',
+    );
+  });
+
+  it('never embeds an unsafe or root next value', () => {
+    expect(oauthRedirectTarget('https://evil.com', ORIGIN)).toBe(
+      'https://app.openminutes.com/sign-in',
+    );
+    expect(oauthRedirectTarget('/', ORIGIN)).toBe('https://app.openminutes.com/sign-in');
+  });
+});
 
 describe('safeLocalNext', () => {
   it('accepts a same-origin local path', () => {

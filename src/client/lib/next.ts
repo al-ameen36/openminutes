@@ -16,3 +16,10 @@ export function safeLocalNext(raw: unknown, origin: string): string | null {
   if (url.pathname === '/' || url.pathname.startsWith('/sign-in')) return null;
   return url.pathname + url.search;
 }
+
+export function oauthRedirectTarget(rawNext: unknown, origin: string): string {
+  const url = new URL('/sign-in', origin);
+  const target = safeLocalNext(rawNext, origin);
+  if (target) url.searchParams.set('next', target);
+  return url.toString();
+}

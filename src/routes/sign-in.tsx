@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
 
 import { useAuth } from '~/client/auth/session';
-import { safeLocalNext } from '~/client/lib/next';
+import { oauthRedirectTarget, safeLocalNext } from '~/client/lib/next';
 import { AuthForm, type AuthMode } from '~/client/components/auth/AuthForm';
 import { AppHeader } from '~/client/components/ui/AppHeader';
 
@@ -12,18 +12,15 @@ export const Route = createFileRoute('/sign-in')({
 });
 
 function SignInPage() {
-  const [mode, setMode] = useState<AuthMode>('sign-in');
   const location = useLocation();
   const search = location.search as Record<string, unknown>;
   const next = typeof search.next === 'string' ? search.next : null;
   const auth = useAuth();
-
-  let oauthTarget: URL | null = null;
-  if (typeof window !== 'undefined') {
-    oauthTarget = new URL(window.location.origin);
-    const target = safeLocalNext(next, window.location.origin);
-    if (target) oauthTarget.searchParams.set('next', target);
-  }
+  const [mode, setMode] = useState<AuthMode>('sign-in');
+  const [oauthTarget] = useState<string | undefined>(() => {
+    if (typeof window === 'undefined') return undefined;
+    return oauthRedirectTarget(next, window.location.origin);
+  });
 
   useEffect(() => {
     if (auth.status === 'signed-in') {
@@ -70,7 +67,7 @@ function SignInPage() {
           </p>
         </div>
 
-        <AuthForm oauthRedirectTo={oauthTarget?.toString()} onModeChange={setMode} />
+        <AuthForm oauthRedirectTo={oauthTarget} onModeChange={setMode} />
 
         <p className="mt-6 text-center text-xs text-slate-500">
           Sign-in is handled by Supabase. Passwords are never sent to this server.
